@@ -56,6 +56,19 @@ class QuestionnaireTest {
     }
 
     @Test
+    fun `no ceiling means every level (legacy non-NIS2 assessments)`() {
+        val maturity = catalogue.copy(
+            framework = "soc-cmm",
+            levels = listOf(Level("1", "Inicial"), Level("2", "Gerido"), Level("3", "Definido")),
+            controls = listOf(control("X", "1", 1), control("Y", "3", 1), control("Z", "2", 1)),
+        )
+
+        val q = Questionnaire(maturity, null)
+        assertThat(q.controls.map { it.id }).containsExactly("X", "Y", "Z")
+        assertThat(q.maxScaleLevel.id).isEqualTo("3")
+    }
+
+    @Test
     fun `cuts by position in the catalogue's own level scale`() {
         val maturity = catalogue.copy(
             framework = "soc-cmm",

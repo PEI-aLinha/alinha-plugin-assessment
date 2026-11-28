@@ -22,8 +22,8 @@ class AssessmentEntity(
     @Id val id: UUID,
     @Column(updatable = false) val framework: String,
     @Column(name = "catalogue_version", updatable = false) val catalogueVersion: Int,
-    /** Id of the highest level asked, in the catalogue's own level scale (ADR 0007). */
-    @Column(name = "max_level", updatable = false) val maxLevel: String,
+    /** Id of the highest level asked in the catalogue's own scale (ADR 0007); null = every level (legacy rows). */
+    @Column(name = "max_level", updatable = false) val maxLevel: String?,
     @Enumerated(EnumType.STRING) @Column(name = "nis2_classification", updatable = false)
     val nis2Classification: Nis2Classification,
     @Column(name = "rules_version", updatable = false) val rulesVersion: String,

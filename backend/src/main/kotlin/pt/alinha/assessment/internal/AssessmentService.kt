@@ -19,7 +19,6 @@ import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.Answer
 import pt.alinha.core.compliance.ApplicabilityQuery
 import pt.alinha.core.compliance.CatalogueRegistry
-import pt.alinha.core.tenant.TenantContext
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -46,7 +45,6 @@ class AssessmentService(
     private val answers: AnswerRepository,
     private val catalogues: CatalogueRegistry,
     private val applicability: ApplicabilityQuery,
-    private val tenants: TenantContext,
     private val audit: AuditTrail,
     private val json: JsonMapper,
     transactionManager: PlatformTransactionManager,
@@ -131,7 +129,7 @@ class AssessmentService(
         val result = assessments.findAllBy(request)
         // One query for the answers of the whole page, and one questionnaire per catalogue version and level.
         val answered = answers.findAllByAssessmentIdIn(result.content.map { it.id }).groupBy({ it.assessmentId }, { it.questionId })
-        val questionnaires = mutableMapOf<Triple<String, Int, String>, Questionnaire>()
+        val questionnaires = mutableMapOf<Triple<String, Int, String?>, Questionnaire>()
         val items = result.content.map { assessment ->
             val questionnaire = questionnaires.getOrPut(
                 Triple(assessment.framework, assessment.catalogueVersion, assessment.maxLevel),
@@ -225,7 +223,7 @@ class AssessmentService(
             status = assessment.status.apiValue(),
             nis2Classification = assessment.nis2Classification.apiValue(),
             nis2ClassificationOfficial = assessment.nis2ClassificationOfficial,
-            maxLevel = assessment.maxLevel,
+            maxLevel = questionnaire.maxScaleLevel.id,
             maxScaleLevel = LevelView(questionnaire.maxScaleLevel),
             rulesVersion = assessment.rulesVersion,
             progress = progress(saved.keys, questionnaire),
