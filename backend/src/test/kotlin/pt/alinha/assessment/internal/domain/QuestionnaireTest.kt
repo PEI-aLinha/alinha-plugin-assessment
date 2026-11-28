@@ -1,6 +1,7 @@
 package pt.alinha.assessment.internal.domain
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import pt.alinha.core.compliance.Answer
 import pt.alinha.core.compliance.Catalogue
@@ -66,6 +67,17 @@ class QuestionnaireTest {
         val q = Questionnaire(maturity, null)
         assertThat(q.controls.map { it.id }).containsExactly("X", "Y", "Z")
         assertThat(q.maxScaleLevel.id).isEqualTo("3")
+    }
+
+    @Test
+    fun `refuses a control whose level is outside the scale`() {
+        val broken = catalogue.copy(
+            controls = listOf(control("A", "basic", 1), control("X", "7", 1)),
+        )
+
+        assertThatThrownBy { Questionnaire(broken, "high") }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("outside the scale")
     }
 
     @Test

@@ -20,7 +20,10 @@ class Questionnaire(
         }
     } ?: catalogue.levels.lastIndex
 
-    val controls: List<Control> = catalogue.controls.filter { catalogue.levelIndex(it.level) <= maxIndex }
+    val controls: List<Control> = catalogue.controls.also { controls ->
+        val offScale = controls.filter { catalogue.levelIndex(it.level) < 0 }.map { it.id }
+        require(offScale.isEmpty()) { "Controls $offScale have a level outside the scale of ${catalogue.framework}" }
+    }.filter { catalogue.levelIndex(it.level) <= maxIndex }
 
     /** The [maxLevel] with its label. */
     val maxScaleLevel: Level = catalogue.levels[maxIndex]
