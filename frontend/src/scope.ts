@@ -58,11 +58,16 @@ export function validateScope(form: ScopeForm): ScopeErrors {
   return errors
 }
 
-/** The `scope` of startAssessment. Call only with a form that `validateScope` accepts. */
+type Nis2EntityType = NonNullable<ApplicabilityInput['nis2']['entityTypes']>[number]
+
+/**
+ * The `scope` of startAssessment. Call only with a form that `validateScope` accepts. The entity type ids come from
+ * `entityTypes.json` (plain strings to TypeScript), which uses the contract's ids; the backend refuses any other.
+ */
 export function toApplicabilityInput(form: ScopeForm): ApplicabilityInput {
   return {
     size: { employees: parseWholeNumber(form.employees) ?? 0, annualTurnoverEur: parseWholeNumber(form.turnover) ?? 0 },
-    nis2: { entityTypes: [...form.entityTypes] },
+    nis2: { entityTypes: form.entityTypes.map((id) => id as Nis2EntityType) },
     gdpr: { processesPersonalData: form.processesPersonalData === true },
     aiAct: { usesAiSystems: form.usesAi === true },
   }
