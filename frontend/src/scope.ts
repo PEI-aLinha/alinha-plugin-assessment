@@ -1,4 +1,4 @@
-import type { ApplicabilityInput } from './api'
+import type { ApplicabilityInput, Nis2EntityType } from './api'
 import entityTypeGroups from './entityTypes.json'
 
 /**
@@ -58,11 +58,14 @@ export function validateScope(form: ScopeForm): ScopeErrors {
   return errors
 }
 
-/** The `scope` of startAssessment. Call only with a form that `validateScope` accepts. */
+/**
+ * The `scope` of startAssessment. Call only with a form that `validateScope` accepts. The entity type ids come from
+ * `entityTypes.json` (plain strings to TypeScript); scope.test.ts checks them against the contract's enum.
+ */
 export function toApplicabilityInput(form: ScopeForm): ApplicabilityInput {
   return {
     size: { employees: parseWholeNumber(form.employees) ?? 0, annualTurnoverEur: parseWholeNumber(form.turnover) ?? 0 },
-    nis2: { entityTypes: [...form.entityTypes] },
+    nis2: { entityTypes: form.entityTypes.map((id) => id as Nis2EntityType) },
     gdpr: { processesPersonalData: form.processesPersonalData === true },
     aiAct: { usesAiSystems: form.usesAi === true },
   }
