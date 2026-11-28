@@ -1,4 +1,4 @@
-import type { ApplicabilityInput } from './api'
+import type { ApplicabilityInput, Nis2EntityType } from './api'
 import entityTypeGroups from './entityTypes.json'
 
 /**
@@ -58,11 +58,9 @@ export function validateScope(form: ScopeForm): ScopeErrors {
   return errors
 }
 
-type Nis2EntityType = NonNullable<ApplicabilityInput['nis2']['entityTypes']>[number]
-
 /**
  * The `scope` of startAssessment. Call only with a form that `validateScope` accepts. The entity type ids come from
- * `entityTypes.json` (plain strings to TypeScript), which uses the contract's ids; the backend refuses any other.
+ * `entityTypes.json` (plain strings to TypeScript); scope.test.ts checks them against the contract's enum.
  */
 export function toApplicabilityInput(form: ScopeForm): ApplicabilityInput {
   return {

@@ -14,6 +14,7 @@ export type AssessmentDetail = Schemas['AssessmentDetail']
 export type Nis2Classification = AssessmentDetail['nis2Classification']
 export type AssessmentPage = Schemas['AssessmentPage']
 export type ApplicabilityInput = Schemas['ApplicabilityInput']
+export type Nis2EntityType = Schemas['Nis2EntityType']
 export type StartAssessmentRequest = Schemas['StartAssessmentRequest']
 export type SavedAnswer = Schemas['SavedAnswer']
 
