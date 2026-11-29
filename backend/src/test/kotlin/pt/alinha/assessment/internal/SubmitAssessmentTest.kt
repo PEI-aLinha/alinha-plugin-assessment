@@ -47,6 +47,7 @@ class SubmitAssessmentTest {
     @Autowired private lateinit var mvc: MockMvc
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var events: ApplicationEvents
+    @Autowired private lateinit var scopes: FakeApplicabilityQuery
 
     private lateinit var tenant: UUID
     private lateinit var responsible: String
@@ -57,6 +58,7 @@ class SubmitAssessmentTest {
         tenant = UUID.randomUUID()
         responsible = "responsible.${UUID.randomUUID()}.$tenant"
         consultant = "consultant.${UUID.randomUUID()}.$tenant"
+        scopes.declare(tenant, IMPORTANT_SCOPE)
     }
 
     private fun started(): String {
