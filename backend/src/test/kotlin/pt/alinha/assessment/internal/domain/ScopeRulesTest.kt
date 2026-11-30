@@ -66,6 +66,16 @@ class ScopeRulesTest {
     }
 
     @Test
+    fun `an official NIS2 qualification does not put another framework in scope`() {
+        assertThatThrownBy {
+            ScopeRules.resolve(
+                ApplicabilityRules.GDPR,
+                result(Nis2Classification.IMPORTANT, ApplicabilityRules.GDPR to Applies.NO, official = Nis2Classification.ESSENTIAL),
+            )
+        }.isInstanceOf(FrameworkNotInScopeException::class.java)
+    }
+
+    @Test
     fun `other frameworks get every level of their scale`() {
         val scope = ScopeRules.resolve(
             ApplicabilityRules.GDPR,

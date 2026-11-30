@@ -107,6 +107,26 @@ class AssessmentPersistenceTest {
     }
 
     @Test
+    fun `a legacy assessment without a ceiling keeps every level`() {
+        val t = newTenant()
+        val a = AssessmentEntity(
+            id = UUID.randomUUID(),
+            framework = "soc-cmm",
+            catalogueVersion = 1,
+            maxLevel = null,
+            nis2Classification = Nis2Classification.IMPORTANT,
+            rulesVersion = "r1",
+            scopeInput = """{"size": {"employees": 120}}""",
+            createdAt = now,
+        )
+        asTenant(t) { assessments.save(a) }
+
+        val row = jdbc.queryForMap("select max_level from assessment.assessment where id = ?", a.id)
+        assertThat(row["max_level"]).isNull()
+        asTenant(t) { assertThat(assessments.findOneById(a.id)?.maxLevel).isNull() }
+    }
+
+    @Test
     fun `a second open assessment for the same framework is refused`() {
         val t = newTenant()
         asTenant(t) { assessments.saveAndFlush(assessment()) }

@@ -1,5 +1,7 @@
 package pt.alinha.assessment.internal
 
+import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
@@ -8,6 +10,8 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import pt.alinha.assessment.events.AssessmentEvaluated
+import pt.alinha.assessment.events.AssessmentSubmitted
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.domain.Questionnaire
 import pt.alinha.assessment.internal.domain.ScopeRules
@@ -15,12 +19,20 @@ import pt.alinha.assessment.internal.persistence.AnswerEntity
 import pt.alinha.assessment.internal.persistence.AnswerRepository
 import pt.alinha.assessment.internal.persistence.AssessmentEntity
 import pt.alinha.assessment.internal.persistence.AssessmentRepository
+import pt.alinha.assessment.internal.persistence.ResultEntity
+import pt.alinha.assessment.internal.persistence.ResultRepository
+import pt.alinha.assessment.internal.persistence.StoredControl
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.Answer
 import pt.alinha.core.compliance.ApplicabilityQuery
 import pt.alinha.core.compliance.CatalogueRegistry
+import pt.alinha.core.compliance.ComplianceEngine
+import pt.alinha.core.compliance.ControlStatus
+import pt.alinha.core.compliance.IncompleteAnswersException
+import pt.alinha.core.tenant.CorrelationContext
 import pt.alinha.core.tenant.TenantContext
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -46,11 +58,17 @@ class AssessmentService(
     private val answers: AnswerRepository,
     private val catalogues: CatalogueRegistry,
     private val applicability: ApplicabilityQuery,
-    private val tenants: TenantContext,
     private val audit: AuditTrail,
     private val json: JsonMapper,
+    private val results: ResultRepository,
+    private val engine: ComplianceEngine,
+    private val tenants: TenantContext,
+    private val correlation: CorrelationContext,
+    private val events: ApplicationEventPublisher,
     transactionManager: PlatformTransactionManager,
 ) {
+    private val log = LoggerFactory.getLogger(AssessmentService::class.java)
+
     /** Reads the winner of a concurrent start: the current transaction is already broken by then. */
     private val freshRead = TransactionTemplate(transactionManager).apply {
         propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
@@ -70,10 +88,15 @@ class AssessmentService(
         val catalogue = catalogues.latest(framework) ?: throw CatalogueNotFoundException(framework)
         openAssessment(framework)?.let { throw AssessmentAlreadyOpenException(it) }
         val maxLevel = resolved.maxLevel ?: catalogue.levels.last().id
-        check(catalogue.levelIndex(maxLevel) >= 0) {
-            "Level '$maxLevel' is not in the scale of $framework v${catalogue.version}"
+        if (catalogue.levelIndex(maxLevel) < 0) {
+            log.error(
+                "Resolved ceiling level '{}' is not in the scale of framework '{}' v{}: valid scale levels are {}",
+                maxLevel, framework, catalogue.version, catalogue.levels.map { it.id },
+            )
+            error("Level '$maxLevel' is not in the scale of $framework v${catalogue.version}")
         }
 
+        val scopeJson = (json.valueToTree(scope) as ObjectNode).put("kind", "result.v1")
         val entity = AssessmentEntity(
             id = UUID.randomUUID(),
             framework = framework,
@@ -82,7 +105,7 @@ class AssessmentService(
             nis2Classification = resolved.nis2Classification,
             nis2ClassificationOfficial = resolved.nis2ClassificationOfficial,
             rulesVersion = resolved.rulesVersion,
-            scopeInput = json.writeValueAsString(scope),
+            scopeInput = json.writeValueAsString(scopeJson),
             createdAt = now(),
         )
         val saved = try {
@@ -131,23 +154,113 @@ class AssessmentService(
         val result = assessments.findAllBy(request)
         // One query for the answers of the whole page, and one questionnaire per catalogue version and level.
         val answered = answers.findAllByAssessmentIdIn(result.content.map { it.id }).groupBy({ it.assessmentId }, { it.questionId })
-        val questionnaires = mutableMapOf<Triple<String, Int, String>, Questionnaire>()
+        val questionnaires = mutableMapOf<Triple<String, Int, String?>, Questionnaire>()
         val items = result.content.map { assessment ->
             val questionnaire = questionnaires.getOrPut(
                 Triple(assessment.framework, assessment.catalogueVersion, assessment.maxLevel),
             ) { questionnaire(assessment) }
-            AssessmentSummary(
-                id = assessment.id,
-                framework = assessment.framework,
-                catalogueVersion = assessment.catalogueVersion,
-                status = assessment.status.apiValue(),
-                progress = progress(answered[assessment.id].orEmpty(), questionnaire),
-                createdAt = assessment.createdAt,
-                updatedAt = assessment.updatedAt,
-            )
+            toSummary(assessment, progress(answered[assessment.id].orEmpty(), questionnaire))
         }
         return AssessmentPage(items, request.pageNumber, request.pageSize, result.totalElements)
     }
+
+    /**
+     * Freezes the answers and has the Compliance Engine compute the results (assessment#5, FR10): draft -> submitted
+     * -> evaluated in this one transaction, each step audited (RNF04) and published as an event. The row lock makes
+     * a concurrent answer or second submit wait, and then fail on the status.
+     */
+    @Transactional
+    fun submit(id: UUID): AssessmentSummary {
+        val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
+        if (!assessment.status.acceptsAnswers) throw AssessmentNotEditableException(assessment.status)
+        val questionnaire = questionnaire(assessment)
+        val saved = answers.findAllByAssessmentId(id).associate { it.questionId to it.value }
+        val targetLevel = assessment.maxLevel ?: questionnaire.maxScaleLevel.id
+        val evaluation = try {
+            engine.evaluate(questionnaire.catalogue, targetLevel, saved)
+        } catch (e: IncompleteAnswersException) {
+            throw AssessmentIncompleteException(e.unanswered)
+        }
+
+        val now = now()
+        val tenant = tenants.current()
+        val progress = progress(saved.keys, questionnaire)
+        assessment.moveTo(AssessmentStatus.SUBMITTED, now)
+        audit.record(
+            "assessment.submitted", ENTITY_TYPE, id.toString(),
+            mapOf("answered" to progress.answered, "questions" to progress.total),
+        )
+        events.publishEvent(AssessmentSubmitted(tenant, correlation.current(), id, now))
+
+        results.save(
+            ResultEntity(
+                id = UUID.randomUUID(),
+                assessmentId = id,
+                engineVersion = evaluation.engineVersion,
+                currentLevel = evaluation.currentLevel,
+                targetLevel = evaluation.targetLevel,
+                coverage = evaluation.coverage,
+                controls = json.writeValueAsString(
+                    evaluation.controls.map { StoredControl(it.controlId, it.level, it.status.name) },
+                ),
+                evaluatedAt = now,
+            ),
+        )
+        assessment.moveTo(AssessmentStatus.EVALUATED, now)
+        audit.record(
+            "assessment.evaluated", ENTITY_TYPE, id.toString(),
+            mapOf(
+                "engineVersion" to evaluation.engineVersion,
+                "currentLevel" to evaluation.currentLevel,
+                "targetLevel" to evaluation.targetLevel,
+                "coverage" to evaluation.coverage,
+            ),
+        )
+        events.publishEvent(
+            AssessmentEvaluated(
+                tenant, correlation.current(), id, assessment.framework, assessment.catalogueVersion, now,
+            ),
+        )
+        return toSummary(assessment, progress)
+    }
+
+    /**
+     * The stored results, with the control titles from the assessment's pinned catalogue version. A stored control
+     * that is not in the questionnaire keeps its id as the title, rather than failing the whole page.
+     */
+    @Transactional(readOnly = true)
+    fun results(id: UUID): AssessmentResults {
+        val assessment = assessments.findOneById(id) ?: throw AssessmentNotFoundException()
+        val result = results.findOneByAssessmentId(id) ?: throw ResultsNotAvailableException()
+        val titles = questionnaire(assessment).controls.associate { it.id to it.title }
+        val controls = json.readValue(result.controls, Array<StoredControl>::class.java).map {
+            ControlResult(
+                controlId = it.controlId,
+                title = titles[it.controlId] ?: it.controlId,
+                level = it.level,
+                status = ControlStatus.valueOf(it.status),
+            )
+        }
+        return AssessmentResults(
+            assessmentId = id,
+            evaluatedAt = result.evaluatedAt,
+            engineVersion = result.engineVersion,
+            currentLevel = result.currentLevel,
+            targetLevel = result.targetLevel,
+            coverage = result.coverage,
+            controls = controls,
+        )
+    }
+
+    private fun toSummary(assessment: AssessmentEntity, progress: ProgressView) = AssessmentSummary(
+        id = assessment.id,
+        framework = assessment.framework,
+        catalogueVersion = assessment.catalogueVersion,
+        status = assessment.status.apiValue(),
+        progress = progress,
+        createdAt = assessment.createdAt,
+        updatedAt = assessment.updatedAt,
+    )
 
     /**
      * Saves one answer (autosave). Sending the value already saved changes nothing and writes no audit entry; every
@@ -225,7 +338,7 @@ class AssessmentService(
             status = assessment.status.apiValue(),
             nis2Classification = assessment.nis2Classification.apiValue(),
             nis2ClassificationOfficial = assessment.nis2ClassificationOfficial,
-            maxLevel = assessment.maxLevel,
+            maxLevel = questionnaire.maxScaleLevel.id,
             maxScaleLevel = LevelView(questionnaire.maxScaleLevel),
             rulesVersion = assessment.rulesVersion,
             progress = progress(saved.keys, questionnaire),

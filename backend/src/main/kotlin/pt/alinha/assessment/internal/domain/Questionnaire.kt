@@ -7,17 +7,23 @@ import pt.alinha.core.compliance.Question
 
 /**
  * The questions of one assessment: the catalogue's controls up to [maxLevel] (a level id of the catalogue's own scale,
- * compared by position), in catalogue order.
+ * compared by position), in catalogue order. A null [maxLevel] means every level (legacy non-NIS2 assessments, which
+ * stored an enum placeholder instead of a level id).
  */
 class Questionnaire(
     val catalogue: Catalogue,
-    val maxLevel: String,
+    val maxLevel: String?,
 ) {
-    private val maxIndex = catalogue.levelIndex(maxLevel).also {
-        require(it >= 0) { "Level '$maxLevel' is not in the scale of ${catalogue.framework} v${catalogue.version}" }
-    }
+    private val maxIndex = maxLevel?.let { level ->
+        catalogue.levelIndex(level).also {
+            require(it >= 0) { "Level '$level' is not in the scale of ${catalogue.framework} v${catalogue.version}" }
+        }
+    } ?: catalogue.levels.lastIndex
 
-    val controls: List<Control> = catalogue.controls.filter { catalogue.levelIndex(it.level) <= maxIndex }
+    val controls: List<Control> = catalogue.controls.also { controls ->
+        val offScale = controls.filter { catalogue.levelIndex(it.level) < 0 }.map { it.id }
+        require(offScale.isEmpty()) { "Controls $offScale have a level outside the scale of ${catalogue.framework}" }
+    }.filter { catalogue.levelIndex(it.level) <= maxIndex }
 
     /** The [maxLevel] with its label. */
     val maxScaleLevel: Level = catalogue.levels[maxIndex]

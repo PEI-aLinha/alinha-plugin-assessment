@@ -23,6 +23,7 @@ import pt.alinha.core.audit.internal.AuditActor
 import pt.alinha.core.audit.internal.JpaAuditTrail
 import pt.alinha.core.compliance.ApplicabilityRules
 import pt.alinha.core.compliance.CatalogueRegistry
+import pt.alinha.core.compliance.ControlRules
 import pt.alinha.core.registry.PluginRegistry
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.core.tenant.internal.CorrelationIdFilter
@@ -35,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * The plugin with the core's real RBAC, tenant resolution, audit trail and catalogues on PostgreSQL. Only the JWT
- * decoder and the organization's applicability ([FakeApplicabilityQuery]) are fakes, and the catalogues are the test ones (src/test/resources/frameworks, see its README).
+ * decoder and the organization's applicability ([FakeApplicabilityQuery]) are fakes, and the catalogues are the
+ * test ones (src/test/resources/frameworks, see its README).
  * Token value: `<role>.<sub>.<tenant>` (a colon is not allowed in a Bearer token); a consultant's tenant goes to
  * `tenants`, a client user's to `tenant_id`.
  */
@@ -49,7 +51,7 @@ import tools.jackson.databind.json.JsonMapper
     TenantWebConfig::class, TenantResolutionInterceptor::class, JwtTenantContext::class,
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class,
     AuditActor::class, JpaAuditTrail::class,
-    CatalogueRegistry::class, ApplicabilityRules::class,
+    CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, AssessmentController::class, AssessmentProblems::class,
 )
 class AssessmentTestApplication {
