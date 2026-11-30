@@ -12,6 +12,8 @@ dependencies {
 
     implementation(project(":plugin-api"))
     implementation(project(":core"))
+    // Risk & Assets' public API (risk levels) ranks the roadmap (risk-assets#6); only its `api` package is used.
+    implementation(project(":risk-assets"))
 
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.data.jpa)

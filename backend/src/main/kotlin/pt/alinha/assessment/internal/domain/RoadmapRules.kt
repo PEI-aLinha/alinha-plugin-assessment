@@ -32,7 +32,7 @@ data class PlannedAction(
  * involved (RNF05); the AI recommendations come on top of it (assessment#7) and the consultant validates the whole
  * (assessment#8). [VERSION] is stored with each roadmap, so a roadmap can always be explained.
  *
- * Not yet: raising the priority with the risk levels of Risk & Assets, whose public API has no risks yet.
+ * The risk register raises actions on top of this order when the roadmap is read ([RoadmapRanking]).
  */
 object RoadmapRules {
     const val VERSION = "roadmap-rules/1"
