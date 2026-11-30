@@ -314,6 +314,7 @@ class SubmitAssessmentTest {
             content = """{"answer": "no"}"""
         }.andExpect { status { isConflict() } }
         assertThat(auditActions(id).count { it == "assessment.evaluated" }).isEqualTo(1)
+        assertThat(roadmapCount(id)).isEqualTo(1)
     }
 
     @Test

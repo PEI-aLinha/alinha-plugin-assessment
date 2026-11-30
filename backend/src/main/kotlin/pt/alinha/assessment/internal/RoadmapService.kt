@@ -1,13 +1,12 @@
 package pt.alinha.assessment.internal
 
+import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import pt.alinha.assessment.internal.domain.RoadmapRules
 import pt.alinha.assessment.internal.persistence.RoadmapActionEntity
-import pt.alinha.assessment.internal.persistence.RoadmapActionRepository
 import pt.alinha.assessment.internal.persistence.RoadmapEntity
-import pt.alinha.assessment.internal.persistence.RoadmapRepository
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.Catalogue
 import pt.alinha.core.compliance.Evaluation
@@ -15,24 +14,31 @@ import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
 import java.util.UUID
 
-/** The remediation roadmap of an assessment (assessment#6). The tenant comes from the entities (TenantOwnedEntity). */
+/**
+ * The remediation roadmap of an assessment (assessment#6). The tenant comes from the entities (TenantOwnedEntity).
+ *
+ * An assessment evaluated before roadmaps existed has results and no roadmap, and submit never runs again for it:
+ * a reader (the consultant's review, assessment#8, and the client's view, assessment#9) shows that as "no roadmap
+ * planned yet", never as a missing assessment.
+ */
 @Service
 class RoadmapService(
-    private val roadmaps: RoadmapRepository,
-    private val actions: RoadmapActionRepository,
+    private val entities: EntityManager,
     private val audit: AuditTrail,
     private val json: JsonMapper,
 ) {
     /**
      * Plans and stores the roadmap for [evaluation], audited (RNF04). Runs inside the submit's transaction, so the
-     * roadmap exists exactly when the results do.
+     * roadmap exists exactly when the results do. `persist`, not a repository `save`: the ids are ours, so `save`
+     * would `merge` and read each row before inserting it, with the assessment row locked.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun plan(assessmentId: UUID, catalogue: Catalogue, evaluation: Evaluation, at: Instant): RoadmapEntity {
-        val roadmap = roadmaps.save(RoadmapEntity(UUID.randomUUID(), assessmentId, RoadmapRules.VERSION, at))
+        val roadmap = RoadmapEntity(UUID.randomUUID(), assessmentId, RoadmapRules.VERSION, at)
+        entities.persist(roadmap)
         val planned = RoadmapRules.plan(catalogue, evaluation, at)
-        actions.saveAll(
-            planned.mapIndexed { position, action ->
+        planned.forEachIndexed { position, action ->
+            entities.persist(
                 RoadmapActionEntity(
                     id = UUID.randomUUID(),
                     roadmapId = roadmap.id,
@@ -44,9 +50,9 @@ class RoadmapService(
                     dueOn = action.dueOn,
                     legalReferences = json.writeValueAsString(action.legalReferences),
                     evidence = json.writeValueAsString(action.evidence),
-                )
-            },
-        )
+                ),
+            )
+        }
         audit.record(
             "roadmap.generate", "roadmap", roadmap.id.toString(),
             mapOf("assessmentId" to assessmentId.toString(), "rulesVersion" to RoadmapRules.VERSION, "actions" to planned.size),

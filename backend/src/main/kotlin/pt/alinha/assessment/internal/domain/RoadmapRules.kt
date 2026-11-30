@@ -1,14 +1,13 @@
 package pt.alinha.assessment.internal.domain
 
 import pt.alinha.core.compliance.Catalogue
-import pt.alinha.core.compliance.ComplianceLevel
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Evaluation
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/** Most urgent first: the order of the entries is the order of the roadmap. */
+/** How urgent an action is, with the days it gets to be done. The roadmap sorts by [days], never by enum order. */
 enum class ActionPriority(val days: Long) { HIGH(30), MEDIUM(90), LOW(180) }
 
 /** Who carries the action out, until the consultant reassigns it (assessment#8). */
@@ -38,27 +37,27 @@ object RoadmapRules {
     const val VERSION = "roadmap-rules/1"
 
     /**
-     * Gap severity x level: a basic control is needed for any compliance level (levels are cumulative,
-     * Regulamento 756/2026 art. 30.º n.º 2), so its gaps come first; a gap outweighs a partial control.
+     * Gap severity x level. The first level of the catalogue's scale that has controls (`basic` for QNRCS, `1` for
+     * SOC-CMM, ADR 0007) is needed for any level above it, since levels are cumulative (Regulamento 756/2026, art.
+     * 30.º n.º 2), so its gaps come first; a gap outweighs a partial control.
      */
-    fun priority(level: ComplianceLevel, status: ControlStatus): ActionPriority {
-        val basic = level == ComplianceLevel.BASIC
-        return when (status) {
-            ControlStatus.GAP -> if (basic) ActionPriority.HIGH else ActionPriority.MEDIUM
-            ControlStatus.PARTIAL -> if (basic) ActionPriority.MEDIUM else ActionPriority.LOW
-            ControlStatus.COMPLIANT -> error("a compliant control needs no action")
-        }
+    fun priority(firstLevel: Boolean, status: ControlStatus): ActionPriority = when (status) {
+        ControlStatus.GAP -> if (firstLevel) ActionPriority.HIGH else ActionPriority.MEDIUM
+        ControlStatus.PARTIAL -> if (firstLevel) ActionPriority.MEDIUM else ActionPriority.LOW
+        ControlStatus.COMPLIANT -> error("a compliant control needs no action")
     }
 
-    /** The actions for [evaluation] of [catalogue], most urgent first and then in catalogue order. */
+    /** The actions for [evaluation] of [catalogue]: most urgent first, then in catalogue order. */
     fun plan(catalogue: Catalogue, evaluation: Evaluation, evaluatedAt: Instant): List<PlannedAction> {
         val controls = catalogue.controls.associateBy { it.id }
+        val catalogueOrder = catalogue.controls.withIndex().associate { (index, control) -> control.id to index }
+        val firstLevel = catalogue.levels.first { level -> catalogue.controls.any { it.level == level.id } }.id
         val evaluationDay = LocalDate.ofInstant(evaluatedAt, ZoneOffset.UTC)
         return evaluation.controls
             .filter { it.status != ControlStatus.COMPLIANT }
             .map { evaluated ->
                 val control = controls.getValue(evaluated.controlId)
-                val priority = priority(evaluated.level, evaluated.status)
+                val priority = priority(control.level == firstLevel, evaluated.status)
                 PlannedAction(
                     controlId = control.id,
                     title = control.title,
@@ -69,7 +68,6 @@ object RoadmapRules {
                     evidence = control.evidence,
                 )
             }
-            // Stable sort: within one priority, the evaluation's (catalogue) order stays.
-            .sortedBy { it.priority.ordinal }
+            .sortedWith(compareBy({ it.priority.days }, { catalogueOrder.getValue(it.controlId) }))
     }
 }
