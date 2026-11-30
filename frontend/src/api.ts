@@ -5,7 +5,11 @@
  */
 
 export type AnswerValue = 'yes' | 'partial' | 'no' | 'unknown'
-export type ComplianceLevel = 'basic' | 'substantial' | 'high'
+/** One level of the catalogue's own level scale (ADR 0007): `substantial` "Substancial", `3` "Definido". */
+export interface Level {
+  id: string
+  label: string
+}
 export type AssessmentStatus = 'draft' | 'submitted' | 'evaluated' | 'validated'
 export type Nis2Classification = 'essential' | 'important' | 'not-covered' | 'to-be-assessed'
 
@@ -37,7 +41,9 @@ export interface QuestionnaireQuestion {
 export interface QuestionnaireControl {
   id: string
   title: string
-  level: ComplianceLevel
+  /** @deprecated the level id; use `scaleLevel`. */
+  level: string
+  scaleLevel: Level
   technical: boolean
   questions: QuestionnaireQuestion[]
 }
@@ -45,7 +51,11 @@ export interface QuestionnaireControl {
 export interface AssessmentDetail extends AssessmentSummary {
   catalogueTitle: string
   nis2Classification: Nis2Classification
-  maxLevel: ComplianceLevel
+  /** `nis2Classification` is the official CNCS qualification, not the indicative one. */
+  nis2ClassificationOfficial: boolean
+  /** @deprecated the level id; use `maxScaleLevel`. */
+  maxLevel: string
+  maxScaleLevel: Level
   rulesVersion: string
   controls: QuestionnaireControl[]
 }
@@ -57,17 +67,8 @@ export interface AssessmentPage {
   total: number
 }
 
-export interface ApplicabilityInput {
-  size: { employees: number; annualTurnoverEur: number; annualBalanceSheetEur?: number | null }
-  publicBody?: boolean
-  nis2: { entityTypes?: string[]; criticalEntity?: boolean; significantImpact?: boolean; higherEducation?: boolean }
-  gdpr: { processesPersonalData: boolean }
-  aiAct: { usesAiSystems?: boolean; providesAiSystems?: boolean }
-}
-
 export interface StartAssessmentRequest {
   framework: string
-  scope: ApplicabilityInput
 }
 
 export interface SavedAnswer {
