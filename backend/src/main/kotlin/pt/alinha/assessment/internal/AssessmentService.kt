@@ -31,6 +31,7 @@ import pt.alinha.core.compliance.IncompleteAnswersException
 import pt.alinha.core.tenant.CorrelationContext
 import pt.alinha.core.tenant.TenantContext
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -88,6 +89,7 @@ class AssessmentService(
             "Level '$maxLevel' is not in the scale of $framework v${catalogue.version}"
         }
 
+        val scopeJson = (json.valueToTree(scope) as ObjectNode).put("kind", "result.v1")
         val entity = AssessmentEntity(
             id = UUID.randomUUID(),
             framework = framework,
@@ -96,7 +98,7 @@ class AssessmentService(
             nis2Classification = resolved.nis2Classification,
             nis2ClassificationOfficial = resolved.nis2ClassificationOfficial,
             rulesVersion = resolved.rulesVersion,
-            scopeInput = json.writeValueAsString(scope),
+            scopeInput = json.writeValueAsString(scopeJson),
             createdAt = now(),
         )
         val saved = try {
