@@ -6,7 +6,7 @@ import { Badge, Button, Card, cn, EmptyState, ErrorState, Eyebrow, Modal, Note, 
 import { FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
 import { useAssessmentDetail, useAssessmentList, useSubmitAssessment } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
-import { buildQuestionnaire, CLASSIFICATION_LABEL, LEVEL_LABEL, resumeStep, type Questionnaire } from '../questionnaire'
+import { buildQuestionnaire, CLASSIFICATION_LABEL, resumeStep, type Questionnaire } from '../questionnaire'
 import { StartAssessment } from './StartAssessment'
 
 const TITLE = 'Avaliação'
@@ -68,8 +68,10 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
         </p>
         <ProgressBar value={answered} max={total} label="Progresso da avaliação" />
         <p className="text-sm text-ink-soft">
-          Classificação NIS2 indicativa: <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por
-          isso, as perguntas vão até ao nível {LEVEL_LABEL[assessment.maxLevel]}. A classificação oficial é feita pelo CNCS.
+          {assessment.nis2ClassificationOfficial ? 'Classificação NIS2 oficial (CNCS)' : 'Classificação NIS2 indicativa'}:{' '}
+          <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por isso, as perguntas vão até ao
+          nível {assessment.maxScaleLevel.label.toLocaleLowerCase('pt-PT')}.
+          {!assessment.nis2ClassificationOfficial && ' A classificação oficial é feita pelo CNCS.'}
         </p>
       </ProgressCard>
 
@@ -159,6 +161,7 @@ function SectionsTable({ questionnaire, questionLink }: { questionnaire: Questio
             const isOpen = expanded === section.id
             const panel = `section-${section.id}`
             const first = resumeStep(questionnaire, section.id)
+            const missing = section.total - section.answered
             return (
               <li key={section.id} className="border-b border-line-soft last:border-b-0">
                 <button type="button" onClick={() => setExpanded(isOpen ? null : section.id)} aria-expanded={isOpen} aria-controls={panel}
@@ -167,6 +170,7 @@ function SectionsTable({ questionnaire, questionLink }: { questionnaire: Questio
                     ? <CheckCircle2 className="size-4 shrink-0 text-brand" role="img" aria-label="Completa" />
                     : <Clock className="size-4 shrink-0 text-muted" role="img" aria-label="Por completar" />}
                   {' '}<span className="min-w-0 flex-1 text-sm font-bold">{section.name}</span>
+                  {!complete && <>{' '}<span className="shrink-0 text-sm font-semibold text-ink-soft max-sm:hidden">{missing} por responder</span></>}
                   {' '}<span className="w-12 shrink-0 text-right text-sm font-semibold">{section.answered}/{section.total}</span>
                   <ChevronDown className={cn('size-4 shrink-0 text-ink-soft transition-transform', isOpen && 'rotate-180')} aria-hidden />
                 </button>
@@ -175,7 +179,7 @@ function SectionsTable({ questionnaire, questionLink }: { questionnaire: Questio
                     <ProgressBar value={section.answered} max={section.total} label={`Progresso de ${section.name}`} />
                     {first && (
                       <Link to={questionLink(first.question.id)} className="self-start text-sm font-bold text-brand hover:underline">
-                        {complete ? 'Ver respostas' : 'Responder'}{' '}<span className="sr-only">de {section.name}</span> <span aria-hidden>→</span>
+                        {complete ? 'Ver respostas' : missing === 1 ? 'Responder à pergunta que falta' : `Responder às ${missing} que faltam`}{' '}<span className="sr-only">de {section.name}</span>
                       </Link>
                     )}
                   </div>
