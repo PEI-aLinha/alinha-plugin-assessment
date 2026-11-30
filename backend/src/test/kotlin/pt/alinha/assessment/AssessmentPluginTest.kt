@@ -15,12 +15,13 @@ class AssessmentPluginTest {
         val m = AssessmentPlugin().manifest
         assertThat(m.permissions).containsExactlyInAnyOrder(
             "assessment:read", "assessment:start", "assessment:answer", "assessment:submit", "assessment:review",
+            "roadmap:read", "roadmap:edit",
         )
         assertThat(m.rolePermissions).isEqualTo(
             mapOf(
                 "responsible" to setOf("assessment:read", "assessment:start", "assessment:answer", "assessment:submit"),
                 "analyst" to setOf("assessment:read", "assessment:answer"),
-                "consultant" to setOf("assessment:read", "assessment:review"),
+                "consultant" to setOf("assessment:read", "assessment:review", "roadmap:read", "roadmap:edit"),
             ),
         )
     }

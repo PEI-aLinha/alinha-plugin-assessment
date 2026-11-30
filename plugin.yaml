@@ -13,4 +13,6 @@ permissions:      # RBAC resources; role mapping lives in AssessmentPlugin.kt
   - assessment:answer   # responsible, analyst
   - assessment:submit   # responsible
   - assessment:review   # consultant
+  - roadmap:read        # consultant (the client after validation, assessment#8)
+  - roadmap:edit        # consultant
   
