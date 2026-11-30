@@ -1,5 +1,6 @@
 package pt.alinha.assessment.internal
 
+import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
@@ -66,6 +67,8 @@ class AssessmentService(
     private val events: ApplicationEventPublisher,
     transactionManager: PlatformTransactionManager,
 ) {
+    private val log = LoggerFactory.getLogger(AssessmentService::class.java)
+
     /** Reads the winner of a concurrent start: the current transaction is already broken by then. */
     private val freshRead = TransactionTemplate(transactionManager).apply {
         propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
@@ -85,8 +88,12 @@ class AssessmentService(
         val catalogue = catalogues.latest(framework) ?: throw CatalogueNotFoundException(framework)
         openAssessment(framework)?.let { throw AssessmentAlreadyOpenException(it) }
         val maxLevel = resolved.maxLevel ?: catalogue.levels.last().id
-        check(catalogue.levelIndex(maxLevel) >= 0) {
-            "Level '$maxLevel' is not in the scale of $framework v${catalogue.version}"
+        if (catalogue.levelIndex(maxLevel) < 0) {
+            log.error(
+                "Resolved ceiling level '{}' is not in the scale of framework '{}' v{}: valid scale levels are {}",
+                maxLevel, framework, catalogue.version, catalogue.levels.map { it.id },
+            )
+            error("Level '$maxLevel' is not in the scale of $framework v${catalogue.version}")
         }
 
         val scopeJson = (json.valueToTree(scope) as ObjectNode).put("kind", "result.v1")
