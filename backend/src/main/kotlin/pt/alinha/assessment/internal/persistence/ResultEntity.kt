@@ -6,14 +6,13 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
-import pt.alinha.core.compliance.ComplianceLevel
 import pt.alinha.core.tenant.TenantOwnedEntity
 import java.time.Instant
 import java.util.UUID
 
 /**
  * What the Compliance Engine computed for one assessment on submit. Never updated (RNF05). Levels are level ids of
- * the catalogue's scale (ADR 0007, see [levelId]), not enum names, so other scales need no migration.
+ * the catalogue's scale (ADR 0007), not enum names, so other scales need no migration.
  */
 @Entity
 @Table(schema = "assessment", name = "result")
@@ -31,9 +30,3 @@ class ResultEntity(
 
 /** One control in [ResultEntity.controls]: a level id and the status enum name. */
 data class StoredControl(val controlId: String, val level: String, val status: String)
-
-/** The level id of a nis2-qnrcs level (`basic`, `substantial`, `high`), as the level-scale catalogues spell it. */
-val ComplianceLevel.levelId: String get() = name.lowercase()
-
-/** The level of a stored level id. Only the nis2-qnrcs scale for now; other scales come with the level-scale work. */
-fun complianceLevel(levelId: String): ComplianceLevel = ComplianceLevel.valueOf(levelId.uppercase())

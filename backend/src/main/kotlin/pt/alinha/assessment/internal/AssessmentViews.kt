@@ -2,7 +2,6 @@ package pt.alinha.assessment.internal
 
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.core.compliance.Answer
-import pt.alinha.core.compliance.ComplianceLevel
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Level
 import pt.alinha.core.compliance.Nis2Classification
@@ -68,14 +67,14 @@ data class AssessmentSummary(
 
 data class AssessmentPage(val items: List<AssessmentSummary>, val page: Int, val pageSize: Int, val total: Long)
 
-data class ControlResult(val controlId: String, val title: String, val level: ComplianceLevel, val status: ControlStatus)
+data class ControlResult(val controlId: String, val title: String, val level: String, val status: ControlStatus)
 
 data class AssessmentResults(
     val assessmentId: UUID,
     val evaluatedAt: Instant,
     val engineVersion: String,
-    val currentLevel: ComplianceLevel?,
-    val targetLevel: ComplianceLevel,
+    val currentLevel: String?,
+    val targetLevel: String,
     val coverage: Double,
     val controls: List<ControlResult>,
 )

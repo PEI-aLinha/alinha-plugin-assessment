@@ -21,14 +21,11 @@ import pt.alinha.assessment.internal.persistence.AssessmentRepository
 import pt.alinha.assessment.internal.persistence.ResultEntity
 import pt.alinha.assessment.internal.persistence.ResultRepository
 import pt.alinha.assessment.internal.persistence.StoredControl
-import pt.alinha.assessment.internal.persistence.complianceLevel
-import pt.alinha.assessment.internal.persistence.levelId
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.Answer
 import pt.alinha.core.compliance.ApplicabilityQuery
 import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.compliance.ComplianceEngine
-import pt.alinha.core.compliance.ComplianceLevel
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.IncompleteAnswersException
 import pt.alinha.core.tenant.CorrelationContext
@@ -169,8 +166,9 @@ class AssessmentService(
         if (!assessment.status.acceptsAnswers) throw AssessmentNotEditableException(assessment.status)
         val questionnaire = questionnaire(assessment)
         val saved = answers.findAllByAssessmentId(id).associate { it.questionId to it.value }
+        val targetLevel = assessment.maxLevel ?: questionnaire.maxScaleLevel.id
         val evaluation = try {
-            engine.evaluate(questionnaire.catalogue, assessment.maxLevel, saved)
+            engine.evaluate(questionnaire.catalogue, targetLevel, saved)
         } catch (e: IncompleteAnswersException) {
             throw AssessmentIncompleteException(e.unanswered)
         }
@@ -190,11 +188,11 @@ class AssessmentService(
                 id = UUID.randomUUID(),
                 assessmentId = id,
                 engineVersion = evaluation.engineVersion,
-                currentLevel = evaluation.currentLevel?.levelId,
-                targetLevel = evaluation.targetLevel.levelId,
+                currentLevel = evaluation.currentLevel,
+                targetLevel = evaluation.targetLevel,
                 coverage = evaluation.coverage,
                 controls = json.writeValueAsString(
-                    evaluation.controls.map { StoredControl(it.controlId, it.level.levelId, it.status.name) },
+                    evaluation.controls.map { StoredControl(it.controlId, it.level, it.status.name) },
                 ),
                 evaluatedAt = now,
             ),
@@ -204,8 +202,8 @@ class AssessmentService(
             "assessment.evaluated", ENTITY_TYPE, id.toString(),
             mapOf(
                 "engineVersion" to evaluation.engineVersion,
-                "currentLevel" to evaluation.currentLevel?.levelId,
-                "targetLevel" to evaluation.targetLevel.levelId,
+                "currentLevel" to evaluation.currentLevel,
+                "targetLevel" to evaluation.targetLevel,
                 "coverage" to evaluation.coverage,
             ),
         )
@@ -230,7 +228,7 @@ class AssessmentService(
             ControlResult(
                 controlId = it.controlId,
                 title = titles[it.controlId] ?: it.controlId,
-                level = complianceLevel(it.level),
+                level = it.level,
                 status = ControlStatus.valueOf(it.status),
             )
         }
@@ -238,8 +236,8 @@ class AssessmentService(
             assessmentId = id,
             evaluatedAt = result.evaluatedAt,
             engineVersion = result.engineVersion,
-            currentLevel = result.currentLevel?.let(::complianceLevel),
-            targetLevel = complianceLevel(result.targetLevel),
+            currentLevel = result.currentLevel,
+            targetLevel = result.targetLevel,
             coverage = result.coverage,
             controls = controls,
         )
