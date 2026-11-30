@@ -126,7 +126,8 @@ class StartAssessmentTest {
         assertThat(audit[0]["has_scope"]).isEqualTo(false)
 
         val scope = jdbc.queryForMap(
-            """select scope_input->>'nis2Classification' as classification, scope_input->>'rulesVersion' as rules,
+            """select scope_input->>'kind' as kind,
+                      scope_input->>'nis2Classification' as classification, scope_input->>'rulesVersion' as rules,
                       jsonb_exists(scope_input, 'indicative') or jsonb_exists(scope_input, 'effectiveNis2Classification')
                           as derived,
                       jsonb_exists(scope_input, 'officialNis2Classification') as has_official
@@ -134,6 +135,7 @@ class StartAssessmentTest {
             id,
         )
         // Only the stored facts, not the getters derived from them.
+        assertThat(scope["kind"]).isEqualTo("result.v1")
         assertThat(scope["derived"]).isEqualTo(false)
         assertThat(scope["has_official"]).isEqualTo(true)
         assertThat(scope["classification"]).isEqualTo("IMPORTANT")

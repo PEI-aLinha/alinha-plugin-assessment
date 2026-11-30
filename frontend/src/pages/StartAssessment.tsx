@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { ApiError, errorMessage } from '@alinha/plugin-sdk'
 import { Button, Card, Note } from '@alinha/ui'
 import { FRAMEWORK, KEYS } from '../api'
@@ -46,8 +47,11 @@ function StartError({ error }: { error: Error }) {
   if (error instanceof ApiError && error.problem?.code === 'SCOPE_NOT_ANSWERED') {
     return (
       <Note>
-        Antes de começar, responda às perguntas do âmbito regulatório, na página da organização. É por elas que
-        sabemos que perguntas lhe fazer.
+        Antes de começar, responda às perguntas do âmbito regulatório,{' '}
+        <Link to="../organization/scope" className="font-semibold underline hover:text-ink">
+          na página da organização
+        </Link>
+        . É por elas que sabemos que perguntas lhe fazer.
       </Note>
     )
   }
