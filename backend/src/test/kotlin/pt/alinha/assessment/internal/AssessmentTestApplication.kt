@@ -15,6 +15,14 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import pt.alinha.assessment.AssessmentPlugin
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.assessment.internal.web.AssessmentProblems
+import pt.alinha.assessment.internal.web.RoadmapController
+import pt.alinha.core.tenant.TenantContext
+import pt.alinha.pluginapi.TenantId
+import pt.alinha.riskassets.api.LinkedRisk
+import pt.alinha.riskassets.api.RiskAssetsApi
+import pt.alinha.riskassets.api.RiskLevel
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import pt.alinha.core.access.internal.AccessWebConfig
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
@@ -50,9 +58,12 @@ import pt.alinha.core.tenant.internal.TenantWebConfig
     AuditActor::class, JpaAuditTrail::class,
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, RoadmapService::class, AssessmentController::class,
-    AssessmentProblems::class,
+    AssessmentProblems::class, RoadmapReader::class, RoadmapController::class,
 )
 class AssessmentTestApplication {
+    @Bean
+    fun fakeRiskRegister(tenants: TenantContext) = FakeRiskRegister(tenants)
+
     @Bean
     @Primary
     fun testJwtDecoder(): JwtDecoder = JwtDecoder { token ->
@@ -84,4 +95,42 @@ object AssessmentDatabase {
         // The test catalogues, not the main repo's frameworks/ folder.
         registry.add("alinha.frameworks.dir") { ClassPathResource("frameworks").file.absolutePath }
     }
+}
+/**
+ * Risk & Assets' public API without Risk & Assets: tests link risks to actions with [link]. Answers for the current
+ * tenant only, like the real one; [failing] makes it throw.
+ */
+class FakeRiskRegister(private val tenants: TenantContext) : RiskAssetsApi {
+    private val byAction = ConcurrentHashMap<TenantId, Map<UUID, List<LinkedRisk>>>()
+    private val byControl = ConcurrentHashMap<TenantId, Map<String, RiskLevel>>()
+    @Volatile var failing = false
+
+    fun link(tenant: UUID, action: UUID, level: RiskLevel, title: String = "Ransomware"): UUID {
+        val risk = LinkedRisk(UUID.randomUUID(), level, title, null)
+        byAction.merge(TenantId(tenant), mapOf(action to listOf(risk))) { a, b ->
+            a + b.mapValues { (id, risks) -> a[id].orEmpty() + risks }
+        }
+        return risk.riskId
+    }
+
+    fun linkControl(tenant: UUID, controlId: String, level: RiskLevel) {
+        byControl.merge(TenantId(tenant), mapOf(controlId to level)) { a, b -> a + b }
+    }
+
+    fun reset(tenant: UUID) {
+        byAction.remove(TenantId(tenant))
+        byControl.remove(TenantId(tenant))
+    }
+
+    override fun risksByAction(): Map<UUID, List<LinkedRisk>> {
+        check(!failing) { "risk register down" }
+        return byAction[tenants.current()].orEmpty()
+    }
+
+    override fun levelsByControl(): Map<String, RiskLevel> {
+        check(!failing) { "risk register down" }
+        return byControl[tenants.current()].orEmpty()
+    }
+
+    override fun levelsByAsset(): Map<UUID, RiskLevel> = emptyMap()
 }
