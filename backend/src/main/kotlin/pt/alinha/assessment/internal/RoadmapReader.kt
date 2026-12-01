@@ -40,7 +40,11 @@ class RoadmapReader(
     private val risks: ObjectProvider<RiskAssetsApi>,
 ) : RoadmapActions {
 
-    @Transactional(readOnly = true)
+    /**
+     * Not transactional on purpose: each repository read runs in its own read-only transaction, and so does the risk
+     * register's. If the risk register fails, only its own transaction rolls back and the roadmap keeps its planned
+     * order; inside one shared transaction the failure would mark it rollback-only and the commit would fail (500).
+     */
     fun current(): RoadmapView {
         val roadmap = roadmaps.findFirstByOrderByGeneratedAtDescIdDesc() ?: throw RoadmapNotFoundException()
         val stored = actions.findAllByRoadmapIdOrderByPosition(roadmap.id)

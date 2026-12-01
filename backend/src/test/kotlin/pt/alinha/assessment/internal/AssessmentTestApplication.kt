@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.transaction.annotation.Transactional
 import org.testcontainers.postgresql.PostgreSQLContainer
 import pt.alinha.assessment.AssessmentPlugin
 import pt.alinha.assessment.internal.web.AssessmentController
@@ -98,8 +99,10 @@ object AssessmentDatabase {
 }
 /**
  * Risk & Assets' public API without Risk & Assets: tests link risks to actions with [link]. Answers for the current
- * tenant only, like the real one; [failing] makes it throw.
+ * tenant only, like the real one; [failing] makes it throw. Read-only transactional like RiskAssetsApiService, so
+ * a failure would mark a caller's transaction rollback-only the same way.
  */
+@Transactional(readOnly = true)
 class FakeRiskRegister(private val tenants: TenantContext) : RiskAssetsApi {
     private val byAction = ConcurrentHashMap<TenantId, Map<UUID, List<LinkedRisk>>>()
     private val byControl = ConcurrentHashMap<TenantId, Map<String, RiskLevel>>()
