@@ -95,6 +95,28 @@ class RoadmapRulesTest {
     }
 
     @Test
+    fun `a catalogue with no controls plans an empty roadmap instead of failing the submit`() {
+        val empty = Catalogue(
+            framework = "empty", version = 1, title = "Test", sources = emptyList(), requirements = emptyList(),
+            controls = emptyList(),
+        )
+
+        assertThat(RoadmapRules.plan(empty, evaluation(empty), evaluatedAt)).isEmpty()
+    }
+
+    @Test
+    fun `controls whose level is not on the scale get the lower priorities instead of failing the submit`() {
+        val offScale = Catalogue(
+            framework = "off-scale", version = 1, title = "Test", sources = emptyList(), requirements = emptyList(),
+            controls = listOf(control("X", "unknown")),
+        )
+
+        val action = RoadmapRules.plan(offScale, evaluation(offScale, "X" to GAP), evaluatedAt).single()
+
+        assertThat(action.priority).isEqualTo(ActionPriority.MEDIUM)
+    }
+
+    @Test
     fun `the deadline follows the priority, counted from the evaluation day`() {
         val actions = plan("A" to GAP, "D" to PARTIAL, "B" to PARTIAL).associateBy { it.controlId }
 

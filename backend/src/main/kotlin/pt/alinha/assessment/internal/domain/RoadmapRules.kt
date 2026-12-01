@@ -47,11 +47,15 @@ object RoadmapRules {
         ControlStatus.COMPLIANT -> error("a compliant control needs no action")
     }
 
-    /** The actions for [evaluation] of [catalogue]: most urgent first, then in catalogue order. */
+    /**
+     * The actions for [evaluation] of [catalogue]: most urgent first, then in catalogue order. Never throws on the
+     * scale: plan runs inside submit, so a catalogue with no controls on its scale (or none at all) must not roll the
+     * submission back. Without a first level, every action gets the lower priority of its status.
+     */
     fun plan(catalogue: Catalogue, evaluation: Evaluation, evaluatedAt: Instant): List<PlannedAction> {
         val controls = catalogue.controls.associateBy { it.id }
         val catalogueOrder = catalogue.controls.withIndex().associate { (index, control) -> control.id to index }
-        val firstLevel = catalogue.levels.first { level -> catalogue.controls.any { it.level == level.id } }.id
+        val firstLevel = catalogue.levels.firstOrNull { level -> catalogue.controls.any { it.level == level.id } }?.id
         val evaluationDay = LocalDate.ofInstant(evaluatedAt, ZoneOffset.UTC)
         return evaluation.controls
             .filter { it.status != ControlStatus.COMPLIANT }
