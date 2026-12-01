@@ -25,9 +25,13 @@ import pt.alinha.core.tenant.TenantContext
 import pt.alinha.pluginapi.TenantId
 import pt.alinha.riskassets.api.RiskLevel
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 private const val ASSESSMENTS = "/api/assessment/assessments"
 private const val ROADMAP = "/api/assessment/roadmap"
+private const val PARALLEL_PROPOSALS = 4
 private const val SCOPE = """{"size": {"employees": 120, "annualTurnoverEur": 18500000},
     "nis2": {"entityTypes": ["MACHINERY_MANUFACTURING"]}, "gdpr": {"processesPersonalData": true}, "aiAct": {}}"""
 
@@ -198,6 +202,21 @@ class RoadmapRiskRankingTest {
         // Linked to a high risk, it moves to the top.
         risks.link(tenant, UUID.fromString(id), RiskLevel.HIGH)
         assertThat(actionIds().first()).isEqualTo(id)
+    }
+
+    @Test
+    fun `proposals sent at the same time each get their own place`() {
+        submitted()
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(PARALLEL_PROPOSALS)
+        val statuses = (1..PARALLEL_PROPOSALS).map { n ->
+            pool.submit<Int> { start.await(); propose("Ação proposta $n").andReturn().response.status }
+        }
+        start.countDown()
+        val results = statuses.map { it.get(30, TimeUnit.SECONDS) }
+        pool.shutdown()
+        assertThat(results).containsOnly(201)
+        assertThat(actionIds()).hasSize(2 + PARALLEL_PROPOSALS).doesNotHaveDuplicates()
     }
 
     @Test

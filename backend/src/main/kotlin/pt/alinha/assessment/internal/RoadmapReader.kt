@@ -68,7 +68,7 @@ class RoadmapReader(
     fun propose(title: String?): RoadmapActionView {
         val text = title?.trim().orEmpty()
         if (text.length !in PROPOSAL_TITLE_MIN..PROPOSAL_TITLE_MAX) throw InvalidProposalException()
-        val roadmap = roadmaps.findFirstByOrderByGeneratedAtDescIdDesc() ?: throw RoadmapNotFoundException(onWrite = true)
+        val roadmap = roadmaps.findTopByOrderByGeneratedAtDescIdDesc() ?: throw RoadmapNotFoundException(onWrite = true)
         val position = (actions.findFirstByRoadmapIdOrderByPositionDesc(roadmap.id)?.position ?: -1) + 1
         val action = actions.save(
             RoadmapActionEntity(
