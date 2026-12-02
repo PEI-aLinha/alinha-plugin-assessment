@@ -118,14 +118,15 @@ function AnswerOptions({ assessmentId, step, saving, onSaveStateChange: setSaveS
   const serverAnswer = useRef<AnswerValue | null>(question.answer)
   const serverVersion = useRef(question.version)
 
-  // A reloaded assessment with another answer: show it, unless a save of this page is on its way.
+  // A reloaded assessment with a newer answer: show it. While a save of this page is on its way it waits, and the
+  // check runs again when the save ends (`saving`). Versions only grow, so an older one is a cache still catching up.
   useEffect(() => {
-    if (inFlight.current || question.version === serverVersion.current) return
+    if (inFlight.current || question.version <= serverVersion.current) return
     serverAnswer.current = question.answer
     serverVersion.current = question.version
     wanted.current = question.answer
     setChoice(question.answer)
-  }, [question.answer, question.version])
+  }, [question.answer, question.version, saving])
 
   const send = (answer: AnswerValue) => {
     inFlight.current = true

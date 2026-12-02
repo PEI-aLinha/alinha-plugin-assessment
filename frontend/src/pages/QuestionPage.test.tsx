@@ -310,6 +310,50 @@ describe('QuestionPage', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked())
   })
 
+  it('catches up with an answer reloaded while its own save was still on its way', async () => {
+    let detail = assessmentDetail()
+    let refuse = () => {}
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+      return new Promise((_, reject) => {
+        refuse = () => reject(new ApiError(409, path, undefined, { code: 'ANSWER_CHANGED', detail: 'Alterada.' }))
+      })
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+    await waitFor(() => expect(putBodies(fn)).toHaveLength(1))
+
+    // The tab gets focus while the save is pending, and the reload already has the other tab's answer.
+    detail = changedElsewhere('GR.CO-3-B-Q1', 'partial')
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true) })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await act(async () => { refuse() })
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked())
+    fireEvent.click(screen.getByRole('radio', { name: /^Sim/ }))
+    await waitFor(() => expect(putBodies(fn)[1]).toEqual({ answer: 'yes', version: 2 }))
+    act(() => { focusManager.setFocused(undefined) })
+  })
+
+  it('drops a choice queued behind a save refused as changed elsewhere, instead of sending it blind', async () => {
+    let refuse = () => {}
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return assessmentDetail()
+      return new Promise((_, reject) => {
+        refuse = () => reject(new ApiError(409, path, undefined, { code: 'ANSWER_CHANGED', detail: 'Alterada.' }))
+      })
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+    await waitFor(() => expect(putBodies(fn)).toHaveLength(1))
+    fireEvent.click(screen.getByRole('radio', { name: /^Em parte/ }))
+
+    await act(async () => { refuse() })
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked())
+    expect(putBodies(fn)).toHaveLength(1)
+  })
+
   it('shows an answer changed elsewhere when the tab gets focus again', async () => {
     let detail = assessmentDetail()
     const fn = vi.fn(async (path: string, init?: RequestInit) => {
