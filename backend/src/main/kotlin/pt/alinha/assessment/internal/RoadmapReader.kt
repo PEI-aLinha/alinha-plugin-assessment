@@ -114,7 +114,11 @@ class RoadmapReader(
         return action to position
     }
 
-    /** The latest roadmap's assessment is validated (assessment#8); the client sees risks only then (alinha#240). */
+    /**
+     * The latest roadmap's assessment is validated (assessment#8); the client sees risks only then (alinha#240). Only
+     * the latest counts: every submission plans a new draft roadmap, so a new assessment cycle hides the register from
+     * the client again, risks validated before included, until the consultant validates the new roadmap.
+     */
     @Transactional(readOnly = true)
     override fun isValidated(): Boolean {
         val roadmap = roadmaps.findFirstByOrderByGeneratedAtDescIdDesc() ?: return false
