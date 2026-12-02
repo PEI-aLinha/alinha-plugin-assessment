@@ -48,6 +48,7 @@ class SubmitAssessmentTest {
     @Autowired private lateinit var mvc: MockMvc
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var events: ApplicationEvents
+    @Autowired private lateinit var scopes: FakeApplicabilityQuery
 
     private lateinit var tenant: UUID
     private lateinit var responsible: String
@@ -58,13 +59,14 @@ class SubmitAssessmentTest {
         tenant = UUID.randomUUID()
         responsible = "responsible.${UUID.randomUUID()}.$tenant"
         consultant = "consultant.${UUID.randomUUID()}.$tenant"
+        scopes.declare(tenant, IMPORTANT_SCOPE)
     }
 
     private fun started(): String {
         val body = mvc.post(ASSESSMENTS) {
             header("Authorization", "Bearer $responsible")
             contentType = MediaType.APPLICATION_JSON
-            content = """{"framework": "nis2-qnrcs", "scope": $IMPORTANT_SCOPE}"""
+            content = """{"framework": "nis2-qnrcs"}"""
         }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
         return JsonPath.read(body, "$.id")
     }
@@ -312,6 +314,7 @@ class SubmitAssessmentTest {
             content = """{"answer": "no"}"""
         }.andExpect { status { isConflict() } }
         assertThat(auditActions(id).count { it == "assessment.evaluated" }).isEqualTo(1)
+        assertThat(roadmapCount(id)).isEqualTo(1)
     }
 
     @Test

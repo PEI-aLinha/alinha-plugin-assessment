@@ -6,7 +6,7 @@ import { Badge, Button, Card, cn, EmptyState, ErrorState, Eyebrow, Modal, Note, 
 import { FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
 import { useAssessmentDetail, useAssessmentList, useSubmitAssessment } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
-import { buildQuestionnaire, CLASSIFICATION_LABEL, LEVEL_LABEL, resumeStep, type Questionnaire } from '../questionnaire'
+import { buildQuestionnaire, CLASSIFICATION_LABEL, resumeStep, type Questionnaire } from '../questionnaire'
 import { StartAssessment } from './StartAssessment'
 
 const TITLE = 'Avaliação'
@@ -68,8 +68,10 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
         </p>
         <ProgressBar value={answered} max={total} label="Progresso da avaliação" />
         <p className="text-sm text-ink-soft">
-          Classificação NIS2 indicativa: <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por
-          isso, as perguntas vão até ao nível {LEVEL_LABEL[assessment.maxLevel]}. A classificação oficial é feita pelo CNCS.
+          {assessment.nis2ClassificationOfficial ? 'Classificação NIS2 oficial (CNCS)' : 'Classificação NIS2 indicativa'}:{' '}
+          <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por isso, as perguntas vão até ao
+          nível {assessment.maxScaleLevel.label.toLocaleLowerCase('pt-PT')}.
+          {!assessment.nis2ClassificationOfficial && ' A classificação oficial é feita pelo CNCS.'}
         </p>
       </ProgressCard>
 

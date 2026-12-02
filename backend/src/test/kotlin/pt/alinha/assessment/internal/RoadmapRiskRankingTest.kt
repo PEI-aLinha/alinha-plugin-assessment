@@ -53,6 +53,7 @@ class RoadmapRiskRankingTest {
     @Autowired private lateinit var risks: FakeRiskRegister
     @Autowired private lateinit var roadmapActions: RoadmapActions
     @Autowired private lateinit var tenants: TenantContext
+    @Autowired private lateinit var scopes: FakeApplicabilityQuery
 
     private lateinit var tenant: UUID
 
@@ -71,12 +72,13 @@ class RoadmapRiskRankingTest {
 
     /** Submits an assessment of [tenant], so it gets a roadmap: CTRL-A first, then CTRL-B. */
     private fun submitted(tenant: UUID = this.tenant) {
+        scopes.declare(tenant, SCOPE)
         val responsible = token("responsible", tenant)
         val id: String = JsonPath.read(
             mvc.post(ASSESSMENTS) {
                 header("Authorization", responsible)
                 contentType = MediaType.APPLICATION_JSON
-                content = """{"framework": "nis2-qnrcs", "scope": $SCOPE}"""
+                content = """{"framework": "nis2-qnrcs"}"""
             }.andExpect { status { isCreated() } }.andReturn().response.contentAsString,
             "$.id",
         )

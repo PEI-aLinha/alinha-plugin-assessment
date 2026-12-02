@@ -16,7 +16,6 @@ import pt.alinha.assessment.internal.AssessmentTestApplication
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.domain.IllegalStatusTransitionException
 import pt.alinha.core.compliance.Answer
-import pt.alinha.core.compliance.ComplianceLevel
 import pt.alinha.core.compliance.Nis2Classification
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.pluginapi.TenantId
@@ -61,7 +60,7 @@ class AssessmentPersistenceTest {
         id = UUID.randomUUID(),
         framework = framework,
         catalogueVersion = 1,
-        maxLevel = ComplianceLevel.SUBSTANTIAL,
+        maxLevel = "substantial",
         nis2Classification = Nis2Classification.IMPORTANT,
         rulesVersion = "r1",
         scopeInput = """{"size": {"employees": 120}}""",
@@ -105,6 +104,26 @@ class AssessmentPersistenceTest {
             assertThat(assessments.findOneById(a.id)).isNull()
             assertThat(answers.findAllByAssessmentId(a.id)).isEmpty()
         }
+    }
+
+    @Test
+    fun `a legacy assessment without a ceiling keeps every level`() {
+        val t = newTenant()
+        val a = AssessmentEntity(
+            id = UUID.randomUUID(),
+            framework = "soc-cmm",
+            catalogueVersion = 1,
+            maxLevel = null,
+            nis2Classification = Nis2Classification.IMPORTANT,
+            rulesVersion = "r1",
+            scopeInput = """{"size": {"employees": 120}}""",
+            createdAt = now,
+        )
+        asTenant(t) { assessments.save(a) }
+
+        val row = jdbc.queryForMap("select max_level from assessment.assessment where id = ?", a.id)
+        assertThat(row["max_level"]).isNull()
+        asTenant(t) { assertThat(assessments.findOneById(a.id)?.maxLevel).isNull() }
     }
 
     @Test
