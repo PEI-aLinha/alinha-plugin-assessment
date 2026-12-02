@@ -41,7 +41,14 @@ object RoadmapRanking {
             }
     }
 
-    /** 0 with no risk, then 1 (low) to 3 (high). */
+    /** 0 with no risk, then the highest level's weight. */
     private fun weight(linked: List<LinkedRisk>, controlLevel: RiskLevel?): Int =
-        (linked.map { it.level } + listOfNotNull(controlLevel)).maxOrNull()?.let { it.ordinal + 1 } ?: 0
+        (linked.map { it.level } + listOfNotNull(controlLevel)).maxOfOrNull(::levelWeight) ?: 0
+
+    /** Explicit, so reordering or adding a [RiskLevel] never changes the ranking silently (alinha#239). */
+    private fun levelWeight(level: RiskLevel): Int = when (level) {
+        RiskLevel.LOW -> 1
+        RiskLevel.MEDIUM -> 2
+        RiskLevel.HIGH -> 3
+    }
 }
