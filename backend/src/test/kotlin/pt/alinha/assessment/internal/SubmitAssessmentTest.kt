@@ -178,6 +178,20 @@ class SubmitAssessmentTest {
     }
 
     @Test
+    fun `the audit trail records the roadmap after the evaluation it is planned from`() {
+        val id = answeredAll()
+        submit(id).andExpect { status { isOk() } }
+
+        val history = jdbc.queryForList(
+            """select action from audit.audit_event where entity_id = ? or details->>'assessmentId' = ?
+               order by occurred_at, id""",
+            String::class.java, id, id,
+        )
+        assertThat(history.takeLast(3))
+            .containsExactly("assessment.submitted", "assessment.evaluated", "roadmap.generate")
+    }
+
+    @Test
     fun `a gap in a basic control is the first and most urgent action`() {
         val id = started()
         answer(id, "CTRL-A-Q1", "no")

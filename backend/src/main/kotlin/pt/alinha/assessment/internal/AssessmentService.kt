@@ -208,7 +208,6 @@ class AssessmentService(
                 evaluatedAt = now,
             ),
         )
-        roadmaps.plan(id, questionnaire.catalogue, evaluation, now)
         assessment.moveTo(AssessmentStatus.EVALUATED, now)
         audit.record(
             "assessment.evaluated", ENTITY_TYPE, id.toString(),
@@ -219,6 +218,7 @@ class AssessmentService(
                 "coverage" to evaluation.coverage,
             ),
         )
+        roadmaps.plan(id, questionnaire.catalogue, evaluation, now)
         events.publishEvent(
             AssessmentEvaluated(
                 tenant, correlation.current(), id, assessment.framework, assessment.catalogueVersion, now,
