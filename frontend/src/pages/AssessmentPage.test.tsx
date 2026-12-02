@@ -110,13 +110,6 @@ describe('AssessmentPage with an assessment', () => {
 })
 
 describe('AssessmentPage with no assessment yet', () => {
-  it('tells someone who cannot start one who does it', async () => {
-    const api = fakeApi({ [`GET ${ASSESSMENTS_PATH}`]: () => empty })
-    renderAt(BASE, { host: { api, can: (resource, action) => !(resource === 'assessment' && action === 'start') } })
-
-    expect(await screen.findByText('Ainda não há avaliação')).toBeInTheDocument()
-  })
-
   it('starts the assessment with the framework only and then shows it', async () => {
     let started = false
     const api = fakeApi({

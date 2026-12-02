@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
-import { errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
+import { errorMessage, formatDateTime, LOCALE, TIME_ZONE } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, PageHeader, RadioGroup, SkeletonRows, useToast } from '@alinha/ui'
 import type { AnswerValue, AssessmentDetail } from '../api'
 import { useAssessmentDetail, useSaveAnswer } from '../assessmentQueries'
@@ -55,10 +55,9 @@ export function QuestionPage() {
 }
 
 function QuestionCard({ assessment, step, prev, next }: { assessment: AssessmentDetail; step: Step; prev?: string; next?: string }) {
-  const { can } = useHost()
   const navigate = useNavigate()
   const { question, control } = step
-  const editable = assessment.status === 'draft' && can('assessment', 'answer')
+  const editable = assessment.status === 'draft'
   // Leaving the page while a save is on its way would drop a choice still waiting to be sent: wait for it.
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const saving = saveState === 'saving'

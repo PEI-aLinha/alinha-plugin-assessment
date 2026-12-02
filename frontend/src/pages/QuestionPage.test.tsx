@@ -300,15 +300,6 @@ describe('QuestionPage', () => {
     expect(screen.queryByRole('button', { name: 'Guardar e continuar depois' })).not.toBeInTheDocument()
   })
 
-  it('only shows the answer to someone who cannot answer', async () => {
-    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), {
-      host: { api: api(), can: (resource, action) => !(resource === 'assessment' && action === 'answer') },
-    })
-
-    expect(await screen.findByText('Sem resposta')).toBeInTheDocument()
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-  })
-
   it('says when the question is not in the assessment', async () => {
     renderAt(questionUrl(ASSESSMENT_ID, 'XX-Q9'), { host: { api: api() } })
 
