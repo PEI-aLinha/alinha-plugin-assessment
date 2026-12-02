@@ -42,6 +42,25 @@ pnpm --filter @alinha/plugin-assessment typecheck
 - Migrations: `V<yyyyMMddHHmmss>__<description>.sql` (the timestamp avoids collisions between plugins).
 - Keep `plugin.yaml` and `*Plugin.kt` in sync (published/consumed events, permissions).
 
+## Delegated questions (analysts)
+
+An analyst never opens the whole assessment (assessment#37). They read and answer only the questions delegated to
+them, through `GET /api/assessment/assessments/{id}/assigned-questions/{questionId}` and
+`PUT .../assigned-questions/{questionId}/answer` (permission `assessment:answer-assigned`).
+
+A delegated question is a task of the organization plugin (`TaskApi`):
+
+| Field | Value |
+|---|---|
+| `type` | `assessment-question` |
+| `reference` | `<assessmentId>/<questionId>`, e.g. `3f6c1a52-7b0e-4d2a-9c1f-2e8b5d4a7c11/PR.GA-3-B-Q1` |
+| `assigneeId` | the analyst's token `sub` |
+| `link` | `assessment/<assessmentId>/questions/<questionId>` (the question page) |
+
+Only an **open** task assigned to the caller opens the question; anything else is a `404` (`QUESTION_NOT_ASSIGNED`).
+Delegation (assessment#4) must create the tasks with exactly this type and reference (`QuestionTask` in
+`internal/AssignedQuestionService.kt`).
+
 ## Definition of Done
 
 - [ ] Endpoints have `@RequiresPermission`
