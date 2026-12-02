@@ -30,3 +30,20 @@ data class AssessmentEvaluated(
     val catalogueVersion: Int,
     override val occurredAt: Instant = Instant.now(),
 ) : DomainEvent
+
+/**
+ * The consultant validated the assessment's results and its roadmap (assessment#8, FR11, FR14): only from then does
+ * the client see them. It is also the consultant's approval of the AI-drafted roadmap: nothing AI-generated reaches the
+ * client before it (AI Act; docs/events.md in the main repo). [validatedBy] is the consultant's token `sub`.
+ *
+ * Defined with the roadmap so its consumers (dashboard-reports, notifications) can be written against it; the
+ * validation step of assessment#8 publishes it, and adds it to plugin.yaml > publishes in the same change.
+ */
+data class RoadmapValidated(
+    override val tenantId: TenantId,
+    override val correlationId: UUID,
+    val assessmentId: UUID,
+    val roadmapId: UUID,
+    val validatedBy: String,
+    override val occurredAt: Instant = Instant.now(),
+) : DomainEvent
