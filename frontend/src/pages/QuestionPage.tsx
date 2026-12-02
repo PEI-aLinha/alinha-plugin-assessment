@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, PageHeader, RadioGroup, SkeletonRows, useToast } from '@alinha/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, PageHeader, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import type { AnswerValue, AssessmentDetail } from '../api'
 import { useAssessmentDetail, useSaveAnswer } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
@@ -18,6 +18,7 @@ const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
  */
 export function QuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
+  const { api, can } = useHost()
   const detail = useAssessmentDetail(assessmentId)
   const back = (
     <Link to={OVERVIEW} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
@@ -41,10 +42,34 @@ export function QuestionPage() {
   const prev = questionnaire.steps[index - 1]?.question.id
   const next = questionnaire.steps[index + 1]?.question.id
 
+  // FR21: the question is answered from the reference legislation, grounded on this control's text — of the catalogue
+  // version this assessment was made with, not of a newer one. The message is the backend's, in Portuguese.
+  const ask = async (question: string): Promise<AssistantAnswer> => {
+    try {
+      return await api<AssistantAnswer>('/api/ai/assistant/ask', {
+        method: 'POST',
+        body: JSON.stringify({
+          question,
+          framework: detail.data.framework,
+          controlId: step.control.id,
+          catalogueVersion: detail.data.catalogueVersion,
+        }),
+      })
+    } catch (error) {
+      throw new Error(errorMessage(error), { cause: error })
+    }
+  }
+
   return (
     <>
       {back}
-      <PageHeader title={`Pergunta ${index + 1} de ${questionnaire.total}`} subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`} />
+      <PageHeader
+        title={`Pergunta ${index + 1} de ${questionnaire.total}`}
+        subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`}
+        actions={can('assistant', 'ask') && (
+          <LegalAssistant key={step.question.id} onAsk={ask} />
+        )}
+      />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
