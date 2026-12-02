@@ -1,22 +1,30 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
-import { errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
+import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, PageHeader, RadioGroup, SkeletonRows, useToast } from '@alinha/ui'
-import type { AnswerValue, AssessmentDetail } from '../api'
-import { useAssessmentDetail, useSaveAnswer } from '../assessmentQueries'
+import type { AnswerValue, AssessmentDetail, AssignedQuestion, QuestionnaireQuestion, SavedAnswer } from '../api'
+import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
 const OVERVIEW = '../../..'
 const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
+/** The analyst's task list (organization plugin), where delegated questions come from. */
+const TASKS = '../../../../tasks'
 
 /**
  * One question of the assessment (FR09, US13): the answer options, and beside them what the question means with an
  * example. Choosing an option saves it at once; Anterior / Seguinte move through every question in order.
+ * An analyst cannot read the whole assessment: they get only the question delegated to them (assessment#37).
  */
 export function QuestionPage() {
+  const { can } = useHost()
+  return can('assessment', 'read') ? <AssessmentQuestion /> : <AssignedQuestionPage />
+}
+
+function AssessmentQuestion() {
   const { assessmentId = '', questionId = '' } = useParams()
   const detail = useAssessmentDetail(assessmentId)
   const back = (
@@ -48,9 +56,75 @@ export function QuestionPage() {
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
-        <Explanation step={step} />
+        <Explanation question={step.question} />
       </div>
     </>
+  )
+}
+
+/**
+ * The question delegated to an analyst (assessment#37), alone: no progress, no other questions. They reach it from
+ * their task list and go back there.
+ */
+function AssignedQuestionPage() {
+  const { assessmentId = '', questionId = '' } = useParams()
+  const assigned = useAssignedQuestion(assessmentId, questionId)
+  const back = (
+    <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar a</span>{' '}As minhas tarefas
+    </Link>
+  )
+
+  if (assigned.isError) {
+    // 404: no open task gives them this question (QUESTION_NOT_ASSIGNED), or it is not part of the assessment.
+    if (assigned.error instanceof ApiError && assigned.error.status === 404) {
+      return <>{back}<EmptyState headingLevel={1} title="Pergunta não encontrada">{errorMessage(assigned.error)}</EmptyState></>
+    }
+    return <>{back}<ErrorState error={assigned.error} onRetry={() => void assigned.refetch()} /></>
+  }
+  if (assigned.isPending) return <SkeletonRows rows={4} label="A carregar a pergunta…" />
+
+  return (
+    <>
+      {back}
+      <PageHeader title="Pergunta atribuída" subtitle={`${assigned.data.control.title} · ${assigned.data.catalogueTitle}`} />
+      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <AssignedQuestionCard key={assigned.data.question.id} assigned={assigned.data} />
+        <Explanation question={assigned.data.question} />
+      </div>
+    </>
+  )
+}
+
+function AssignedQuestionCard({ assigned }: { assigned: AssignedQuestion }) {
+  const { can } = useHost()
+  const navigate = useNavigate()
+  const { question, control } = assigned
+  const editable = assigned.status === 'draft' && can('assessment', 'answer-assigned')
+  const save = useSaveAssignedAnswer(assigned.assessmentId, question.id)
+  const [saveState, setSaveState] = useState<SaveState>('idle')
+  const saving = saveState === 'saving'
+  useHoldWhileSaving(saveState)
+  useAnswerKeys({ enabled: !saving, onEnter: () => void navigate(TASKS, { relative: 'path' }) })
+
+  return (
+    <Card className="flex flex-col gap-5 px-7 py-6 max-md:px-5">
+      <div className="flex flex-col gap-2.5">
+        <p className="flex flex-wrap items-center gap-2">
+          {control.technical && <Badge tone="dark">Pergunta técnica</Badge>}
+          <span className="text-[0.8125rem] font-semibold text-ink-soft">{control.title}</span>
+        </p>
+        <h2 className="text-[1.25rem] font-extrabold leading-snug">{question.text}</h2>
+      </div>
+
+      {editable
+        ? <AnswerOptions question={question} save={(answer) => save.mutateAsync({ answer })} saving={saving} onSaveStateChange={setSaveState} />
+        : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
+
+      <div className="flex justify-end">
+        <Button disabled={saving} onClick={() => void navigate(TASKS, { relative: 'path' })}>Voltar às tarefas</Button>
+      </div>
+    </Card>
   )
 }
 
@@ -59,6 +133,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
   const navigate = useNavigate()
   const { question, control } = step
   const editable = assessment.status === 'draft' && can('assessment', 'answer')
+  const save = useSaveAnswer(assessment.id)
   // Leaving the page while a save is on its way would drop a choice still waiting to be sent: wait for it.
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const saving = saveState === 'saving'
@@ -78,7 +153,9 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
         <h2 className="text-[1.25rem] font-extrabold leading-snug">{question.text}</h2>
       </div>
 
-      {editable ? <AnswerOptions assessmentId={assessment.id} step={step} saving={saving} onSaveStateChange={setSaveState} /> : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
+      {editable
+        ? <AnswerOptions question={question} save={(answer) => save.mutateAsync({ questionId: question.id, answer })} saving={saving} onSaveStateChange={setSaveState} />
+        : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>
@@ -100,15 +177,13 @@ type SaveState = 'idle' | 'saving' | 'failed'
  * made while a save is on its way is sent when that one ends. A failed save shows an error and goes back to the
  * answer the server has. The page keeps the save state so it can hold navigation until the last choice is saved.
  */
-function AnswerOptions({ assessmentId, step, saving, onSaveStateChange: setSaveState }: {
-  assessmentId: string
-  step: Step
+function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState }: {
+  question: QuestionnaireQuestion
+  save: (answer: AnswerValue) => Promise<SavedAnswer>
   saving: boolean
   onSaveStateChange: (state: SaveState) => void
 }) {
   const toast = useToast()
-  const save = useSaveAnswer(assessmentId)
-  const { question } = step
   const [choice, setChoice] = useState<AnswerValue | null>(question.answer)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const wanted = useRef<AnswerValue | null>(question.answer)
@@ -119,7 +194,7 @@ function AnswerOptions({ assessmentId, step, saving, onSaveStateChange: setSaveS
     inFlight.current = true
     setSaveState('saving')
     let failed = false
-    save.mutateAsync({ questionId: question.id, answer })
+    save(answer)
       .then((saved) => {
         serverAnswer.current = saved.answer
         setSavedAt(saved.answeredAt)
@@ -236,14 +311,14 @@ function ReadOnlyAnswer({ answer, answeredAt }: { answer: AnswerValue | null; an
 }
 
 /** US33: what the question means, with an example. Written by the team in the catalogue, not generated by AI. */
-function Explanation({ step }: { step: Step }) {
+function Explanation({ question }: { question: QuestionnaireQuestion }) {
   return (
     <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
       <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
-      <p className="text-[0.875rem] leading-relaxed text-brand-soft">{step.question.explanation}</p>
+      <p className="text-[0.875rem] leading-relaxed text-brand-soft">{question.explanation}</p>
       <div className="rounded-[12px] bg-brand px-4 py-3.5">
         <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
-        <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{step.question.example}</p>
+        <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{question.example}</p>
       </div>
     </section>
   )

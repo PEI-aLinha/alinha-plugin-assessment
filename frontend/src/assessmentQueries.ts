@@ -4,12 +4,15 @@ import {
   answerPath,
   assessmentPath,
   ASSESSMENTS_PATH,
+  assignedAnswerPath,
+  assignedQuestionPath,
   KEYS,
   submitPath,
   type AnswerValue,
   type AssessmentDetail,
   type AssessmentPage,
   type AssessmentSummary,
+  type AssignedQuestion,
   type SavedAnswer,
   type StartAssessmentRequest,
 } from './api'
@@ -46,6 +49,25 @@ export function useSaveAnswer(assessmentId: string) {
     invalidates: [KEYS.list],
     onSuccess: (saved) => {
       queryClient.setQueryData<AssessmentDetail>(detailKey(assessmentId), (old) => old && applySavedAnswer(old, saved))
+    },
+  })
+}
+
+/** The question delegated to the analyst (assessment#37); an analyst cannot read the whole assessment. */
+export function useAssignedQuestion(assessmentId: string, questionId: string) {
+  return useApiQuery<AssignedQuestion>(KEYS.assigned(assessmentId, questionId), assignedQuestionPath(assessmentId, questionId))
+}
+
+/** Saves the answer to the delegated question, and puts it in the cached question. */
+export function useSaveAssignedAnswer(assessmentId: string, questionId: string) {
+  const queryClient = useQueryClient()
+  const key = [...KEYS.assigned(assessmentId, questionId), assignedQuestionPath(assessmentId, questionId)]
+  return useApiMutation<{ answer: AnswerValue }, SavedAnswer>({
+    method: 'PUT',
+    path: assignedAnswerPath(assessmentId, questionId),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<AssignedQuestion>(key, (old) =>
+        old && { ...old, question: { ...old.question, answer: saved.answer, answeredAt: saved.answeredAt } })
     },
   })
 }

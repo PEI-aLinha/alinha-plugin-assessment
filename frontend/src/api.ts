@@ -60,6 +60,19 @@ export interface AssessmentDetail extends AssessmentSummary {
   controls: QuestionnaireControl[]
 }
 
+/**
+ * One question delegated to the analyst as a task (assessment#37): `GET …/assigned-questions/{questionId}`. Nothing
+ * else of the assessment (other questions, answers, progress).
+ */
+export interface AssignedQuestion {
+  assessmentId: string
+  framework: string
+  catalogueTitle: string
+  status: AssessmentStatus
+  control: Pick<QuestionnaireControl, 'id' | 'title' | 'technical'>
+  question: QuestionnaireQuestion
+}
+
 export interface AssessmentPage {
   items: AssessmentSummary[]
   page: number
@@ -86,10 +99,15 @@ export const assessmentPath = (id: string) => `${ASSESSMENTS_PATH}/${id}`
 export const answerPath = (assessmentId: string, questionId: string) =>
   `${assessmentPath(assessmentId)}/answers/${encodeURIComponent(questionId)}`
 export const submitPath = (assessmentId: string) => `${assessmentPath(assessmentId)}/submit`
+export const assignedQuestionPath = (assessmentId: string, questionId: string) =>
+  `${assessmentPath(assessmentId)}/assigned-questions/${encodeURIComponent(questionId)}`
+export const assignedAnswerPath = (assessmentId: string, questionId: string) =>
+  `${assignedQuestionPath(assessmentId, questionId)}/answer`
 
 /** Query keys start with the plugin id, so plugins never share a cache entry. */
 export const KEYS = {
   all: ['assessment'] as const,
   list: ['assessment', 'list'] as const,
   detail: (id: string) => ['assessment', 'detail', id] as const,
+  assigned: (id: string, questionId: string) => ['assessment', 'assigned', id, questionId] as const,
 }
