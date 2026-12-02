@@ -15,9 +15,12 @@ import pt.alinha.assessment.internal.AssessmentPage
 import pt.alinha.assessment.internal.AssessmentResults
 import pt.alinha.assessment.internal.AssessmentService
 import pt.alinha.assessment.internal.AssessmentSummary
+import pt.alinha.assessment.internal.AssignedQuestion
+import pt.alinha.assessment.internal.AssignedQuestionService
 import pt.alinha.assessment.internal.SavedAnswer
 import pt.alinha.core.access.RequiresPermission
 import pt.alinha.core.compliance.Answer
+import java.security.Principal
 import java.util.UUID
 
 /**
@@ -26,12 +29,15 @@ import java.util.UUID
  */
 data class StartAssessmentRequest(val framework: String)
 
-/** Body of `PUT /assessments/{id}/answers/{questionId}`. */
+/** Body of `PUT /assessments/{id}/answers/{questionId}` and of `PUT .../assigned-questions/{questionId}/answer`. */
 data class SaveAnswerRequest(val answer: Answer)
 
 @RestController
 @RequestMapping("/api/assessment")
-class AssessmentController(private val assessments: AssessmentService) {
+class AssessmentController(
+    private val assessments: AssessmentService,
+    private val assigned: AssignedQuestionService,
+) {
 
     /** Walking skeleton: proves the plugin is wired end to end. Every role may call it (`plugins:read`). */
     @RequiresPermission("plugins")
@@ -61,6 +67,28 @@ class AssessmentController(private val assessments: AssessmentService) {
         @PathVariable("questionId") questionId: String,
         @RequestBody body: SaveAnswerRequest,
     ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer)
+
+    /**
+     * One question delegated to the caller (assessment#37). The principal's name is the token's `sub`, the id tasks
+     * are assigned to. 404 `QUESTION_NOT_ASSIGNED` without an open task for it.
+     */
+    @RequiresPermission("assessment", "answer-assigned")
+    @GetMapping("/assessments/{assessmentId}/assigned-questions/{questionId}")
+    fun assignedQuestion(
+        @PathVariable("assessmentId") assessmentId: UUID,
+        @PathVariable("questionId") questionId: String,
+        principal: Principal,
+    ): AssignedQuestion = assigned.question(assessmentId, questionId, principal.name)
+
+    /** Saves the answer to a question delegated to the caller; same rules and audit as [answer]. */
+    @RequiresPermission("assessment", "answer-assigned")
+    @PutMapping("/assessments/{assessmentId}/assigned-questions/{questionId}/answer")
+    fun answerAssigned(
+        @PathVariable("assessmentId") assessmentId: UUID,
+        @PathVariable("questionId") questionId: String,
+        @RequestBody body: SaveAnswerRequest,
+        principal: Principal,
+    ): SavedAnswer = assigned.answer(assessmentId, questionId, body.answer, principal.name)
 
     @RequiresPermission("assessment", "submit")
     @PostMapping("/assessments/{assessmentId}/submit")

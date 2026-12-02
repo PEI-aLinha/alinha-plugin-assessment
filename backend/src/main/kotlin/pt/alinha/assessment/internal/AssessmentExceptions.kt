@@ -35,6 +35,14 @@ class QuestionNotInAssessmentException(
     val questionId: String,
 ) : RuntimeException("Question $questionId is not part of this assessment")
 
+/**
+ * The caller has no open `assessment-question` task for this question (assessment#37). Also for a question of another
+ * organization or one that does not exist, so an analyst learns nothing about the rest of the assessment.
+ */
+class QuestionNotAssignedException(
+    val questionId: String,
+) : RuntimeException("Question $questionId is not delegated to the caller")
+
 /** A valid answer value that this question does not offer (e.g. `unknown` on a yes/no question). */
 class AnswerNotOfferedException(
     val questionId: String,

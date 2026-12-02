@@ -29,6 +29,22 @@ data class QuestionView(
     val answeredAt: Instant?,
 )
 
+/** The control a delegated question belongs to: what the analyst needs to place the question, nothing else. */
+data class AssignedControl(val id: String, val title: String, val technical: Boolean)
+
+/**
+ * One question delegated to the caller (assessment#37), with the assessment it belongs to. Never the other questions,
+ * their answers or the progress: an analyst sees only the work given to them.
+ */
+data class AssignedQuestion(
+    val assessmentId: UUID,
+    val framework: String,
+    val catalogueTitle: String,
+    val status: String,
+    val control: AssignedControl,
+    val question: QuestionView,
+)
+
 data class ControlView(
     val id: String,
     val title: String,

@@ -52,7 +52,8 @@ import tools.jackson.databind.json.JsonMapper
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class,
     AuditActor::class, JpaAuditTrail::class,
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
-    AssessmentPlugin::class, AssessmentService::class, AssessmentController::class, AssessmentProblems::class,
+    AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, AssessmentController::class,
+    AssessmentProblems::class,
 )
 class AssessmentTestApplication {
     @Bean
