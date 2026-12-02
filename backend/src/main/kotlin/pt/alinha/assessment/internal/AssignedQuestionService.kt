@@ -25,6 +25,10 @@ internal object QuestionTask {
  * against an open task assigned to the caller in the current organization. The assessment itself is read and
  * written through the same repositories and rules as [AssessmentService], so tenant filtering, the draft-only rule
  * and the audit trail (RNF04) are the same.
+ *
+ * Two limits accepted for now: the task is looked up among all the organization's question tasks (TaskApi has no
+ * lookup by reference), and it is checked before the answer takes the assessment's row lock, so a task unassigned in
+ * that instant still lets one answer in, which the audit trail shows.
  */
 @Service
 class AssignedQuestionService(
