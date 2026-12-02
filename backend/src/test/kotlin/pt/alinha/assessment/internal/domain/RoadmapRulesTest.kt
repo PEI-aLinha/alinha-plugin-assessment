@@ -1,6 +1,7 @@
 package pt.alinha.assessment.internal.domain
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -114,6 +115,15 @@ class RoadmapRulesTest {
         val action = RoadmapRules.plan(offScale, evaluation(offScale, "X" to GAP), evaluatedAt).single()
 
         assertThat(action.priority).isEqualTo(ActionPriority.MEDIUM)
+    }
+
+    @Test
+    fun `a gap on a control the catalogue does not have fails, rather than leaving it out of the roadmap`() {
+        val unknown = evaluation(catalogue, "A" to GAP).let { it.copy(controls = it.controls.map { c -> c.copy(controlId = "Z") }) }
+
+        assertThatThrownBy { RoadmapRules.plan(catalogue, unknown, evaluatedAt) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("control Z")
     }
 
     @Test

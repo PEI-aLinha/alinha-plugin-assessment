@@ -51,6 +51,9 @@ object RoadmapRules {
      * The actions for [evaluation] of [catalogue]: most urgent first, then in catalogue order. Never throws on the
      * scale: plan runs inside submit, so a catalogue with no controls on its scale (or none at all) must not roll the
      * submission back. Without a first level, every action gets the lower priority of its status.
+     *
+     * A control the catalogue does not have is different: the engine evaluated this very catalogue, so that is an
+     * engine fault, and failing is better than a roadmap that silently drops a gap.
      */
     fun plan(catalogue: Catalogue, evaluation: Evaluation, evaluatedAt: Instant): List<PlannedAction> {
         val controls = catalogue.controls.associateBy { it.id }
@@ -60,7 +63,10 @@ object RoadmapRules {
         return evaluation.controls
             .filter { it.status != ControlStatus.COMPLIANT }
             .map { evaluated ->
-                val control = controls.getValue(evaluated.controlId)
+                val control = checkNotNull(controls[evaluated.controlId]) {
+                    "The evaluation has control ${evaluated.controlId}, which is not in " +
+                        "${catalogue.framework} v${catalogue.version}"
+                }
                 val priority = priority(control.level == firstLevel, evaluated.status)
                 PlannedAction(
                     controlId = control.id,
