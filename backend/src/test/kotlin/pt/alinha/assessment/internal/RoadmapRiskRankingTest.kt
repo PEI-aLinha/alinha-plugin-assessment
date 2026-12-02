@@ -258,4 +258,20 @@ class RoadmapRiskRankingTest {
         assertThat(own.map { it.id }).containsExactlyInAnyOrderElementsOf(mine)
         assertThat(own.map { it.controlId }).containsExactlyInAnyOrder("CTRL-A", "CTRL-B")
     }
+
+    @Test
+    fun `the core contract proposes an action for the current organization, audited, and nothing without a roadmap`() {
+        submitted()
+        val before = auditCount()
+        RequestContextHolder.resetRequestAttributes()
+
+        val ref = tenants.runAs(TenantId(tenant)) { roadmapActions.addProposed("Isolar as cópias de segurança") }
+        val none = tenants.runAs(TenantId(UUID.randomUUID())) { roadmapActions.addProposed("Isolar as cópias de segurança") }
+
+        assertThat(ref).isNotNull
+        assertThat(ref!!.controlId).isNull()
+        assertThat(actionIds().last()).isEqualTo(ref.id.toString())
+        assertThat(auditCount()).isEqualTo(before + 1)
+        assertThat(none).isNull()
+    }
 }

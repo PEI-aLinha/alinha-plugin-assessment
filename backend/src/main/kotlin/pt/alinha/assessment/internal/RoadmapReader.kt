@@ -69,6 +69,24 @@ class RoadmapReader(
         val text = title?.trim().orEmpty()
         if (text.length !in PROPOSAL_TITLE_MIN..PROPOSAL_TITLE_MAX) throw InvalidProposalException()
         val roadmap = roadmaps.findTopByOrderByGeneratedAtDescIdDesc() ?: throw RoadmapNotFoundException(onWrite = true)
+        val (action, position) = addAction(roadmap, text)
+        return action.toView(position + 1, position + 1, emptyList())
+    }
+
+    /**
+     * [RoadmapActions.addProposed]: the same as [propose], in the caller's transaction, so Risk & Assets saves a risk
+     * and the action it proposes together (alinha#239). The caller has validated [title].
+     */
+    @Transactional
+    override fun addProposed(title: String): RoadmapActionRef? {
+        val text = title.trim()
+        require(text.length in PROPOSAL_TITLE_MIN..PROPOSAL_TITLE_MAX) { "proposal title out of bounds" }
+        val roadmap = roadmaps.findTopByOrderByGeneratedAtDescIdDesc() ?: return null
+        val (action, _) = addAction(roadmap, text)
+        return RoadmapActionRef(action.id, roadmap.id, null)
+    }
+
+    private fun addAction(roadmap: RoadmapEntity, text: String): Pair<RoadmapActionEntity, Int> {
         val position = (actions.findFirstByRoadmapIdOrderByPositionDesc(roadmap.id)?.position ?: -1) + 1
         val action = actions.save(
             RoadmapActionEntity(
@@ -88,7 +106,7 @@ class RoadmapReader(
         audit.record(
             "roadmap.action.propose", "roadmap", roadmap.id.toString(), mapOf("actionId" to action.id.toString()),
         )
-        return action.toView(position + 1, position + 1, emptyList())
+        return action to position
     }
 
     @Transactional(readOnly = true)
