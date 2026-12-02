@@ -14,6 +14,10 @@ import { QuestionPage } from './pages/QuestionPage'
  * The overview (start, progress, submit) is the Designated Officer's page: it needs `assessment:start`, which an
  * analyst lacks. An analyst still reaches the question a task delegates to them, which needs `assessment:answer`
  * (alinha#209).
+ *
+ * shortcut: `assessment:start` stands for the Designated Officer's profile, since only that permission separates it
+ * from the analyst today, although the overview also shows progress and submits. Revisit it first when a read-only
+ * review profile appears.
  */
 export default definePlugin({
   id: 'assessment',
