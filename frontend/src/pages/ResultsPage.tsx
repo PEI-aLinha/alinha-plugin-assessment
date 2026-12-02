@@ -92,7 +92,9 @@ function Results({ assessment, results }: { assessment: AssessmentDetail; result
                   <th scope="row" className="px-5 py-3 text-left font-bold">{d.name}</th>
                   <td className="px-5 py-3">
                     {d.currentLevel ? label(d.currentLevel) : 'Nenhum'}
-                    {isBelow(d.currentLevel, view.targetLevel) && <> <Badge tone="outline">Abaixo</Badge></>}
+                    {/* By its gaps, not its level: an area with no controls at the target level stops at its own
+                        highest one, even with everything done (alinha#267). */}
+                    {d.gaps.length > 0 && <> <Badge tone="outline">Abaixo</Badge></>}
                   </td>
                   <td className="px-5 py-3">{label(view.targetLevel)}</td>
                   <td className="px-5 py-3 text-right font-semibold">{d.compliant} de {d.total}</td>
