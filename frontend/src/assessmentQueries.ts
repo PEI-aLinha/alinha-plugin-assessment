@@ -13,6 +13,7 @@ import {
   type SavedAnswer,
   type StartAssessmentRequest,
 } from './api'
+import { RESULTS_KEY, resultsPath, type AssessmentResults } from './results'
 
 export function useAssessmentList() {
   return useApiQuery<AssessmentPage>(KEYS.list, ASSESSMENTS_PATH)
@@ -20,6 +21,14 @@ export function useAssessmentList() {
 
 export function useAssessmentDetail(id: string | undefined) {
   return useApiQuery<AssessmentDetail>(KEYS.detail(id ?? ''), assessmentPath(id ?? ''), { enabled: !!id })
+}
+
+/**
+ * The engine's results of one assessment. Only asked for once the consultant validated it: before that the client
+ * is shown "em revisão" and no numbers (assessment#8, #9).
+ */
+export function useAssessmentResults(id: string | undefined, enabled: boolean) {
+  return useApiQuery<AssessmentResults>(RESULTS_KEY(id ?? ''), resultsPath(id ?? ''), { enabled: !!id && enabled })
 }
 
 /** useApiQuery adds the path to the key: this is the full key of one assessment's detail. */

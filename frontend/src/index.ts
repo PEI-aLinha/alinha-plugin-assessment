@@ -2,6 +2,7 @@ import { definePlugin } from '@alinha/plugin-sdk'
 import { ClipboardCheck } from 'lucide-react'
 import { AssessmentPage } from './pages/AssessmentPage'
 import { QuestionPage } from './pages/QuestionPage'
+import { ResultsPage } from './pages/ResultsPage'
 
 /**
  * The plugin's frontend entry point. The shell reads this object and mounts
@@ -17,6 +18,7 @@ export default definePlugin({
   routes: {
     client: [
       { path: 'assessment', handle: { title: 'Avaliação' }, Component: AssessmentPage },
+      { path: 'assessment/results', handle: { title: 'Resultados' }, Component: ResultsPage },
       { path: 'assessment/:assessmentId/questions/:questionId', handle: { title: 'Avaliação' }, Component: QuestionPage },
     ],
   },

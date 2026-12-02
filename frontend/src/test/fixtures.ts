@@ -1,3 +1,4 @@
+import type { AssessmentResults } from '../results'
 import type { AssessmentDetail, AssessmentPage, QuestionnaireControl, QuestionnaireQuestion } from '../api'
 
 export const ASSESSMENT_ID = '3f6c1a52-7b0e-4d2a-9c1f-2e8b5d4a7c11'
@@ -59,4 +60,26 @@ export function assessmentDetail(overrides: Partial<AssessmentDetail> = {}): Ass
 
 export function assessmentPage(items: AssessmentPage['items'] = [assessmentDetail()]): AssessmentPage {
   return { items, page: 0, pageSize: 20, total: items.length }
+}
+
+/**
+ * The engine's results for the fixture: Governação reaches the target (substantial), Identificar has a partial
+ * control and Proteger a gap, both basic, so the organization reaches no level yet.
+ */
+export function assessmentResults(overrides: Partial<AssessmentResults> = {}): AssessmentResults {
+  return {
+    assessmentId: ASSESSMENT_ID,
+    evaluatedAt: '2026-11-25T10:00:00Z',
+    engineVersion: 'compliance-engine/1',
+    currentLevel: null,
+    targetLevel: 'substantial',
+    coverage: 0.5,
+    controls: [
+      { controlId: 'GR.CO-3-B', title: 'Requisitos legais conhecidos', level: 'basic', status: 'compliant' },
+      { controlId: 'GR.PO-1-S', title: 'Política de segurança aprovada', level: 'substantial', status: 'compliant' },
+      { controlId: 'ID.GA-1-B', title: 'Inventário de equipamentos', level: 'basic', status: 'partial' },
+      { controlId: 'PR.GA-3-B', title: 'Autenticação multifator', level: 'basic', status: 'gap' },
+    ],
+    ...overrides,
+  }
 }

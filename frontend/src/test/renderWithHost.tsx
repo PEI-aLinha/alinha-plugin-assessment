@@ -7,8 +7,10 @@ import { PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { ToastProvider } from '@alinha/ui'
 import { AssessmentPage } from '../pages/AssessmentPage'
 import { QuestionPage } from '../pages/QuestionPage'
+import { ResultsPage } from '../pages/ResultsPage'
 
 export const BASE = '/org/comp-agueda/assessment'
+export const RESULTS_URL = `${BASE}/results`
 export const questionUrl = (assessmentId: string, questionId: string) => `${BASE}/${assessmentId}/questions/${questionId}`
 
 /**
@@ -29,6 +31,7 @@ export function renderAt(url: string, { host = {} }: { host?: Partial<PluginHost
   const router = createMemoryRouter(
     [
       { path: '/org/:org/assessment', element: page(<AssessmentPage />) },
+      { path: '/org/:org/assessment/results', element: page(<ResultsPage />) },
       { path: '/org/:org/assessment/:assessmentId/questions/:questionId', element: page(<QuestionPage />) },
     ],
     { initialEntries: [url] },
