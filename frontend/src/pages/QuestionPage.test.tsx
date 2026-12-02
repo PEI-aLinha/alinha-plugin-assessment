@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
+import type { AssistantAnswer } from '@alinha/ui'
 import { answerPath, assessmentPath, type AnswerValue, type SavedAnswer } from '../api'
 import { ASSESSMENT_ID, assessmentDetail } from '../test/fixtures'
 import { BASE, questionUrl, renderAt } from '../test/renderWithHost'
@@ -12,6 +13,7 @@ const saved = (questionId: string, answer: AnswerValue, answered = 2): SavedAnsw
 
 function api(detail = assessmentDetail(), onSave?: (questionId: string, answer: AnswerValue) => Promise<SavedAnswer>) {
   return vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === ASSISTANT_PATH && init?.method === 'POST') return assistantAnswer()
     if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
     const match = path.match(/\/answers\/(.+)$/)
     if (match && init?.method === 'PUT') {
@@ -40,12 +42,43 @@ const putBodies = (fn: ReturnType<typeof vi.fn>) =>
       const { answer, version } = JSON.parse((init as RequestInit).body as string) as { answer: AnswerValue; version: number }
       return { answer, version }
     })
+const ASSISTANT_PATH = '/api/ai/assistant/ask'
+
+/** What the legal assistant answers: FR21's answer shape, cited and labelled. */
+export const assistantAnswer = (): AssistantAnswer => ({
+  text: 'A autenticação multifator pede um segundo fator [Decreto-Lei n.º 125/2025, artigo 27.º].',
+  sources: ['Decreto-Lei n.º 125/2025, artigo 27.º'],
+  notAnswered: false,
+  aiGenerated: true,
+  generatedAt: '2026-12-02T10:00:00Z',
+  consultantEmail: 'consultor@exemplo.pt',
+})
+
 
 const putCalls = (fn: ReturnType<typeof vi.fn>) =>
   fn.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')
     .map(([path, init]) => [path, JSON.parse((init as RequestInit).body as string).answer])
 
 describe('QuestionPage', () => {
+  it('the assistant is opened with the current control', async () => {
+    const fn = api()
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Perguntar ao assistente' }))
+    fireEvent.change(screen.getByLabelText('A sua pergunta'), { target: { value: 'O que é a autenticação multifator?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+
+    await waitFor(() => expect(fn.mock.calls.map(([path]) => path)).toContain(ASSISTANT_PATH))
+    const [, init] = fn.mock.calls.find(([path]) => path === ASSISTANT_PATH)!
+    expect((init as RequestInit).method).toBe('POST')
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
+      question: 'O que é a autenticação multifator?',
+      framework: 'nis2-qnrcs',
+      controlId: 'PR.GA-3-B',
+    })
+    expect(await screen.findByText(/segundo fator \[Decreto-Lei n.º 125\/2025/)).toBeInTheDocument()
+  })
+
   it('shows the question, its position, the explanation and the example', async () => {
     renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: api() } })
 

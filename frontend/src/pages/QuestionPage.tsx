@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast } from '@alinha/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import type { AnswerValue, AssessmentDetail, AssignedQuestion, QuestionnaireQuestion, SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
@@ -37,6 +37,7 @@ function BackLink({ to, prefix, label, state }: { to: string; prefix: string; la
 
 function AssessmentQuestion() {
   const { assessmentId = '', questionId = '' } = useParams()
+  const { api } = useHost()
   const detail = useAssessmentDetail(assessmentId)
   const back = <BackLink to={OVERVIEW} prefix="Voltar à" label="Avaliação" />
 
@@ -59,11 +60,21 @@ function AssessmentQuestion() {
   const inSection = questionnaire.steps.filter((s) => s.section.id === step.section.id)
   const position = inSection.findIndex((s) => s.question.id === questionId) + 1
 
+  // FR21: the question is answered from the reference legislation, grounded on this control's text.
+  const ask = (question: string) => api<AssistantAnswer>('/api/ai/assistant/ask', {
+    method: 'POST',
+    body: JSON.stringify({ question, framework: detail.data.framework, controlId: step.control.id }),
+  })
+
   return (
     <>
       {/* Back to the section's list, which puts the focus on this question again. */}
       <BackLink to={`../../sections/${encodeURIComponent(step.section.id)}`} prefix="Voltar a" label={step.section.name} state={{ fromQuestion: questionId } satisfies SectionReturn} />
-      <PageHeader title={`Pergunta ${position} de ${step.section.total}`} subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`} />
+      <PageHeader
+        title={`Pergunta ${position} de ${step.section.total}`}
+        subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`}
+        actions={<LegalAssistant context={{ framework: detail.data.framework, controlId: step.control.id }} onAsk={ask} />}
+      />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
