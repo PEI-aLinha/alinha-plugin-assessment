@@ -274,4 +274,18 @@ class RoadmapRiskRankingTest {
         assertThat(auditCount()).isEqualTo(before + 1)
         assertThat(none).isNull()
     }
+
+    @Test
+    fun `the roadmap counts as validated only once its assessment is (alinha#240)`() {
+        RequestContextHolder.resetRequestAttributes()
+        assertThat(tenants.runAs(TenantId(tenant)) { roadmapActions.isValidated() }).isFalse()
+        submitted()
+        RequestContextHolder.resetRequestAttributes()
+        assertThat(tenants.runAs(TenantId(tenant)) { roadmapActions.isValidated() }).isFalse()
+
+        jdbc.update("update assessment.assessment set status = 'VALIDATED' where tenant_id = ?", tenant)
+
+        assertThat(tenants.runAs(TenantId(tenant)) { roadmapActions.isValidated() }).isTrue()
+        assertThat(tenants.runAs(TenantId(UUID.randomUUID())) { roadmapActions.isValidated() }).isFalse()
+    }
 }

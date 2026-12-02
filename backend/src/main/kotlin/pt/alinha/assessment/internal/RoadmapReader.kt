@@ -7,8 +7,10 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import pt.alinha.assessment.internal.domain.ActionOwner
 import pt.alinha.assessment.internal.domain.ActionPriority
+import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.domain.RankableAction
 import pt.alinha.assessment.internal.domain.RoadmapRanking
+import pt.alinha.assessment.internal.persistence.AssessmentRepository
 import pt.alinha.assessment.internal.persistence.RoadmapActionEntity
 import pt.alinha.assessment.internal.persistence.RoadmapActionRepository
 import pt.alinha.assessment.internal.persistence.RoadmapEntity
@@ -35,6 +37,7 @@ const val PROPOSAL_TITLE_MAX = 1000
 class RoadmapReader(
     private val roadmaps: RoadmapRepository,
     private val actions: RoadmapActionRepository,
+    private val assessments: AssessmentRepository,
     /** Inserts with `persist`, as [RoadmapService.plan]: the ids are ours, so a repository `save` would read first. */
     private val entities: EntityManager,
     private val audit: AuditTrail,
@@ -109,6 +112,13 @@ class RoadmapReader(
             "roadmap.action.propose", "roadmap", roadmap.id.toString(), mapOf("actionId" to action.id.toString()),
         )
         return action to position
+    }
+
+    /** The latest roadmap's assessment is validated (assessment#8); the client sees risks only then (alinha#240). */
+    @Transactional(readOnly = true)
+    override fun isValidated(): Boolean {
+        val roadmap = roadmaps.findFirstByOrderByGeneratedAtDescIdDesc() ?: return false
+        return assessments.findOneById(roadmap.assessmentId)?.status == AssessmentStatus.VALIDATED
     }
 
     @Transactional(readOnly = true)
