@@ -41,7 +41,7 @@ const putCalls = (fn: ReturnType<typeof vi.fn>) =>
     .map(([path, init]) => [path, JSON.parse((init as RequestInit).body as string).answer])
 
 describe('QuestionPage', () => {
-  it('the assistant is opened with the current control', async () => {
+  it('the assistant is opened with the current control and its catalogue version', async () => {
     const fn = api()
     renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
 
@@ -56,8 +56,35 @@ describe('QuestionPage', () => {
       question: 'O que é a autenticação multifator?',
       framework: 'nis2-qnrcs',
       controlId: 'PR.GA-3-B',
+      catalogueVersion: 1,
     })
     expect(await screen.findByText(/segundo fator \[Decreto-Lei n.º 125\/2025/)).toBeInTheDocument()
+  })
+
+  it('does not offer the assistant to someone without assistant:ask', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), {
+      host: { api: api(), can: (resource) => resource !== 'assistant' },
+    })
+
+    await screen.findByRole('heading', { level: 1, name: 'Pergunta 5 de 5' })
+    expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
+  })
+
+  it('shows the message the backend sent when the assistant fails', async () => {
+    const unavailable = 'O assistente não está disponível de momento. Tente mais tarde ou pergunte ao seu consultor.'
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return assessmentDetail()
+      if (path === ASSISTANT_PATH) throw new ApiError(503, path, undefined, { code: 'ASSISTANT_UNAVAILABLE', detail: unavailable })
+      throw new Error(`unexpected API call: ${path}`)
+    }) as unknown as PluginHost['api']
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Perguntar ao assistente' }))
+    fireEvent.change(screen.getByLabelText('A sua pergunta'), { target: { value: 'O que é a autenticação multifator?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+
+    expect(await screen.findByText(unavailable)).toBeInTheDocument()
+    expect(screen.getByLabelText('A sua pergunta')).toBeEnabled()
   })
 
   it('shows the question, its position, the explanation and the example', async () => {
