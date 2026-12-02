@@ -86,7 +86,7 @@ function AssessmentQuestion() {
         title={`Pergunta ${position} de ${step.section.total}`}
         subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`}
         actions={can('assistant', 'ask') && (
-          <LegalAssistant onAsk={ask} />
+          <LegalAssistant key={step.question.id} onAsk={ask} />
         )}
       />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
