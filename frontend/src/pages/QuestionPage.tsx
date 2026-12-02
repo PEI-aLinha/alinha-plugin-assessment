@@ -1,15 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
-import { errorMessage, formatDateTime, LOCALE, TIME_ZONE } from '@alinha/plugin-sdk'
+import { errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, PageHeader, RadioGroup, SkeletonRows, useToast } from '@alinha/ui'
 import type { AnswerValue, AssessmentDetail } from '../api'
 import { useAssessmentDetail, useSaveAnswer } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 
+/** Where the page leads out to: the link at the top (`prefix` is read only by screen readers) and the one in text. */
+type Exit = { to: string; prefix: string; label: string; link: string }
+
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
-const OVERVIEW = '../../..'
+const OVERVIEW: Exit = { to: '../../..', prefix: 'Voltar à', label: 'Avaliação', link: 'Voltar à avaliação' }
+/** The organization plugin's task list, where an analyst reaches a question from. */
+const TASKS: Exit = { to: '../../../../tasks', prefix: 'Voltar às', label: 'Tarefas', link: 'Voltar às tarefas' }
+
+/** The overview needs `assessment:start` (see index.ts): someone without it leaves to their tasks (alinha#209). */
+function useExit() {
+  return useHost().can('assessment', 'start') ? OVERVIEW : TASKS
+}
 const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
 
 /**
@@ -19,9 +29,10 @@ const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
 export function QuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const detail = useAssessmentDetail(assessmentId)
+  const exit = useExit()
   const back = (
-    <Link to={OVERVIEW} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
-      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar à</span>{' '}Avaliação
+    <Link to={exit.to} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">{exit.prefix}</span>{' '}{exit.label}
     </Link>
   )
 
@@ -33,7 +44,7 @@ export function QuestionPage() {
   if (index < 0) {
     return (
       <EmptyState headingLevel={1} title="Pergunta não encontrada">
-        <Link to={OVERVIEW} relative="path" className="font-bold text-brand hover:underline">Voltar à avaliação</Link>
+        <Link to={exit.to} relative="path" className="font-bold text-brand hover:underline">{exit.link}</Link>
       </EmptyState>
     )
   }
@@ -56,13 +67,14 @@ export function QuestionPage() {
 
 function QuestionCard({ assessment, step, prev, next }: { assessment: AssessmentDetail; step: Step; prev?: string; next?: string }) {
   const navigate = useNavigate()
+  const exit = useExit()
   const { question, control } = step
   const editable = assessment.status === 'draft'
   // Leaving the page while a save is on its way would drop a choice still waiting to be sent: wait for it.
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const saving = saveState === 'saving'
   const go = (to: string) => void navigate(to, { relative: 'path' })
-  const forward = next ? sibling(next) : OVERVIEW
+  const forward = next ? sibling(next) : exit.to
   useHoldWhileSaving(saveState)
   // Enter is "Seguinte" (or "Terminar"), except on a focused button or link, while typing or in a dialog.
   useAnswerKeys({ enabled: !saving, onEnter: () => go(forward) })
@@ -82,8 +94,8 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>
         <div className="flex flex-wrap justify-end gap-2">
-          {editable && <Button variant="secondary" disabled={saving} onClick={() => go(OVERVIEW)}>Guardar e continuar depois</Button>}
-          {/* After the last question, back to the overview of the sections. */}
+          {editable && <Button variant="secondary" disabled={saving} onClick={() => go(exit.to)}>Guardar e continuar depois</Button>}
+          {/* After the last question, out the same way as the other exits. */}
           <Button disabled={saving} onClick={() => go(forward)}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
         </div>
       </div>
