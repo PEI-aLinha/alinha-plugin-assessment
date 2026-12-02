@@ -148,6 +148,17 @@ class EvaluationResultsTest {
     }
 
     @Test
+    fun `a stored evaluation that can no longer be read is not served`() {
+        val id = submitted()
+        jdbc.update(
+            """update assessment.result set evaluation = '{"framework": 1}'::jsonb where assessment_id = ?::uuid""",
+            id,
+        )
+
+        assertThat(latest()).isNull()
+    }
+
+    @Test
     fun `a result stored before the whole evaluation was kept is not served as one`() {
         val id = submitted()
         jdbc.update("update assessment.result set evaluation = null where assessment_id = ?::uuid", id)
