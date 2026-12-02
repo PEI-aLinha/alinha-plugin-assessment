@@ -34,7 +34,6 @@ import pt.alinha.core.compliance.ApplicabilityRules
 import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.compliance.ControlRules
 import pt.alinha.core.registry.PluginRegistry
-import pt.alinha.core.tenant.TenantContext
 import pt.alinha.core.tenant.internal.CorrelationIdFilter
 import pt.alinha.core.tenant.internal.HibernateTenantResolver
 import pt.alinha.core.tenant.internal.JwtTenantContext
