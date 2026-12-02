@@ -316,18 +316,7 @@ class AssessmentService(
                     questionnaire.catalogue.levels[questionnaire.catalogue.levelIndex(control.level)],
                 ),
                 technical = control.technical,
-                questions = control.questions.map { question ->
-                    val answer = saved[question.id]
-                    QuestionView(
-                        id = question.id,
-                        text = question.text,
-                        explanation = question.explanation,
-                        example = question.example,
-                        options = question.answers,
-                        answer = answer?.value,
-                        answeredAt = answer?.answeredAt,
-                    )
-                },
+                questions = control.questions.map { question -> question.toView(saved[question.id]) },
             )
         }
         return AssessmentDetail(

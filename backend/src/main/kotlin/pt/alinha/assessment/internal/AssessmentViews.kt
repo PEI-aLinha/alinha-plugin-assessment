@@ -1,10 +1,12 @@
 package pt.alinha.assessment.internal
 
 import pt.alinha.assessment.internal.domain.AssessmentStatus
+import pt.alinha.assessment.internal.persistence.AnswerEntity
 import pt.alinha.core.compliance.Answer
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Level
 import pt.alinha.core.compliance.Nis2Classification
+import pt.alinha.core.compliance.Question
 import java.time.Instant
 import java.util.UUID
 
@@ -80,6 +82,17 @@ data class AssessmentResults(
 )
 
 data class SavedAnswer(val questionId: String, val answer: Answer, val answeredAt: Instant, val progress: ProgressView)
+
+/** A catalogue question with the answer saved for it, if any. */
+internal fun Question.toView(saved: AnswerEntity?) = QuestionView(
+    id = id,
+    text = text,
+    explanation = explanation,
+    example = example,
+    options = answers,
+    answer = saved?.value,
+    answeredAt = saved?.answeredAt,
+)
 
 /** `draft`, `submitted`, ... as in the contract's AssessmentStatus. */
 internal fun AssessmentStatus.apiValue(): String = name.lowercase()
