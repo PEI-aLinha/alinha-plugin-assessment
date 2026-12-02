@@ -65,9 +65,15 @@ class RoadmapRulesTest {
         "false,PARTIAL,LOW",
     )
     fun `priority comes from the gap severity and whether the control is on the first level`(
-        firstLevel: Boolean, status: ControlStatus, expected: ActionPriority,
+        onFirstLevel: Boolean, status: ControlStatus, expected: ActionPriority,
     ) {
-        assertThat(RoadmapRules.priority(firstLevel, status)).isEqualTo(expected)
+        assertThat(RoadmapRules.priority(onFirstLevel, status)).isEqualTo(expected)
+    }
+
+    @Test
+    fun `a compliant control has no priority`() {
+        assertThat(RoadmapRules.priority(true, COMPLIANT)).isNull()
+        assertThat(RoadmapRules.priority(false, COMPLIANT)).isNull()
     }
 
     @Test
