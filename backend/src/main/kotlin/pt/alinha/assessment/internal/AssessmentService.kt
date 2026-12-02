@@ -264,13 +264,11 @@ class AssessmentService(
 
     /**
      * Saves one answer (autosave). Sending the value already saved changes nothing and writes no audit entry; every
-     * real change is audited with the previous and the new value (RNF04).
+     * real change is audited with the previous and the new value (RNF04). With [seenVersion] (the version the client
+     * last saw, 0 for none) a save over a different answer that changed since is refused with
+     * [AnswerChangedException] (as#38); null skips the check (older clients).
      */
     @Transactional
-    /**
-     * Saves [answer]. With [seenVersion] (the version the client last saw, 0 for none) a save over a different answer
-     * that changed since is refused with [AnswerChangedException] (as#38); null skips the check (older clients).
-     */
     fun saveAnswer(id: UUID, questionId: String, answer: Answer, seenVersion: Int? = null): SavedAnswer {
         // The row lock makes answers (and, later, the submit) of one assessment run one at a time.
         val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
