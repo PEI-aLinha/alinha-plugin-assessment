@@ -37,7 +37,7 @@ function BackLink({ to, prefix, label, state }: { to: string; prefix: string; la
 
 function AssessmentQuestion() {
   const { assessmentId = '', questionId = '' } = useParams()
-  const { api } = useHost()
+  const { api, can } = useHost()
   const detail = useAssessmentDetail(assessmentId)
   const back = <BackLink to={OVERVIEW} prefix="Voltar à" label="Avaliação" />
 
@@ -60,11 +60,23 @@ function AssessmentQuestion() {
   const inSection = questionnaire.steps.filter((s) => s.section.id === step.section.id)
   const position = inSection.findIndex((s) => s.question.id === questionId) + 1
 
-  // FR21: the question is answered from the reference legislation, grounded on this control's text.
-  const ask = (question: string) => api<AssistantAnswer>('/api/ai/assistant/ask', {
-    method: 'POST',
-    body: JSON.stringify({ question, framework: detail.data.framework, controlId: step.control.id }),
-  })
+  // FR21: the question is answered from the reference legislation, grounded on this control's text — of the catalogue
+  // version this assessment was made with, not of a newer one. The message is the backend's, in Portuguese.
+  const ask = async (question: string): Promise<AssistantAnswer> => {
+    try {
+      return await api<AssistantAnswer>('/api/ai/assistant/ask', {
+        method: 'POST',
+        body: JSON.stringify({
+          question,
+          framework: detail.data.framework,
+          controlId: step.control.id,
+          catalogueVersion: detail.data.catalogueVersion,
+        }),
+      })
+    } catch (error) {
+      throw new Error(errorMessage(error), { cause: error })
+    }
+  }
 
   return (
     <>
@@ -73,7 +85,9 @@ function AssessmentQuestion() {
       <PageHeader
         title={`Pergunta ${position} de ${step.section.total}`}
         subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`}
-        actions={<LegalAssistant context={{ framework: detail.data.framework, controlId: step.control.id }} onAsk={ask} />}
+        actions={can('assistant', 'ask') && (
+          <LegalAssistant onAsk={ask} />
+        )}
       />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
