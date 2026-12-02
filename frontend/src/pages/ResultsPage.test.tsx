@@ -80,6 +80,22 @@ describe('ResultsPage', () => {
   })
 
   // A 5xx: since alinha#260 a 403 is a permission refusal, with its own title and no retry.
+  it('an area with every control done is not "below", even when it has no control at the target level', async () => {
+    // Governação has only a basic control, done; the target is substantial (alinha#267: the area stops at basic).
+    const results = assessmentResults({
+      controls: [
+        { controlId: 'GR.CO-3-B', title: 'Requisitos legais conhecidos', level: 'basic', status: 'compliant' },
+        { controlId: 'PR.GA-3-B', title: 'Autenticação multifator', level: 'basic', status: 'gap' },
+      ],
+    })
+    renderAt(RESULTS_URL, { host: { api: fakeApi('validated', () => results) } })
+
+    const table = await screen.findByRole('table', { name: 'Nível atual e medidas cumpridas em cada área' })
+    const governance = within(table).getByRole('rowheader', { name: 'Governação' }).closest('tr')!
+    expect(within(governance).getAllByRole('cell')[0].textContent?.trim()).toBe('Básico')
+    expect(within(governance).queryByText('Abaixo')).not.toBeInTheDocument()
+  })
+
   it('a failure to load the results offers to try again', async () => {
     const api = fakeApi('validated', () => { throw new ApiError(500, resultsPath(ASSESSMENT_ID)) })
     renderAt(RESULTS_URL, { host: { api } })
