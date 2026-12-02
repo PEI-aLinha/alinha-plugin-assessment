@@ -1,5 +1,6 @@
 package pt.alinha.assessment.internal
 
+import jakarta.persistence.EntityManager
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Service
@@ -34,6 +35,8 @@ const val PROPOSAL_TITLE_MAX = 1000
 class RoadmapReader(
     private val roadmaps: RoadmapRepository,
     private val actions: RoadmapActionRepository,
+    /** Inserts with `persist`, as [RoadmapService.plan]: the ids are ours, so a repository `save` would read first. */
+    private val entities: EntityManager,
     private val audit: AuditTrail,
     private val json: JsonMapper,
     /** Optional: without Risk & Assets, or when it fails, the roadmap keeps its planned order. */
@@ -88,21 +91,20 @@ class RoadmapReader(
 
     private fun addAction(roadmap: RoadmapEntity, text: String): Pair<RoadmapActionEntity, Int> {
         val position = (actions.findFirstByRoadmapIdOrderByPositionDesc(roadmap.id)?.position ?: -1) + 1
-        val action = actions.save(
-            RoadmapActionEntity(
-                id = UUID.randomUUID(),
-                roadmapId = roadmap.id,
-                position = position,
-                controlId = null,
-                title = text,
-                priority = ActionPriority.LOW,
-                owner = ActionOwner.RESPONSIBLE,
-                dueOn = null,
-                legalReferences = "[]",
-                evidence = "[]",
-                proposed = true,
-            ),
+        val action = RoadmapActionEntity(
+            id = UUID.randomUUID(),
+            roadmapId = roadmap.id,
+            position = position,
+            controlId = null,
+            title = text,
+            priority = ActionPriority.LOW,
+            owner = ActionOwner.RESPONSIBLE,
+            dueOn = null,
+            legalReferences = "[]",
+            evidence = "[]",
+            proposed = true,
         )
+        entities.persist(action)
         audit.record(
             "roadmap.action.propose", "roadmap", roadmap.id.toString(), mapOf("actionId" to action.id.toString()),
         )
