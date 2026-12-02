@@ -18,7 +18,9 @@ export default definePlugin({
   routes: {
     client: [
       { path: 'assessment', handle: { title: 'Avaliação' }, Component: AssessmentPage },
-      { path: 'assessment/results', handle: { title: 'Resultados' }, Component: ResultsPage },
+      // The Designated Officer's results (#9): the same gate as the overview in assessment#42 (`assessment:start`,
+      // which an analyst lacks), as every route must name its permission (alinha#209).
+      { path: 'assessment/results', handle: { title: 'Resultados', resource: 'assessment', action: 'start' }, Component: ResultsPage },
       { path: 'assessment/:assessmentId/questions/:questionId', handle: { title: 'Avaliação' }, Component: QuestionPage },
     ],
   },
