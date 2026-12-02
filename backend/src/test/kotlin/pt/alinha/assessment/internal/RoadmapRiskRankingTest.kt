@@ -277,17 +277,33 @@ class RoadmapRiskRankingTest {
         assertThat(none).isNull()
     }
 
-    @Test
-    fun `the roadmap counts as validated only once its assessment is (alinha#240)`() {
-        RequestContextHolder.resetRequestAttributes()
-        assertThat(tenants.runAs(TenantId(tenant)) { roadmapActions.isValidated() }).isFalse()
-        submitted()
-        RequestContextHolder.resetRequestAttributes()
-        assertThat(tenants.runAs(TenantId(tenant)) { roadmapActions.isValidated() }).isFalse()
-
+    /** Validation itself comes with assessment#8: until then the status is set directly. */
+    private fun validate(tenant: UUID) {
         jdbc.update("update assessment.assessment set status = 'VALIDATED' where tenant_id = ?", tenant)
+    }
 
-        assertThat(tenants.runAs(TenantId(tenant)) { roadmapActions.isValidated() }).isTrue()
-        assertThat(tenants.runAs(TenantId(UUID.randomUUID())) { roadmapActions.isValidated() }).isFalse()
+    private fun isValidated(tenant: UUID): Boolean {
+        RequestContextHolder.resetRequestAttributes()
+        return tenants.runAs(TenantId(tenant)) { roadmapActions.isValidated() }
+    }
+
+    @Test
+    fun `the roadmap counts as validated only for its organization, and only while the latest one is (alinha#240)`() {
+        assertThat(isValidated(tenant)).isFalse()
+        val other = UUID.randomUUID()
+        submitted()
+        submitted(other)
+
+        validate(other)
+        assertThat(isValidated(tenant)).isFalse()
+        assertThat(isValidated(other)).isTrue()
+
+        validate(tenant)
+        assertThat(isValidated(tenant)).isTrue()
+
+        // A newer submission plans a newer roadmap, still a draft: the older validated one no longer counts.
+        submitted()
+        assertThat(isValidated(tenant)).isFalse()
+        assertThat(isValidated(other)).isTrue()
     }
 }
