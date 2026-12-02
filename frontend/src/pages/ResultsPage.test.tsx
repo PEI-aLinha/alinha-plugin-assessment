@@ -79,8 +79,9 @@ describe('ResultsPage', () => {
     expect(screen.getByText('Todas as medidas avaliadas estão cumpridas.')).toBeInTheDocument()
   })
 
+  // A 5xx: since alinha#260 a 403 is a permission refusal, with its own title and no retry.
   it('a failure to load the results offers to try again', async () => {
-    const api = fakeApi('validated', () => { throw new ApiError(403, resultsPath(ASSESSMENT_ID)) })
+    const api = fakeApi('validated', () => { throw new ApiError(500, resultsPath(ASSESSMENT_ID)) })
     renderAt(RESULTS_URL, { host: { api } })
 
     expect(await screen.findByRole('heading', { name: 'Não conseguimos carregar estes dados' })).toBeInTheDocument()
