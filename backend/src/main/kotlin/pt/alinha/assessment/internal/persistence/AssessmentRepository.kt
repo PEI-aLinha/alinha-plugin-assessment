@@ -27,9 +27,5 @@ interface AssessmentRepository : Repository<AssessmentEntity, UUID> {
 
     fun findAllBy(pageable: Pageable): Page<AssessmentEntity>
 
-    /** The most recently changed assessment of [framework] in one of [statuses] (e.g. the latest evaluated one). */
-    fun findFirstByFrameworkAndStatusInOrderByUpdatedAtDesc(
-        framework: String,
-        statuses: Collection<AssessmentStatus>,
-    ): AssessmentEntity?
+    fun findAllByFrameworkAndStatusIn(framework: String, statuses: Collection<AssessmentStatus>): List<AssessmentEntity>
 }

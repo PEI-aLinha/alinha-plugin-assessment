@@ -133,6 +133,21 @@ class EvaluationResultsTest {
     }
 
     @Test
+    fun `the latest is the most recently evaluated, not the most recently changed assessment`() {
+        val older = submitted()
+        jdbc.update("update assessment.assessment set status = 'VALIDATED' where id = ?::uuid", older)
+        val newer = submitted()
+        jdbc.update("update assessment.assessment set updated_at = now() + interval '1 day' where id = ?::uuid", older)
+        jdbc.update(
+            """update assessment.result set evaluation = jsonb_set(evaluation, '{currentLevel}', '"substantial"')
+               where assessment_id = ?::uuid""",
+            newer,
+        )
+
+        assertThat(latest()?.currentLevel).isEqualTo("substantial")
+    }
+
+    @Test
     fun `a result stored before the whole evaluation was kept is not served as one`() {
         val id = submitted()
         jdbc.update("update assessment.result set evaluation = null where assessment_id = ?::uuid", id)
