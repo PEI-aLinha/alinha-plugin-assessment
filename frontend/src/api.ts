@@ -36,6 +36,8 @@ export interface QuestionnaireQuestion {
   options: AnswerValue[]
   answer: AnswerValue | null
   answeredAt: string | null
+  /** Version of `answer` to send back when saving it; 0 while unanswered (as#38). */
+  version: number
 }
 
 export interface QuestionnaireControl {
@@ -75,6 +77,7 @@ export interface SavedAnswer {
   questionId: string
   answer: AnswerValue
   answeredAt: string
+  version: number
   progress: Progress
 }
 
