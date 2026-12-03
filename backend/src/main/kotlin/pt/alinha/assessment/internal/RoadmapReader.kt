@@ -50,9 +50,10 @@ class RoadmapReader(
      */
     fun current(): RoadmapView {
         val roadmap = roadmaps.findFirstByOrderByGeneratedAtDescIdDesc() ?: throw RoadmapNotFoundException()
-        val stored = actions.findAllByRoadmapIdOrderByPosition(roadmap.id)
+        val stored = actionsOf(roadmap.id)
         val (byAction, byControl) = riskSignals()
-        val ranked = RoadmapRanking.rank(stored.map { RankableAction(it.id, it.controlId, it.position) }, byAction, byControl)
+        val base = stored.mapIndexed { index, action -> RankableAction(action.id, action.controlId, index) }
+        val ranked = RoadmapRanking.rank(base, byAction, byControl)
         val byId = stored.associateBy { it.id }
         return RoadmapView(
             id = roadmap.id,
@@ -72,8 +73,9 @@ class RoadmapReader(
         val text = title?.trim().orEmpty()
         if (text.length !in PROPOSAL_TITLE_MIN..PROPOSAL_TITLE_MAX) throw InvalidProposalException()
         val roadmap = roadmaps.findTopByOrderByGeneratedAtDescIdDesc() ?: throw RoadmapNotFoundException(onWrite = true)
-        val (action, position) = addAction(roadmap, text)
-        return action.toView(position + 1, position + 1, emptyList())
+        val action = addAction(roadmap, text)
+        val last = actionsOf(roadmap.id).size
+        return action.toView(last, last, emptyList())
     }
 
     /**
@@ -85,11 +87,10 @@ class RoadmapReader(
         val text = title.trim()
         require(text.length in PROPOSAL_TITLE_MIN..PROPOSAL_TITLE_MAX) { "proposal title out of bounds" }
         val roadmap = roadmaps.findTopByOrderByGeneratedAtDescIdDesc() ?: return null
-        val (action, _) = addAction(roadmap, text)
-        return RoadmapActionRef(action.id, roadmap.id, null)
+        return RoadmapActionRef(addAction(roadmap, text).id, roadmap.id, null)
     }
 
-    private fun addAction(roadmap: RoadmapEntity, text: String): Pair<RoadmapActionEntity, Int> {
+    private fun addAction(roadmap: RoadmapEntity, text: String): RoadmapActionEntity {
         val position = (actions.findFirstByRoadmapIdOrderByPositionDesc(roadmap.id)?.position ?: -1) + 1
         val action = RoadmapActionEntity(
             id = UUID.randomUUID(),
@@ -108,14 +109,30 @@ class RoadmapReader(
         audit.record(
             "roadmap.action.propose", "roadmap", roadmap.id.toString(), mapOf("actionId" to action.id.toString()),
         )
-        return action to position
+        return action
     }
 
     @Transactional(readOnly = true)
     override fun find(ids: Collection<UUID>): List<RoadmapActionRef> {
         if (ids.isEmpty()) return emptyList()
         val roadmap = roadmaps.findFirstByOrderByGeneratedAtDescIdDesc() ?: return emptyList()
-        return actions.findAllByRoadmapIdAndIdIn(roadmap.id, ids).map { RoadmapActionRef(it.id, roadmap.id, it.controlId) }
+        return actions.findAllByIdIn(ids)
+            .filter { it.proposed || it.roadmapId == roadmap.id }
+            .map { RoadmapActionRef(it.id, roadmap.id, it.controlId) }
+    }
+
+    /**
+     * The actions of the current roadmap [roadmapId] in base order: the planned ones, then every proposal, oldest
+     * first. A proposal outlives the roadmap it was made on and keeps its id, so the risks linked to it stay linked
+     * when a new submit plans the next roadmap.
+     */
+    private fun actionsOf(roadmapId: UUID): List<RoadmapActionEntity> =
+        actions.findAllByRoadmapIdAndProposedFalseOrderByPosition(roadmapId) + proposals()
+
+    private fun proposals(): List<RoadmapActionEntity> {
+        val proposed = actions.findAllByProposedTrue()
+        val plannedAt = roadmaps.findAllByIdIn(proposed.map { it.roadmapId }.toSet()).associate { it.id to it.generatedAt }
+        return proposed.sortedWith(compareBy({ plannedAt.getValue(it.roadmapId) }, { it.roadmapId }, { it.position }))
     }
 
     private fun riskSignals(): Pair<Map<UUID, List<LinkedRisk>>, Map<String, RiskLevel>> {
