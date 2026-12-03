@@ -2,6 +2,7 @@ package pt.alinha.assessment.internal
 
 import com.jayway.jsonpath.JsonPath
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -52,6 +53,7 @@ class RoadmapRiskRankingTest {
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var risks: FakeRiskRegister
     @Autowired private lateinit var roadmapActions: RoadmapActions
+    @Autowired private lateinit var reader: RoadmapReader
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var scopes: FakeApplicabilityQuery
 
@@ -65,6 +67,7 @@ class RoadmapRiskRankingTest {
     @AfterEach
     fun registerUp() {
         risks.failing = false
+        risks.crashing = false
     }
 
     private fun token(role: String, tenant: UUID = this.tenant) =
@@ -167,11 +170,21 @@ class RoadmapRiskRankingTest {
     }
 
     @Test
-    fun `when the risk register fails the planned order stays`() {
+    fun `when the risk register fails the planned order stays, and the roadmap says it is not ranked`() {
         submitted()
         risks.link(tenant, UUID.fromString(actionIds()[1]), RiskLevel.HIGH)
         risks.failing = true
         assertThat(controls()).containsExactly("CTRL-A", "CTRL-B")
+        roadmap().andExpect { jsonPath("$.rankingVersion") { value("planned-order/1") } }
+    }
+
+    @Test
+    fun `an Error while reading the register is not taken for an unavailable register`() {
+        submitted()
+        risks.crashing = true
+        RequestContextHolder.resetRequestAttributes()
+        assertThatThrownBy { tenants.runAs(TenantId(tenant)) { reader.current() } }
+            .isInstanceOf(AssertionError::class.java)
     }
 
     @Test

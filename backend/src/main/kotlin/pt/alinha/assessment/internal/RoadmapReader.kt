@@ -51,15 +51,15 @@ class RoadmapReader(
     fun current(): RoadmapView {
         val roadmap = roadmaps.findFirstByOrderByGeneratedAtDescIdDesc() ?: throw RoadmapNotFoundException()
         val stored = actionsOf(roadmap.id)
-        val (byAction, byControl) = riskSignals()
+        val signals = riskSignals()
         val base = stored.mapIndexed { index, action -> RankableAction(action.id, action.controlId, index) }
-        val ranked = RoadmapRanking.rank(base, byAction, byControl)
+        val ranked = RoadmapRanking.rank(base, signals.byAction, signals.byControl)
         val byId = stored.associateBy { it.id }
         return RoadmapView(
             id = roadmap.id,
             assessmentId = roadmap.assessmentId,
             generatedAt = roadmap.generatedAt,
-            rankingVersion = RoadmapRanking.VERSION,
+            rankingVersion = signals.rankingVersion,
             actions = ranked.map { byId.getValue(it.id).toView(it.baseRank, it.rank, it.linkedRisks) },
         )
     }
@@ -135,12 +135,22 @@ class RoadmapReader(
         return proposed.sortedWith(compareBy({ plannedAt.getValue(it.roadmapId) }, { it.roadmapId }, { it.position }))
     }
 
-    private fun riskSignals(): Pair<Map<UUID, List<LinkedRisk>>, Map<String, RiskLevel>> {
-        val api = risks.getIfAvailable() ?: return emptyMap<UUID, List<LinkedRisk>>() to emptyMap()
-        return runCatching { api.risksByAction() to api.levelsByControl() }
-            .onFailure { log.warn("Risk register unavailable, the roadmap keeps its planned order", it) }
-            .getOrDefault(emptyMap<UUID, List<LinkedRisk>>() to emptyMap())
+    private fun riskSignals(): RiskSignals {
+        val api = risks.getIfAvailable() ?: return NO_RISK_SIGNALS
+        return try {
+            RiskSignals(api.risksByAction(), api.levelsByControl(), RoadmapRanking.VERSION)
+        } catch (e: Exception) {
+            log.warn("Risk register unavailable, the roadmap keeps its planned order", e)
+            NO_RISK_SIGNALS
+        }
     }
+
+    /** What the register says, and the rule that therefore ranks the roadmap. */
+    private data class RiskSignals(
+        val byAction: Map<UUID, List<LinkedRisk>>,
+        val byControl: Map<String, RiskLevel>,
+        val rankingVersion: String,
+    )
 
     private fun RoadmapActionEntity.toView(baseRank: Int, rank: Int, linked: List<LinkedRisk>) = RoadmapActionView(
         id = id,
@@ -160,6 +170,7 @@ class RoadmapReader(
     private companion object {
         val log = LoggerFactory.getLogger(RoadmapReader::class.java)
         val STRINGS = object : TypeReference<List<String>>() {}
+        val NO_RISK_SIGNALS = RiskSignals(emptyMap(), emptyMap(), RoadmapRanking.NOT_APPLIED)
     }
 }
 

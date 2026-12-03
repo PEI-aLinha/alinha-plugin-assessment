@@ -105,7 +105,7 @@ object AssessmentDatabase {
 }
 /**
  * Risk & Assets' public API without Risk & Assets: tests link risks to actions with [link]. Answers for the current
- * tenant only, like the real one; [failing] makes it throw. Read-only transactional like RiskAssetsApiService, so
+ * tenant only, like the real one; [failing] makes it throw, [crashing] with an Error. Read-only transactional like RiskAssetsApiService, so
  * a failure would mark a caller's transaction rollback-only the same way.
  */
 @Transactional(readOnly = true)
@@ -113,6 +113,7 @@ class FakeRiskRegister(private val tenants: TenantContext) : RiskAssetsApi {
     private val byAction = ConcurrentHashMap<TenantId, Map<UUID, List<LinkedRisk>>>()
     private val byControl = ConcurrentHashMap<TenantId, Map<String, RiskLevel>>()
     @Volatile var failing = false
+    @Volatile var crashing = false
 
     fun link(tenant: UUID, action: UUID, level: RiskLevel, title: String = "Ransomware"): UUID {
         val risk = LinkedRisk(UUID.randomUUID(), level, title, null)
@@ -132,6 +133,7 @@ class FakeRiskRegister(private val tenants: TenantContext) : RiskAssetsApi {
     }
 
     override fun risksByAction(): Map<UUID, List<LinkedRisk>> {
+        if (crashing) throw AssertionError("not a failure of the register")
         check(!failing) { "risk register down" }
         return byAction[tenants.current()].orEmpty()
     }
