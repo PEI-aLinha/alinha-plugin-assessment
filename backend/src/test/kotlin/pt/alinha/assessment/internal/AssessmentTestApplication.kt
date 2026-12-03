@@ -61,7 +61,7 @@ import tools.jackson.databind.json.JsonMapper
     AuditActor::class, JpaAuditTrail::class,
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, RoadmapService::class, AssessmentController::class,
-    AssessmentProblems::class, RoadmapReader::class, RoadmapController::class,
+    AssessmentProblems::class, RoadmapReader::class, RoadmapController::class, AssessmentEvaluationResults::class,
 )
 class AssessmentTestApplication {
     @Bean

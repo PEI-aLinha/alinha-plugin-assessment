@@ -206,6 +206,7 @@ class AssessmentService(
                     evaluation.controls.map { StoredControl(it.controlId, it.level, it.status.name) },
                 ),
                 evaluatedAt = now,
+                evaluation = json.writeValueAsString(evaluation),
             ),
         )
         roadmaps.plan(id, questionnaire.catalogue, evaluation, now)
