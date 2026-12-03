@@ -219,6 +219,9 @@ class AssessmentService(
         events.publishEvent(
             AssessmentEvaluated(
                 tenant, correlation.current(), id, assessment.framework, assessment.catalogueVersion, now,
+                coverage = evaluation.coverage,
+                openGaps = evaluation.gaps.size,
+                engineVersion = evaluation.engineVersion,
             ),
         )
         return toSummary(assessment, progress)
