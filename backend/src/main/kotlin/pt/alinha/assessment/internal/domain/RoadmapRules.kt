@@ -5,7 +5,10 @@ import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Evaluation
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
+import java.time.ZoneId
+
+/** Deadlines are the client's calendar days, not UTC: a submission at 00:30 in Lisbon is already the next day. */
+private val LISBON: ZoneId = ZoneId.of("Europe/Lisbon")
 
 /** How urgent an action is, with the days it gets to be done. The roadmap sorts by [days], never by enum order. */
 enum class ActionPriority(val days: Long) { HIGH(30), MEDIUM(90), LOW(180) }
@@ -56,7 +59,7 @@ object RoadmapRules {
         val controls = catalogue.controls.associateBy { it.id }
         val catalogueOrder = catalogue.controls.withIndex().associate { (index, control) -> control.id to index }
         val firstLevel = catalogue.levels.firstOrNull { level -> catalogue.controls.any { it.level == level.id } }?.id
-        val evaluationDay = LocalDate.ofInstant(evaluatedAt, ZoneOffset.UTC)
+        val evaluationDay = LocalDate.ofInstant(evaluatedAt, LISBON)
         return evaluation.controls
             .filter { it.status != ControlStatus.COMPLIANT }
             .map { evaluated ->
