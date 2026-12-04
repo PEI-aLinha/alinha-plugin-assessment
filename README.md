@@ -58,6 +58,14 @@ A delegated question is a task of the organization plugin (`TaskApi`):
 | `link` | `assessment/<assessmentId>/questions/<questionId>` (the question page) |
 
 Only an **open** task assigned to the caller opens the question; anything else is a `404` (`QUESTION_NOT_ASSIGNED`).
+
+The save takes the same body and gives the same response as the whole-assessment one, including the `version` check
+(`409 ANSWER_CHANGED`). So its response carries the assessment's `progress`: the analyst learns how many questions are
+answered and how many there are, but no other question or answer. Dropping it would need a new response in the
+contract, since `SavedAnswer` requires it.
+
+The question page's route names no permission: it serves both the Designated Officer and the analyst, and a route takes
+only one. The endpoints enforce the permissions.
 Delegation (assessment#4) must create the tasks with exactly this type and reference (`QuestionTask` in
 `internal/AssignedQuestionService.kt`).
 
