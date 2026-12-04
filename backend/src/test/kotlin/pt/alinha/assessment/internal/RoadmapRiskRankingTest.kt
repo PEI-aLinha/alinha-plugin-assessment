@@ -12,6 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
+import org.springframework.security.access.AccessDeniedException
+import org.springframework.security.authentication.TestingAuthenticationToken
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -68,6 +71,7 @@ class RoadmapRiskRankingTest {
     fun registerUp() {
         risks.failing = false
         risks.crashing = false
+        SecurityContextHolder.clearContext()
     }
 
     private fun token(role: String, tenant: UUID = this.tenant) =
@@ -332,6 +336,7 @@ class RoadmapRiskRankingTest {
         submitted()
         val before = auditCount()
         RequestContextHolder.resetRequestAttributes()
+        callerWithRole("consultant")
 
         val ref = tenants.runAs(TenantId(tenant)) { roadmapActions.addProposed("Isolar as cópias de segurança") }
         val none = tenants.runAs(TenantId(UUID.randomUUID())) { roadmapActions.addProposed("Isolar as cópias de segurança") }
@@ -341,5 +346,26 @@ class RoadmapRiskRankingTest {
         assertThat(actionIds().last()).isEqualTo(ref.id.toString())
         assertThat(auditCount()).isEqualTo(before + 1)
         assertThat(none).isNull()
+    }
+
+    @ParameterizedTest
+    @CsvSource("responsible", "analyst")
+    fun `the core contract refuses a caller without roadmap edit, and nothing is saved or audited`(role: String) {
+        submitted()
+        val before = auditCount()
+        val planned = actionIds()
+        RequestContextHolder.resetRequestAttributes()
+        callerWithRole(role)
+
+        assertThatThrownBy { tenants.runAs(TenantId(tenant)) { roadmapActions.addProposed("Isolar as cópias de segurança") } }
+            .isInstanceOf(AccessDeniedException::class.java)
+
+        SecurityContextHolder.clearContext()
+        assertThat(actionIds()).isEqualTo(planned)
+        assertThat(auditCount()).isEqualTo(before)
+    }
+
+    private fun callerWithRole(role: String) {
+        SecurityContextHolder.getContext().authentication = TestingAuthenticationToken("user", "", "ROLE_$role")
     }
 }

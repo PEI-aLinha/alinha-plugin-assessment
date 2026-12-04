@@ -13,6 +13,8 @@ import pt.alinha.assessment.internal.persistence.RoadmapActionEntity
 import pt.alinha.assessment.internal.persistence.RoadmapActionRepository
 import pt.alinha.assessment.internal.persistence.RoadmapEntity
 import pt.alinha.assessment.internal.persistence.RoadmapRepository
+import pt.alinha.assessment.AssessmentPlugin
+import pt.alinha.core.access.Permissions
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.RoadmapActionRef
 import pt.alinha.core.compliance.RoadmapActions
@@ -39,6 +41,7 @@ class RoadmapReader(
     private val entities: EntityManager,
     private val audit: AuditTrail,
     private val json: JsonMapper,
+    private val permissions: Permissions,
     /** Optional: without Risk & Assets, or when it fails, the roadmap keeps its planned order. */
     private val risks: ObjectProvider<RiskAssetsApi>,
 ) : RoadmapActions {
@@ -80,10 +83,13 @@ class RoadmapReader(
 
     /**
      * [RoadmapActions.addProposed]: the same as [propose], in the caller's transaction, so Risk & Assets saves a risk
-     * and the action it proposes together (alinha#239). The caller has validated [title].
+     * and the action it proposes together (alinha#239). The caller has validated [title]. Requires `roadmap:edit` here
+     * too, so a caller that forgets to check cannot write to the roadmap under another permission.
      */
     @Transactional
     override fun addProposed(title: String): RoadmapActionRef? {
+        val (resource, action) = AssessmentPlugin.ROADMAP_EDIT.split(':')
+        permissions.require(resource, action)
         val text = title.trim()
         require(text.length in PROPOSAL_TITLE_MIN..PROPOSAL_TITLE_MAX) { "proposal title out of bounds" }
         val roadmap = roadmaps.findTopByOrderByGeneratedAtDescIdDesc() ?: return null
