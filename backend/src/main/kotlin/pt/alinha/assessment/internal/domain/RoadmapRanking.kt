@@ -27,6 +27,9 @@ data class RankedAction(
 object RoadmapRanking {
     const val VERSION = "roadmap-ranking/1"
 
+    /** The version a roadmap reports when the risk register could not be read, so it kept its planned order. */
+    const val NOT_APPLIED = "planned-order/1"
+
     fun rank(
         actions: List<RankableAction>,
         risksByAction: Map<UUID, List<LinkedRisk>>,

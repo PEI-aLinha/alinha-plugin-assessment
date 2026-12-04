@@ -26,4 +26,6 @@ interface AssessmentRepository : Repository<AssessmentEntity, UUID> {
     fun findFirstByFrameworkAndStatusNot(framework: String, status: AssessmentStatus): AssessmentEntity?
 
     fun findAllBy(pageable: Pageable): Page<AssessmentEntity>
+
+    fun findAllByFrameworkAndStatusIn(framework: String, statuses: Collection<AssessmentStatus>): List<AssessmentEntity>
 }

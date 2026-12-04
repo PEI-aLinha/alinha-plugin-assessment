@@ -2,6 +2,7 @@ package pt.alinha.assessment.internal
 
 import com.jayway.jsonpath.JsonPath
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -11,6 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
+import org.springframework.security.access.AccessDeniedException
+import org.springframework.security.authentication.TestingAuthenticationToken
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -52,6 +56,7 @@ class RoadmapRiskRankingTest {
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var risks: FakeRiskRegister
     @Autowired private lateinit var roadmapActions: RoadmapActions
+    @Autowired private lateinit var reader: RoadmapReader
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var scopes: FakeApplicabilityQuery
 
@@ -65,6 +70,8 @@ class RoadmapRiskRankingTest {
     @AfterEach
     fun registerUp() {
         risks.failing = false
+        risks.crashing = false
+        SecurityContextHolder.clearContext()
     }
 
     private fun token(role: String, tenant: UUID = this.tenant) =
@@ -90,6 +97,17 @@ class RoadmapRiskRankingTest {
             }.andExpect { status { isOk() } }
         }
         mvc.post("$ASSESSMENTS/$id/submit") { header("Authorization", responsible) }.andExpect { status { isOk() } }
+    }
+
+    /** Validation (assessment#8) does not exist yet; only after it can the organization start the framework again. */
+    private fun validated(tenant: UUID = this.tenant) {
+        jdbc.update("update assessment.assessment set status = 'VALIDATED' where tenant_id = ?", tenant)
+    }
+
+    /** The next assessment of [tenant], whose submit plans a new roadmap. */
+    private fun resubmitted(tenant: UUID = this.tenant) {
+        validated(tenant)
+        submitted(tenant)
     }
 
     private fun roadmap(role: String = "consultant", tenant: UUID = this.tenant): ResultActionsDsl =
@@ -156,11 +174,68 @@ class RoadmapRiskRankingTest {
     }
 
     @Test
-    fun `when the risk register fails the planned order stays`() {
+    fun `when the risk register fails the planned order stays, and the roadmap says it is not ranked`() {
         submitted()
         risks.link(tenant, UUID.fromString(actionIds()[1]), RiskLevel.HIGH)
         risks.failing = true
         assertThat(controls()).containsExactly("CTRL-A", "CTRL-B")
+        roadmap().andExpect { jsonPath("$.rankingVersion") { value("planned-order/1") } }
+    }
+
+    @Test
+    fun `an Error while reading the register is not taken for an unavailable register`() {
+        submitted()
+        risks.crashing = true
+        RequestContextHolder.resetRequestAttributes()
+        assertThatThrownBy { tenants.runAs(TenantId(tenant)) { reader.current() } }
+            .isInstanceOf(AssertionError::class.java)
+    }
+
+    @Test
+    fun `a proposal outlives the next submit, keeping its id and its linked risk`() {
+        submitted()
+        val first: String = JsonPath.read(propose("Isolar as cópias de segurança").andReturn().response.contentAsString, "$.id")
+        val plannedBefore = actionIds().filterNot { it == first }
+        risks.link(tenant, UUID.fromString(first), RiskLevel.HIGH)
+
+        resubmitted()
+
+        roadmap().andExpect {
+            jsonPath("$.actions.length()") { value(3) }
+            jsonPath("$.actions[0].id") { value(first) }
+            jsonPath("$.actions[0].baseRank") { value(3) }
+            jsonPath("$.actions[0].linkedRisks.length()") { value(1) }
+        }
+        assertThat(actionIds()).doesNotContainAnyElementsOf(plannedBefore)
+        propose("Formar a equipa em phishing").andExpect { jsonPath("$.rank") { value(4) } }
+        val second = actionIds().last()
+        resubmitted()
+        assertThat(actionIds().filter { it == first || it == second }).containsExactly(first, second)
+        assertThat(actionIds().last()).isEqualTo(second)
+
+        RequestContextHolder.resetRequestAttributes()
+        val found = tenants.runAs(TenantId(tenant)) { roadmapActions.find((plannedBefore + first).map(UUID::fromString)) }
+        assertThat(found.map { it.id.toString() }).containsExactly(first)
+        // A ref names the roadmap the action belongs to, not the current one.
+        val madeOn = jdbc.queryForObject(
+            "select roadmap_id from assessment.roadmap_action where id = ?", UUID::class.java, UUID.fromString(first),
+        )
+        assertThat(found.single().roadmapId).isEqualTo(madeOn)
+    }
+
+    @Test
+    fun `another organization's proposals never join this roadmap`() {
+        submitted()
+        val other = UUID.randomUUID()
+        submitted(other)
+        val theirs: String = JsonPath.read(
+            propose("Isolar as cópias de segurança", tenant = other).andReturn().response.contentAsString, "$.id",
+        )
+        resubmitted()
+
+        assertThat(actionIds()).hasSize(2).doesNotContain(theirs)
+        RequestContextHolder.resetRequestAttributes()
+        assertThat(tenants.runAs(TenantId(tenant)) { roadmapActions.find(listOf(UUID.fromString(theirs))) }).isEmpty()
     }
 
     @Test
@@ -266,6 +341,7 @@ class RoadmapRiskRankingTest {
         submitted()
         val before = auditCount()
         RequestContextHolder.resetRequestAttributes()
+        callerWithRole("consultant")
 
         val ref = tenants.runAs(TenantId(tenant)) { roadmapActions.addProposed("Isolar as cópias de segurança") }
         val none = tenants.runAs(TenantId(UUID.randomUUID())) { roadmapActions.addProposed("Isolar as cópias de segurança") }
@@ -305,5 +381,26 @@ class RoadmapRiskRankingTest {
         submitted()
         assertThat(isValidated(tenant)).isFalse()
         assertThat(isValidated(other)).isTrue()
+    }
+
+    @ParameterizedTest
+    @CsvSource("responsible", "analyst")
+    fun `the core contract refuses a caller without roadmap edit, and nothing is saved or audited`(role: String) {
+        submitted()
+        val before = auditCount()
+        val planned = actionIds()
+        RequestContextHolder.resetRequestAttributes()
+        callerWithRole(role)
+
+        assertThatThrownBy { tenants.runAs(TenantId(tenant)) { roadmapActions.addProposed("Isolar as cópias de segurança") } }
+            .isInstanceOf(AccessDeniedException::class.java)
+
+        SecurityContextHolder.clearContext()
+        assertThat(actionIds()).isEqualTo(planned)
+        assertThat(auditCount()).isEqualTo(before)
+    }
+
+    private fun callerWithRole(role: String) {
+        SecurityContextHolder.getContext().authentication = TestingAuthenticationToken("user", "", "ROLE_$role")
     }
 }
