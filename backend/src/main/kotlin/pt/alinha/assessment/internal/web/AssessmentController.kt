@@ -29,8 +29,12 @@ import java.util.UUID
  */
 data class StartAssessmentRequest(val framework: String)
 
-/** Body of `PUT /assessments/{id}/answers/{questionId}` and of `PUT .../assigned-questions/{questionId}/answer`. */
-data class SaveAnswerRequest(val answer: Answer)
+/**
+ * Body of `PUT /assessments/{id}/answers/{questionId}` and of `PUT .../assigned-questions/{questionId}/answer`.
+ * [version] is the answer's version the client last saw (0 when it saw none); without it the save is not checked
+ * against changes made elsewhere (as#38).
+ */
+data class SaveAnswerRequest(val answer: Answer, val version: Int? = null)
 
 @RestController
 @RequestMapping("/api/assessment")
@@ -66,7 +70,7 @@ class AssessmentController(
         @PathVariable("assessmentId") assessmentId: UUID,
         @PathVariable("questionId") questionId: String,
         @RequestBody body: SaveAnswerRequest,
-    ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer)
+    ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer, body.version)
 
     /**
      * One question delegated to the caller (assessment#37). The principal's name is the token's `sub`, the id tasks
@@ -88,7 +92,7 @@ class AssessmentController(
         @PathVariable("questionId") questionId: String,
         @RequestBody body: SaveAnswerRequest,
         principal: Principal,
-    ): SavedAnswer = assigned.answer(assessmentId, questionId, body.answer, principal.name)
+    ): SavedAnswer = assigned.answer(assessmentId, questionId, body.answer, body.version, principal.name)
 
     @RequiresPermission("assessment", "submit")
     @PostMapping("/assessments/{assessmentId}/submit")

@@ -204,6 +204,7 @@ class AssessmentService(
                     evaluation.controls.map { StoredControl(it.controlId, it.level, it.status.name) },
                 ),
                 evaluatedAt = now,
+                evaluation = json.writeValueAsString(evaluation),
             ),
         )
         assessment.moveTo(AssessmentStatus.EVALUATED, now)
@@ -219,6 +220,9 @@ class AssessmentService(
         events.publishEvent(
             AssessmentEvaluated(
                 tenant, correlation.current(), id, assessment.framework, assessment.catalogueVersion, now,
+                coverage = evaluation.coverage,
+                openGaps = evaluation.gaps.size,
+                engineVersion = evaluation.engineVersion,
             ),
         )
         return toSummary(assessment, progress)
@@ -264,10 +268,12 @@ class AssessmentService(
 
     /**
      * Saves one answer (autosave). Sending the value already saved changes nothing and writes no audit entry; every
-     * real change is audited with the previous and the new value (RNF04).
+     * real change is audited with the previous and the new value (RNF04). With [seenVersion] (the version the client
+     * last saw, 0 for none) a save over a different answer that changed since is refused with
+     * [AnswerChangedException] (as#38); null skips the check (older clients).
      */
     @Transactional
-    fun saveAnswer(id: UUID, questionId: String, answer: Answer): SavedAnswer {
+    fun saveAnswer(id: UUID, questionId: String, answer: Answer, seenVersion: Int? = null): SavedAnswer {
         // The row lock makes answers (and, later, the submit) of one assessment run one at a time.
         val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
         if (!assessment.status.acceptsAnswers) throw AssessmentNotEditableException(assessment.status)
@@ -277,6 +283,9 @@ class AssessmentService(
 
         val now = now()
         val existing = answers.findOneByAssessmentIdAndQuestionId(id, questionId)
+        if (existing != null && seenVersion != null && seenVersion != existing.version && existing.value != answer) {
+            throw AnswerChangedException(questionId, existing.value, existing.answeredAt, existing.version)
+        }
         val current = if (existing == null) {
             answers.save(AnswerEntity(UUID.randomUUID(), id, questionId, answer, now))
                 .also { changed(assessment, questionId, previous = null, answer, now) }
@@ -285,7 +294,7 @@ class AssessmentService(
             existing
         }
         val progress = progress(answers.findAllByAssessmentId(id).map { it.questionId }, questionnaire)
-        return SavedAnswer(questionId, current.value, current.answeredAt, progress)
+        return SavedAnswer(questionId, current.value, current.answeredAt, current.version, progress)
     }
 
     /** Audit details hold the question id and status codes only, never free text (AuditTrail rule). */

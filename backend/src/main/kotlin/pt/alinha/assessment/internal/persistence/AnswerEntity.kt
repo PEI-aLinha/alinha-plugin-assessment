@@ -31,12 +31,18 @@ class AnswerEntity(
     var answeredAt: Instant = answeredAt
         protected set
 
+    /** 1 for the first answer, then one more on each change: a client sends the version it saw (as#38). */
+    @Column(nullable = false)
+    var version: Int = 1
+        protected set
+
     /** Returns the previous value, or null when [newValue] is the same (then nothing changes, not even [answeredAt]). */
     fun change(newValue: Answer, now: Instant): Answer? {
         if (newValue == value) return null
         val previous = value
         value = newValue
         answeredAt = now
+        version += 1
         return previous
     }
 }

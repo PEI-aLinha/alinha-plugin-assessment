@@ -10,9 +10,9 @@ import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../que
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
 const OVERVIEW = '../../..'
-const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
-/** The analyst's task list (organization plugin), where delegated questions come from. */
+/** The organization plugin's task list, where an analyst reaches a delegated question from. */
 const TASKS = '../../../../tasks'
+const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
 
 /**
  * One question of the assessment (FR09, US13): the answer options, and beside them what the question means with an
@@ -118,7 +118,7 @@ function AssignedQuestionCard({ assigned }: { assigned: AssignedQuestion }) {
       </div>
 
       {editable
-        ? <AnswerOptions question={question} save={(answer) => save.mutateAsync({ answer })} saving={saving} onSaveStateChange={setSaveState} />
+        ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ answer, version })} saving={saving} onSaveStateChange={setSaveState} />
         : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
 
       <div className="flex justify-end">
@@ -154,14 +154,14 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
       </div>
 
       {editable
-        ? <AnswerOptions question={question} save={(answer) => save.mutateAsync({ questionId: question.id, answer })} saving={saving} onSaveStateChange={setSaveState} />
+        ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ questionId: question.id, answer, version })} saving={saving} onSaveStateChange={setSaveState} />
         : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>
         <div className="flex flex-wrap justify-end gap-2">
           {editable && <Button variant="secondary" disabled={saving} onClick={() => go(OVERVIEW)}>Guardar e continuar depois</Button>}
-          {/* After the last question, back to the overview of the sections. */}
+          {/* After the last question, out the same way as the other exits. */}
           <Button disabled={saving} onClick={() => go(forward)}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
         </div>
       </div>
@@ -176,10 +176,12 @@ type SaveState = 'idle' | 'saving' | 'failed'
  * The options, saved as soon as one is chosen. Saves go one at a time and the last choice always wins: a choice
  * made while a save is on its way is sent when that one ends. A failed save shows an error and goes back to the
  * answer the server has. The page keeps the save state so it can hold navigation until the last choice is saved.
+ * Each save sends the version of the answer it replaces; when the assessment is reloaded (the tab gets focus again,
+ * or a save was refused because the answer changed elsewhere) the options follow the answer the server has (as#38).
  */
 function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState }: {
   question: QuestionnaireQuestion
-  save: (answer: AnswerValue) => Promise<SavedAnswer>
+  save: (answer: AnswerValue, version: number) => Promise<SavedAnswer>
   saving: boolean
   onSaveStateChange: (state: SaveState) => void
 }) {
@@ -189,14 +191,26 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
   const wanted = useRef<AnswerValue | null>(question.answer)
   const inFlight = useRef(false)
   const serverAnswer = useRef<AnswerValue | null>(question.answer)
+  const serverVersion = useRef(question.version)
+
+  // A reloaded assessment with a newer answer: show it. While a save of this page is on its way it waits, and the
+  // check runs again when the save ends (`saving`). Versions only grow, so an older one is a cache still catching up.
+  useEffect(() => {
+    if (inFlight.current || question.version <= serverVersion.current) return
+    serverAnswer.current = question.answer
+    serverVersion.current = question.version
+    wanted.current = question.answer
+    setChoice(question.answer)
+  }, [question.answer, question.version, saving])
 
   const send = (answer: AnswerValue) => {
     inFlight.current = true
     setSaveState('saving')
     let failed = false
-    save(answer)
+    save(answer, serverVersion.current)
       .then((saved) => {
         serverAnswer.current = saved.answer
+        serverVersion.current = saved.version
         setSavedAt(saved.answeredAt)
       })
       .catch((error: unknown) => {

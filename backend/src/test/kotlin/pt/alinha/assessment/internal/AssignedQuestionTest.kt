@@ -67,11 +67,11 @@ class AssignedQuestionTest {
     private fun question(questionId: String, token: String = analyst): ResultActionsDsl =
         mvc.get("$ASSESSMENTS/$id/assigned-questions/$questionId") { header("Authorization", "Bearer $token") }
 
-    private fun answer(questionId: String, value: String, token: String = analyst): ResultActionsDsl =
+    private fun answer(questionId: String, value: String, token: String = analyst, version: Int? = null): ResultActionsDsl =
         mvc.put("$ASSESSMENTS/$id/assigned-questions/$questionId/answer") {
             header("Authorization", "Bearer $token")
             contentType = MediaType.APPLICATION_JSON
-            content = """{"answer": "$value"}"""
+            content = if (version == null) """{"answer": "$value"}""" else """{"answer": "$value", "version": $version}"""
         }
 
     private fun answerRows(): Long =
@@ -121,6 +121,23 @@ class AssignedQuestionTest {
 
         question("CTRL-A-Q1").andExpect { jsonPath("$.question.answer") { value("partial") } }
         assertThat(auditActions()).containsExactly("assessment.started", "assessment.answer.saved")
+    }
+
+    @Test
+    fun `a stale save of a delegated question is refused, like any answer`() {
+        answer("CTRL-A-Q1", "partial", version = 0).andExpect {
+            status { isOk() }
+            jsonPath("$.version") { value(1) }
+        }
+        question("CTRL-A-Q1").andExpect { jsonPath("$.question.version") { value(1) } }
+
+        answer("CTRL-A-Q1", "no", version = 0).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("ANSWER_CHANGED") }
+            jsonPath("$.answer") { value("partial") }
+            jsonPath("$.version") { value(1) }
+        }
+        question("CTRL-A-Q1").andExpect { jsonPath("$.question.answer") { value("partial") } }
     }
 
     @Test

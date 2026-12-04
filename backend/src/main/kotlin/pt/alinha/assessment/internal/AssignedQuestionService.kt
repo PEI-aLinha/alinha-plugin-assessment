@@ -56,11 +56,14 @@ class AssignedQuestionService(
         )
     }
 
-    /** Saves the answer to a question delegated to [assignee], exactly like [AssessmentService.saveAnswer]. */
+    /**
+     * Saves the answer to a question delegated to [assignee], exactly like [AssessmentService.saveAnswer], including
+     * the [seenVersion] check. The response therefore carries the assessment's progress (counts only).
+     */
     @Transactional
-    fun answer(assessmentId: UUID, questionId: String, answer: Answer, assignee: String): SavedAnswer {
+    fun answer(assessmentId: UUID, questionId: String, answer: Answer, seenVersion: Int?, assignee: String): SavedAnswer {
         requireDelegated(assessmentId, questionId, assignee)
-        return assessments.saveAnswer(assessmentId, questionId, answer)
+        return assessments.saveAnswer(assessmentId, questionId, answer, seenVersion)
     }
 
     private fun requireDelegated(assessmentId: UUID, questionId: String, assignee: String) {

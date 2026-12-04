@@ -1,9 +1,9 @@
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { assignedAnswerPath, assignedQuestionPath, type AnswerValue, type AssignedQuestion, type SavedAnswer } from '../api'
 import { ASSESSMENT_ID } from '../test/fixtures'
-import { questionUrl, renderAt } from '../test/renderWithHost'
+import { questionUrl, renderAt, TASKS } from '../test/renderWithHost'
 
 const QUESTION_ID = 'PR.GA-3-B-Q1'
 
@@ -21,6 +21,7 @@ const assigned = (overrides: Partial<AssignedQuestion> = {}): AssignedQuestion =
     options: ['yes', 'partial', 'no', 'unknown'],
     answer: null,
     answeredAt: null,
+    version: 0,
   },
   ...overrides,
 })
@@ -36,7 +37,7 @@ function api(question: AssignedQuestion | Error = assigned()) {
     }
     if (path === assignedAnswerPath(ASSESSMENT_ID, QUESTION_ID) && init?.method === 'PUT') {
       const { answer } = JSON.parse(init.body as string) as { answer: AnswerValue }
-      return { questionId: QUESTION_ID, answer, answeredAt: '2026-11-22T15:44:00Z', progress: { answered: 2, total: 5 } } satisfies SavedAnswer
+      return { questionId: QUESTION_ID, answer, answeredAt: '2026-11-22T15:44:00Z', version: 1, progress: { answered: 2, total: 5 } } satisfies SavedAnswer
     }
     throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
   }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
@@ -67,8 +68,31 @@ describe('QuestionPage for an analyst (a delegated question)', () => {
 
     expect(await screen.findByText(/Resposta guardada às 15:44/)).toBeInTheDocument()
     const puts = fn.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')
-    expect(puts.map(([path, init]) => [path, JSON.parse((init as RequestInit).body as string).answer]))
-      .toEqual([[assignedAnswerPath(ASSESSMENT_ID, QUESTION_ID), 'partial']])
+    expect(puts.map(([path, init]) => [path, JSON.parse((init as RequestInit).body as string)]))
+      .toEqual([[assignedAnswerPath(ASSESSMENT_ID, QUESTION_ID), { answer: 'partial', version: 0 }]])
+  })
+
+  it('shows the newer answer when the one on screen changed elsewhere', async () => {
+    let current = assigned()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (!init?.method) return current
+      current = assigned({ question: { ...assigned().question, answer: 'yes', answeredAt: '2026-11-22T15:00:00Z', version: 2 } })
+      throw new ApiError(409, path, undefined, { code: 'ANSWER_CHANGED', detail: 'A resposta foi alterada.' })
+    }) as unknown as PluginHost['api']
+    renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), analyst(fn))
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não$|^Não / }))
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked())
+  })
+
+  it('leaves for the task list with Enter', async () => {
+    const { router } = renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), analyst(api()))
+    await screen.findByRole('radio', { name: /^Em parte/ })
+
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(TASKS))
   })
 
   it('goes back to the analyst\'s tasks', async () => {

@@ -27,6 +27,8 @@ data class QuestionView(
     val options: List<Answer>,
     val answer: Answer?,
     val answeredAt: Instant?,
+    /** The version of [answer] to send back when saving it; 0 while unanswered (as#38). */
+    val version: Int,
 )
 
 /** The control a delegated question belongs to: what the analyst needs to place the question, nothing else. */
@@ -97,7 +99,13 @@ data class AssessmentResults(
     val controls: List<ControlResult>,
 )
 
-data class SavedAnswer(val questionId: String, val answer: Answer, val answeredAt: Instant, val progress: ProgressView)
+data class SavedAnswer(
+    val questionId: String,
+    val answer: Answer,
+    val answeredAt: Instant,
+    val version: Int,
+    val progress: ProgressView,
+)
 
 /** A catalogue question with the answer saved for it, if any. */
 internal fun Question.toView(saved: AnswerEntity?) = QuestionView(
@@ -108,6 +116,7 @@ internal fun Question.toView(saved: AnswerEntity?) = QuestionView(
     options = answers,
     answer = saved?.value,
     answeredAt = saved?.answeredAt,
+    version = saved?.version ?: 0,
 )
 
 /** `draft`, `submitted`, ... as in the contract's AssessmentStatus. */
