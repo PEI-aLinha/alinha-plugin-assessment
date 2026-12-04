@@ -62,7 +62,6 @@ object RoadmapRules {
         val firstLevel = catalogue.levels.firstOrNull { level -> catalogue.controls.any { it.level == level.id } }?.id
         val evaluationDay = LocalDate.ofInstant(evaluatedAt, ZoneOffset.UTC)
         return evaluation.controls
-            .filter { it.status != ControlStatus.COMPLIANT }
             .mapNotNull { evaluated ->
                 val control = checkNotNull(controls[evaluated.controlId]) {
                     "The evaluation has control ${evaluated.controlId}, which is not in " +
