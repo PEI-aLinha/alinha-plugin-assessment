@@ -182,13 +182,19 @@ class SubmitAssessmentTest {
         val id = answeredAll()
         submit(id).andExpect { status { isOk() } }
 
+        // Timestamps are compared instead of the row order: two events of one transaction may share a microsecond, and
+        // the id that would break the tie is random.
         val history = jdbc.queryForList(
-            """select action from audit.audit_event where entity_id = ? or details->>'assessmentId' = ?
-               order by occurred_at, id""",
-            String::class.java, id, id,
+            """select action, occurred_at from audit.audit_event
+               where (entity_id = ? or details->>'assessmentId' = ?)
+                 and action in ('assessment.submitted', 'assessment.evaluated', 'roadmap.generate')""",
+            id, id,
         )
-        assertThat(history.takeLast(3))
-            .containsExactly("assessment.submitted", "assessment.evaluated", "roadmap.generate")
+        assertThat(history.map { it["action"] })
+            .containsExactlyInAnyOrder("assessment.submitted", "assessment.evaluated", "roadmap.generate")
+        val at = history.associate { it["action"] to it["occurred_at"] as java.sql.Timestamp }
+        assertThat(at.getValue("assessment.evaluated")).isAfterOrEqualTo(at.getValue("assessment.submitted"))
+        assertThat(at.getValue("roadmap.generate")).isAfterOrEqualTo(at.getValue("assessment.evaluated"))
     }
 
     @Test
