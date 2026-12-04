@@ -25,7 +25,7 @@ private const val IMPORTANT_SCOPE = """{"size": {"employees": 120, "annualTurnov
 
 /**
  * Every endpoint against every role (assessment#37): a role without the endpoint's permission gets 403, a role with
- * it gets anything else (the request itself may still be refused for another reason, e.g. 409 or 404).
+ * it gets anything else below 500 (the request itself may still be refused for another reason, e.g. 409 or 404).
  */
 @SpringBootTest(classes = [AssessmentTestApplication::class])
 @AutoConfigureMockMvc
@@ -78,7 +78,7 @@ class AssessmentEndpointRolesTest {
             },
         ).andReturn().response.status
 
-        if (allowed) assertThat(status).isNotEqualTo(HttpStatus.FORBIDDEN.value())
+        if (allowed) assertThat(status).isNotEqualTo(HttpStatus.FORBIDDEN.value()).isLessThan(500)
         else assertThat(status).isEqualTo(HttpStatus.FORBIDDEN.value())
     }
 
