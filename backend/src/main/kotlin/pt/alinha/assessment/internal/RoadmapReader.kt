@@ -124,7 +124,7 @@ class RoadmapReader(
         val roadmap = roadmaps.findFirstByOrderByGeneratedAtDescIdDesc() ?: return emptyList()
         return actions.findAllByIdIn(ids)
             .filter { it.proposed || it.roadmapId == roadmap.id }
-            .map { RoadmapActionRef(it.id, roadmap.id, it.controlId) }
+            .map { RoadmapActionRef(it.id, it.roadmapId, it.controlId) }
     }
 
     /**

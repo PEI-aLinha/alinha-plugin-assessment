@@ -216,6 +216,11 @@ class RoadmapRiskRankingTest {
         RequestContextHolder.resetRequestAttributes()
         val found = tenants.runAs(TenantId(tenant)) { roadmapActions.find((plannedBefore + first).map(UUID::fromString)) }
         assertThat(found.map { it.id.toString() }).containsExactly(first)
+        // A ref names the roadmap the action belongs to, not the current one.
+        val madeOn = jdbc.queryForObject(
+            "select roadmap_id from assessment.roadmap_action where id = ?", UUID::class.java, UUID.fromString(first),
+        )
+        assertThat(found.single().roadmapId).isEqualTo(madeOn)
     }
 
     @Test
