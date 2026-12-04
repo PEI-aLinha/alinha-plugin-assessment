@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useApiMutation, useApiQuery } from '@alinha/plugin-sdk'
+import { ApiError, useApiMutation, useApiQuery } from '@alinha/plugin-sdk'
 import {
   answerPath,
   assessmentPath,
@@ -22,6 +22,9 @@ export function useAssessmentDetail(id: string | undefined) {
   return useApiQuery<AssessmentDetail>(KEYS.detail(id ?? ''), assessmentPath(id ?? ''), { enabled: !!id })
 }
 
+/** The answer changed since the version the page sent (as#38). */
+export const ANSWER_CHANGED = 'ANSWER_CHANGED'
+
 /** useApiQuery adds the path to the key: this is the full key of one assessment's detail. */
 const detailKey = (id: string) => [...KEYS.detail(id), assessmentPath(id)]
 
@@ -35,17 +38,24 @@ export function useStartAssessment() {
 }
 
 /**
- * Saves one answer. On success the cached assessment gets the answer and the new progress in place, so the page
- * does not reload the whole questionnaire after every click.
+ * Saves one answer, with the `version` of the answer the page showed. On success the cached assessment gets the answer
+ * and the new progress in place, so the page does not reload the whole questionnaire after every click. When the
+ * answer changed elsewhere since (409 `ANSWER_CHANGED`, as#38) the assessment is reloaded, so the page shows the
+ * answer the server has.
  */
 export function useSaveAnswer(assessmentId: string) {
   const queryClient = useQueryClient()
-  return useApiMutation<{ questionId: string; answer: AnswerValue }, SavedAnswer>({
+  return useApiMutation<{ questionId: string; answer: AnswerValue; version: number }, SavedAnswer>({
     method: 'PUT',
     path: ({ questionId }) => answerPath(assessmentId, questionId),
     invalidates: [KEYS.list],
     onSuccess: (saved) => {
       queryClient.setQueryData<AssessmentDetail>(detailKey(assessmentId), (old) => old && applySavedAnswer(old, saved))
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
+        void queryClient.invalidateQueries({ queryKey: KEYS.detail(assessmentId) })
+      }
     },
   })
 }
@@ -77,7 +87,7 @@ export function applySavedAnswer(assessment: AssessmentDetail, saved: SavedAnswe
     controls: assessment.controls.map((control) => ({
       ...control,
       questions: control.questions.map((q) =>
-        q.id === saved.questionId ? { ...q, answer: saved.answer, answeredAt: saved.answeredAt } : q),
+        q.id === saved.questionId ? { ...q, answer: saved.answer, answeredAt: saved.answeredAt, version: saved.version } : q),
     })),
   }
 }

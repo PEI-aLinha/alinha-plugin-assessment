@@ -110,6 +110,8 @@ type SaveState = 'idle' | 'saving' | 'failed'
  * The options, saved as soon as one is chosen. Saves go one at a time and the last choice always wins: a choice
  * made while a save is on its way is sent when that one ends. A failed save shows an error and goes back to the
  * answer the server has. The page keeps the save state so it can hold navigation until the last choice is saved.
+ * Each save sends the version of the answer it replaces; when the assessment is reloaded (the tab gets focus again,
+ * or a save was refused because the answer changed elsewhere) the options follow the answer the server has (as#38).
  */
 function AnswerOptions({ assessmentId, step, saving, onSaveStateChange: setSaveState }: {
   assessmentId: string
@@ -125,14 +127,26 @@ function AnswerOptions({ assessmentId, step, saving, onSaveStateChange: setSaveS
   const wanted = useRef<AnswerValue | null>(question.answer)
   const inFlight = useRef(false)
   const serverAnswer = useRef<AnswerValue | null>(question.answer)
+  const serverVersion = useRef(question.version)
+
+  // A reloaded assessment with a newer answer: show it. While a save of this page is on its way it waits, and the
+  // check runs again when the save ends (`saving`). Versions only grow, so an older one is a cache still catching up.
+  useEffect(() => {
+    if (inFlight.current || question.version <= serverVersion.current) return
+    serverAnswer.current = question.answer
+    serverVersion.current = question.version
+    wanted.current = question.answer
+    setChoice(question.answer)
+  }, [question.answer, question.version, saving])
 
   const send = (answer: AnswerValue) => {
     inFlight.current = true
     setSaveState('saving')
     let failed = false
-    save.mutateAsync({ questionId: question.id, answer })
+    save.mutateAsync({ questionId: question.id, answer, version: serverVersion.current })
       .then((saved) => {
         serverAnswer.current = saved.answer
+        serverVersion.current = saved.version
         setSavedAt(saved.answeredAt)
       })
       .catch((error: unknown) => {
