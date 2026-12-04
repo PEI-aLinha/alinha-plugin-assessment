@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { assignedAnswerPath, assignedQuestionPath, type AnswerValue, type AssignedQuestion, type SavedAnswer } from '../api'
 import { ASSESSMENT_ID } from '../test/fixtures'
+import plugin from '../index'
 import { questionUrl, renderAt, TASKS } from '../test/renderWithHost'
 
 const QUESTION_ID = 'PR.GA-3-B-Q1'
@@ -93,6 +94,12 @@ describe('QuestionPage for an analyst (a delegated question)', () => {
     fireEvent.keyDown(document.body, { key: 'Enter' })
 
     await waitFor(() => expect(router.state.location.pathname).toBe(TASKS))
+  })
+
+  it('leaves the route open to both views, since no single permission covers them', () => {
+    const route = plugin.routes.client?.find((r) => r.path === 'assessment/:assessmentId/questions/:questionId')
+
+    expect(route?.handle).toEqual({ title: 'Avaliação' })
   })
 
   it('goes back to the analyst\'s tasks', async () => {
