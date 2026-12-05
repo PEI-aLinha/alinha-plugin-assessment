@@ -2,13 +2,18 @@ package pt.alinha.assessment.internal
 
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.core.compliance.Answer
-import pt.alinha.core.compliance.ComplianceLevel
 import pt.alinha.core.compliance.ControlStatus
+import pt.alinha.core.compliance.Level
 import pt.alinha.core.compliance.Nis2Classification
 import java.time.Instant
 import java.util.UUID
 
 // Response bodies. Field names follow the OpenAPI schemas in contracts/openapi/alinha.yaml (assessment tag).
+
+/** The contract's `Level`: only what the screen shows, not the rest of the catalogue's level (e.g. evidence bars). */
+data class LevelView(val id: String, val label: String) {
+    constructor(level: Level) : this(level.id, level.label)
+}
 
 data class ProgressView(val answered: Int, val total: Int)
 
@@ -20,12 +25,16 @@ data class QuestionView(
     val options: List<Answer>,
     val answer: Answer?,
     val answeredAt: Instant?,
+    /** The version of [answer] to send back when saving it; 0 while unanswered (as#38). */
+    val version: Int,
 )
 
 data class ControlView(
     val id: String,
     val title: String,
-    val level: ComplianceLevel,
+    /** Deprecated in the contract: the level id. [scaleLevel] has the label too (ADR 0007). */
+    val level: String,
+    val scaleLevel: LevelView,
     val technical: Boolean,
     val questions: List<QuestionView>,
 )
@@ -37,7 +46,10 @@ data class AssessmentDetail(
     val catalogueTitle: String,
     val status: String,
     val nis2Classification: String,
-    val maxLevel: ComplianceLevel,
+    val nis2ClassificationOfficial: Boolean,
+    /** Deprecated in the contract: the level id. [maxScaleLevel] has the label too (ADR 0007). */
+    val maxLevel: String,
+    val maxScaleLevel: LevelView,
     val rulesVersion: String,
     val progress: ProgressView,
     val createdAt: Instant,
@@ -57,19 +69,25 @@ data class AssessmentSummary(
 
 data class AssessmentPage(val items: List<AssessmentSummary>, val page: Int, val pageSize: Int, val total: Long)
 
-data class ControlResult(val controlId: String, val title: String, val level: ComplianceLevel, val status: ControlStatus)
+data class ControlResult(val controlId: String, val title: String, val level: String, val status: ControlStatus)
 
 data class AssessmentResults(
     val assessmentId: UUID,
     val evaluatedAt: Instant,
     val engineVersion: String,
-    val currentLevel: ComplianceLevel?,
-    val targetLevel: ComplianceLevel,
+    val currentLevel: String?,
+    val targetLevel: String,
     val coverage: Double,
     val controls: List<ControlResult>,
 )
 
-data class SavedAnswer(val questionId: String, val answer: Answer, val answeredAt: Instant, val progress: ProgressView)
+data class SavedAnswer(
+    val questionId: String,
+    val answer: Answer,
+    val answeredAt: Instant,
+    val version: Int,
+    val progress: ProgressView,
+)
 
 /** `draft`, `submitted`, ... as in the contract's AssessmentStatus. */
 internal fun AssessmentStatus.apiValue(): String = name.lowercase()

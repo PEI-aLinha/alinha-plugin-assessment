@@ -8,4 +8,7 @@ interface ResultRepository : Repository<ResultEntity, UUID> {
     fun save(entity: ResultEntity): ResultEntity
 
     fun findOneByAssessmentId(assessmentId: UUID): ResultEntity?
+
+    /** The most recently computed result among [assessmentIds]. */
+    fun findFirstByAssessmentIdInOrderByEvaluatedAtDescIdDesc(assessmentIds: Collection<UUID>): ResultEntity?
 }

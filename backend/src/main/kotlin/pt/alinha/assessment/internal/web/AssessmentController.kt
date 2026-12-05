@@ -18,14 +18,19 @@ import pt.alinha.assessment.internal.AssessmentSummary
 import pt.alinha.assessment.internal.SavedAnswer
 import pt.alinha.core.access.RequiresPermission
 import pt.alinha.core.compliance.Answer
-import pt.alinha.core.compliance.ApplicabilityInput
 import java.util.UUID
 
-/** Body of `POST /assessments`. `scope` is temporary, until the core stores each organization's applicability (core#25). */
-data class StartAssessmentRequest(val framework: String, val scope: ApplicabilityInput)
+/**
+ * Body of `POST /assessments`. The scope comes from the organization plugin (core#25): a `scope` still sent by an old
+ * client is deprecated and ignored (unknown properties are not read).
+ */
+data class StartAssessmentRequest(val framework: String)
 
-/** Body of `PUT /assessments/{id}/answers/{questionId}`. */
-data class SaveAnswerRequest(val answer: Answer)
+/**
+ * Body of `PUT /assessments/{id}/answers/{questionId}`. [version] is the answer's version the client last saw (0 when
+ * it saw none); without it the save is not checked against changes made elsewhere (as#38).
+ */
+data class SaveAnswerRequest(val answer: Answer, val version: Int? = null)
 
 @RestController
 @RequestMapping("/api/assessment")
@@ -39,7 +44,7 @@ class AssessmentController(private val assessments: AssessmentService) {
     @RequiresPermission("assessment", "start")
     @PostMapping("/assessments")
     @ResponseStatus(HttpStatus.CREATED)
-    fun start(@RequestBody body: StartAssessmentRequest): AssessmentDetail = assessments.start(body.framework, body.scope)
+    fun start(@RequestBody body: StartAssessmentRequest): AssessmentDetail = assessments.start(body.framework)
 
     @RequiresPermission("assessment", "read")
     @GetMapping("/assessments")
@@ -58,7 +63,7 @@ class AssessmentController(private val assessments: AssessmentService) {
         @PathVariable("assessmentId") assessmentId: UUID,
         @PathVariable("questionId") questionId: String,
         @RequestBody body: SaveAnswerRequest,
-    ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer)
+    ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer, body.version)
 
     @RequiresPermission("assessment", "submit")
     @PostMapping("/assessments/{assessmentId}/submit")

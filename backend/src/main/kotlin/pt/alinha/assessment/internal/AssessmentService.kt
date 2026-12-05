@@ -1,5 +1,6 @@
 package pt.alinha.assessment.internal
 
+import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
@@ -21,20 +22,17 @@ import pt.alinha.assessment.internal.persistence.AssessmentRepository
 import pt.alinha.assessment.internal.persistence.ResultEntity
 import pt.alinha.assessment.internal.persistence.ResultRepository
 import pt.alinha.assessment.internal.persistence.StoredControl
-import pt.alinha.assessment.internal.persistence.complianceLevel
-import pt.alinha.assessment.internal.persistence.levelId
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.Answer
-import pt.alinha.core.compliance.ApplicabilityInput
-import pt.alinha.core.compliance.ApplicabilityRules
+import pt.alinha.core.compliance.ApplicabilityQuery
 import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.compliance.ComplianceEngine
-import pt.alinha.core.compliance.ComplianceLevel
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.IncompleteAnswersException
 import pt.alinha.core.tenant.CorrelationContext
 import pt.alinha.core.tenant.TenantContext
 import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ObjectNode
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -59,7 +57,7 @@ class AssessmentService(
     private val assessments: AssessmentRepository,
     private val answers: AnswerRepository,
     private val catalogues: CatalogueRegistry,
-    private val applicability: ApplicabilityRules,
+    private val applicability: ApplicabilityQuery,
     private val audit: AuditTrail,
     private val json: JsonMapper,
     private val results: ResultRepository,
@@ -69,6 +67,8 @@ class AssessmentService(
     private val events: ApplicationEventPublisher,
     transactionManager: PlatformTransactionManager,
 ) {
+    private val log = LoggerFactory.getLogger(AssessmentService::class.java)
+
     /** Reads the winner of a concurrent start: the current transaction is already broken by then. */
     private val freshRead = TransactionTemplate(transactionManager).apply {
         propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
@@ -76,24 +76,36 @@ class AssessmentService(
     }
 
     /**
-     * Starts a draft assessment of [framework] on its newest catalogue, cut to the scope the organization declared.
-     * The declared [scope] is stored as sent; the audit entry has the outcome only (no company figures).
+     * Starts a draft assessment of [framework] on its newest catalogue, cut to the scope the organization answered in
+     * the organization plugin (with the official CNCS qualification when registered). That applicability result is
+     * stored with the assessment; the audit entry has the outcome only (no company figures).
      */
     @Transactional
-    fun start(framework: String, scope: ApplicabilityInput): AssessmentDetail {
+    fun start(framework: String): AssessmentDetail {
         if (!FRAMEWORK_ID.matches(framework)) throw InvalidFrameworkException(framework)
-        val resolved = ScopeRules.resolve(framework, applicability.assess(scope))
+        val scope = applicability.current() ?: throw ScopeNotAnsweredException()
+        val resolved = ScopeRules.resolve(framework, scope)
         val catalogue = catalogues.latest(framework) ?: throw CatalogueNotFoundException(framework)
         openAssessment(framework)?.let { throw AssessmentAlreadyOpenException(it) }
+        val maxLevel = resolved.maxLevel ?: catalogue.levels.last().id
+        if (catalogue.levelIndex(maxLevel) < 0) {
+            log.error(
+                "Resolved ceiling level '{}' is not in the scale of framework '{}' v{}: valid scale levels are {}",
+                maxLevel, framework, catalogue.version, catalogue.levels.map { it.id },
+            )
+            error("Level '$maxLevel' is not in the scale of $framework v${catalogue.version}")
+        }
 
+        val scopeJson = (json.valueToTree(scope) as ObjectNode).put("kind", "result.v1")
         val entity = AssessmentEntity(
             id = UUID.randomUUID(),
             framework = framework,
             catalogueVersion = catalogue.version,
-            maxLevel = resolved.maxLevel,
+            maxLevel = maxLevel,
             nis2Classification = resolved.nis2Classification,
+            nis2ClassificationOfficial = resolved.nis2ClassificationOfficial,
             rulesVersion = resolved.rulesVersion,
-            scopeInput = json.writeValueAsString(scope),
+            scopeInput = json.writeValueAsString(scopeJson),
             createdAt = now(),
         )
         val saved = try {
@@ -109,8 +121,9 @@ class AssessmentService(
             mapOf(
                 "framework" to framework,
                 "catalogueVersion" to catalogue.version,
-                "maxLevel" to resolved.maxLevel.name,
+                "maxLevel" to maxLevel,
                 "nis2Classification" to resolved.nis2Classification.name,
+                "nis2ClassificationOfficial" to resolved.nis2ClassificationOfficial,
                 "rulesVersion" to resolved.rulesVersion,
             ),
         )
@@ -141,7 +154,7 @@ class AssessmentService(
         val result = assessments.findAllBy(request)
         // One query for the answers of the whole page, and one questionnaire per catalogue version and level.
         val answered = answers.findAllByAssessmentIdIn(result.content.map { it.id }).groupBy({ it.assessmentId }, { it.questionId })
-        val questionnaires = mutableMapOf<Triple<String, Int, ComplianceLevel>, Questionnaire>()
+        val questionnaires = mutableMapOf<Triple<String, Int, String?>, Questionnaire>()
         val items = result.content.map { assessment ->
             val questionnaire = questionnaires.getOrPut(
                 Triple(assessment.framework, assessment.catalogueVersion, assessment.maxLevel),
@@ -162,8 +175,9 @@ class AssessmentService(
         if (!assessment.status.acceptsAnswers) throw AssessmentNotEditableException(assessment.status)
         val questionnaire = questionnaire(assessment)
         val saved = answers.findAllByAssessmentId(id).associate { it.questionId to it.value }
+        val targetLevel = assessment.maxLevel ?: questionnaire.maxScaleLevel.id
         val evaluation = try {
-            engine.evaluate(questionnaire.catalogue, assessment.maxLevel, saved)
+            engine.evaluate(questionnaire.catalogue, targetLevel, saved)
         } catch (e: IncompleteAnswersException) {
             throw AssessmentIncompleteException(e.unanswered)
         }
@@ -183,13 +197,14 @@ class AssessmentService(
                 id = UUID.randomUUID(),
                 assessmentId = id,
                 engineVersion = evaluation.engineVersion,
-                currentLevel = evaluation.currentLevel?.levelId,
-                targetLevel = evaluation.targetLevel.levelId,
+                currentLevel = evaluation.currentLevel,
+                targetLevel = evaluation.targetLevel,
                 coverage = evaluation.coverage,
                 controls = json.writeValueAsString(
-                    evaluation.controls.map { StoredControl(it.controlId, it.level.levelId, it.status.name) },
+                    evaluation.controls.map { StoredControl(it.controlId, it.level, it.status.name) },
                 ),
                 evaluatedAt = now,
+                evaluation = json.writeValueAsString(evaluation),
             ),
         )
         assessment.moveTo(AssessmentStatus.EVALUATED, now)
@@ -197,14 +212,17 @@ class AssessmentService(
             "assessment.evaluated", ENTITY_TYPE, id.toString(),
             mapOf(
                 "engineVersion" to evaluation.engineVersion,
-                "currentLevel" to evaluation.currentLevel?.levelId,
-                "targetLevel" to evaluation.targetLevel.levelId,
+                "currentLevel" to evaluation.currentLevel,
+                "targetLevel" to evaluation.targetLevel,
                 "coverage" to evaluation.coverage,
             ),
         )
         events.publishEvent(
             AssessmentEvaluated(
                 tenant, correlation.current(), id, assessment.framework, assessment.catalogueVersion, now,
+                coverage = evaluation.coverage,
+                openGaps = evaluation.gaps.size,
+                engineVersion = evaluation.engineVersion,
             ),
         )
         return toSummary(assessment, progress)
@@ -223,7 +241,7 @@ class AssessmentService(
             ControlResult(
                 controlId = it.controlId,
                 title = titles[it.controlId] ?: it.controlId,
-                level = complianceLevel(it.level),
+                level = it.level,
                 status = ControlStatus.valueOf(it.status),
             )
         }
@@ -231,8 +249,8 @@ class AssessmentService(
             assessmentId = id,
             evaluatedAt = result.evaluatedAt,
             engineVersion = result.engineVersion,
-            currentLevel = result.currentLevel?.let(::complianceLevel),
-            targetLevel = complianceLevel(result.targetLevel),
+            currentLevel = result.currentLevel,
+            targetLevel = result.targetLevel,
             coverage = result.coverage,
             controls = controls,
         )
@@ -250,10 +268,12 @@ class AssessmentService(
 
     /**
      * Saves one answer (autosave). Sending the value already saved changes nothing and writes no audit entry; every
-     * real change is audited with the previous and the new value (RNF04).
+     * real change is audited with the previous and the new value (RNF04). With [seenVersion] (the version the client
+     * last saw, 0 for none) a save over a different answer that changed since is refused with
+     * [AnswerChangedException] (as#38); null skips the check (older clients).
      */
     @Transactional
-    fun saveAnswer(id: UUID, questionId: String, answer: Answer): SavedAnswer {
+    fun saveAnswer(id: UUID, questionId: String, answer: Answer, seenVersion: Int? = null): SavedAnswer {
         // The row lock makes answers (and, later, the submit) of one assessment run one at a time.
         val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
         if (!assessment.status.acceptsAnswers) throw AssessmentNotEditableException(assessment.status)
@@ -263,6 +283,9 @@ class AssessmentService(
 
         val now = now()
         val existing = answers.findOneByAssessmentIdAndQuestionId(id, questionId)
+        if (existing != null && seenVersion != null && seenVersion != existing.version && existing.value != answer) {
+            throw AnswerChangedException(questionId, existing.value, existing.answeredAt, existing.version)
+        }
         val current = if (existing == null) {
             answers.save(AnswerEntity(UUID.randomUUID(), id, questionId, answer, now))
                 .also { changed(assessment, questionId, previous = null, answer, now) }
@@ -271,7 +294,7 @@ class AssessmentService(
             existing
         }
         val progress = progress(answers.findAllByAssessmentId(id).map { it.questionId }, questionnaire)
-        return SavedAnswer(questionId, current.value, current.answeredAt, progress)
+        return SavedAnswer(questionId, current.value, current.answeredAt, current.version, progress)
     }
 
     /** Audit details hold the question id and status codes only, never free text (AuditTrail rule). */
@@ -298,6 +321,9 @@ class AssessmentService(
                 id = control.id,
                 title = control.title,
                 level = control.level,
+                scaleLevel = LevelView(
+                    questionnaire.catalogue.levels[questionnaire.catalogue.levelIndex(control.level)],
+                ),
                 technical = control.technical,
                 questions = control.questions.map { question ->
                     val answer = saved[question.id]
@@ -309,6 +335,7 @@ class AssessmentService(
                         options = question.answers,
                         answer = answer?.value,
                         answeredAt = answer?.answeredAt,
+                        version = answer?.version ?: 0,
                     )
                 },
             )
@@ -320,7 +347,9 @@ class AssessmentService(
             catalogueTitle = questionnaire.catalogue.title,
             status = assessment.status.apiValue(),
             nis2Classification = assessment.nis2Classification.apiValue(),
-            maxLevel = assessment.maxLevel,
+            nis2ClassificationOfficial = assessment.nis2ClassificationOfficial,
+            maxLevel = questionnaire.maxScaleLevel.id,
+            maxScaleLevel = LevelView(questionnaire.maxScaleLevel),
             rulesVersion = assessment.rulesVersion,
             progress = progress(saved.keys, questionnaire),
             createdAt = assessment.createdAt,

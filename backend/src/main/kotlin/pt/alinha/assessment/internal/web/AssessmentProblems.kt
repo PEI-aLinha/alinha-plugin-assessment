@@ -5,6 +5,7 @@ import org.springframework.http.ProblemDetail
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import pt.alinha.assessment.internal.AnswerChangedException
 import pt.alinha.assessment.internal.AnswerNotOfferedException
 import pt.alinha.assessment.internal.AssessmentAlreadyOpenException
 import pt.alinha.assessment.internal.AssessmentIncompleteException
@@ -16,6 +17,7 @@ import pt.alinha.assessment.internal.FrameworkNotInScopeException
 import pt.alinha.assessment.internal.InvalidFrameworkException
 import pt.alinha.assessment.internal.InvalidPageException
 import pt.alinha.assessment.internal.QuestionNotInAssessmentException
+import pt.alinha.assessment.internal.ScopeNotAnsweredException
 import tools.jackson.core.JacksonException
 
 private const val VALIDATION_FAILED = "VALIDATION_FAILED"
@@ -29,8 +31,8 @@ private const val MAX_CAUSE_DEPTH = 20
 class AssessmentProblems {
 
     /**
-     * A body Jackson cannot read: malformed JSON, an unknown enum value, a missing field, or contradictory scope
-     * answers (the core's `require(...)` checks run while the body is read). Names the field when Jackson knows it.
+     * A body Jackson cannot read: malformed JSON, an unknown enum value or a missing field. Names the field when
+     * Jackson knows it.
      */
     @ExceptionHandler
     fun unreadable(e: HttpMessageNotReadableException): ProblemDetail {
@@ -57,6 +59,12 @@ class AssessmentProblems {
     )
 
     @ExceptionHandler
+    fun scopeNotAnswered(e: ScopeNotAnsweredException) = problem(
+        HttpStatus.CONFLICT, "SCOPE_NOT_ANSWERED",
+        "Antes de começar, responda às perguntas do âmbito regulatório, na página da organização.",
+    )
+
+    @ExceptionHandler
     fun noCatalogue(e: CatalogueNotFoundException) = problem(
         HttpStatus.UNPROCESSABLE_CONTENT, "CATALOGUE_NOT_FOUND", "Ainda não há questionário para este regulamento.",
     )
@@ -80,6 +88,18 @@ class AssessmentProblems {
         problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA).apply {
             setProperty("errors", listOf(error("answer", "Esta resposta não é uma das opções desta pergunta.")))
         }
+
+    /** The current answer goes in the body, so the client shows it without asking again. */
+    @ExceptionHandler
+    fun answerChanged(e: AnswerChangedException) = problem(
+        HttpStatus.CONFLICT, "ANSWER_CHANGED",
+        "Esta resposta foi alterada entretanto, noutro separador ou por outra pessoa.",
+    ).apply {
+        setProperty("questionId", e.questionId)
+        setProperty("answer", e.answer.name.lowercase())
+        setProperty("answeredAt", e.answeredAt.toString())
+        setProperty("version", e.version)
+    }
 
     @ExceptionHandler
     fun notEditable(e: AssessmentNotEditableException) = problem(

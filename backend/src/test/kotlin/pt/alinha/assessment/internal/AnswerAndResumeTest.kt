@@ -50,6 +50,7 @@ class AnswerAndResumeTest {
     @Autowired private lateinit var assessments: AssessmentRepository
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var tx: TransactionTemplate
+    @Autowired private lateinit var scopes: FakeApplicabilityQuery
 
     private lateinit var sub: String
     private lateinit var tenant: UUID
@@ -63,20 +64,27 @@ class AnswerAndResumeTest {
 
     /** Starts an assessment as the responsible person and returns its id. */
     private fun started(framework: String = "nis2-qnrcs", scope: String = IMPORTANT_SCOPE): String {
+        scopes.declare(tenant, scope)
         val body = mvc.post(ASSESSMENTS) {
             header("Authorization", "Bearer $responsible")
             contentType = MediaType.APPLICATION_JSON
-            content = """{"framework": "$framework", "scope": $scope}"""
+            content = """{"framework": "$framework"}"""
         }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
         return JsonPath.read(body, "$.id")
     }
 
-    private fun answer(id: String, question: String, value: String, token: String = responsible): ResultActionsDsl =
+    private fun answer(
+        id: String,
+        question: String,
+        value: String,
+        token: String = responsible,
+        version: Int? = null,
+    ): ResultActionsDsl =
         mvc.put("$ASSESSMENTS/$id/answers/$question") {
             header("Authorization", "Bearer $token")
             if (token.startsWith("consultant.")) header("X-Alinha-Tenant", tenant.toString())
             contentType = MediaType.APPLICATION_JSON
-            content = """{"answer": "$value"}"""
+            content = if (version == null) """{"answer": "$value"}""" else """{"answer": "$value", "version": $version}"""
         }
 
     private fun open(id: String): ResultActionsDsl =
@@ -128,6 +136,61 @@ class AnswerAndResumeTest {
         assertThat(details["question"]).isEqualTo("CTRL-A-Q1")
         assertThat(details["to"]).isEqualTo("YES")
         assertThat(details["from"]).isEqualTo("null")
+    }
+
+    @Test
+    fun `each change of an answer gets a new version, shown when the assessment is opened`() {
+        val id = started()
+        answer(id, "CTRL-A-Q1", "yes", version = 0).andExpect { jsonPath("$.version") { value(1) } }
+        answer(id, "CTRL-A-Q1", "no", version = 1).andExpect { jsonPath("$.version") { value(2) } }
+        answer(id, "CTRL-A-Q1", "no", version = 2).andExpect { jsonPath("$.version") { value(2) } }
+        open(id).andExpect { jsonPath("$.controls[0].questions[0].version") { value(2) } }
+        open(id).andExpect { jsonPath("$.controls[1].questions[0].version") { value(0) } }
+    }
+
+    @Test
+    fun `a save based on an older version is refused with the current answer (as#38)`() {
+        val id = started()
+        answer(id, "CTRL-A-Q1", "partial", version = 0).andExpect { status { isOk() } }
+        answer(id, "CTRL-A-Q1", "yes", version = 1).andExpect { status { isOk() } }
+
+        // A second tab still shows "partial" (version 1) and now picks "no".
+        answer(id, "CTRL-A-Q1", "no", version = 1).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("ANSWER_CHANGED") }
+            jsonPath("$.answer") { value("yes") }
+            jsonPath("$.version") { value(2) }
+            jsonPath("$.answeredAt") { value(notNullValue()) }
+        }
+        open(id).andExpect { jsonPath("$.controls[0].questions[0].answer") { value("yes") } }
+        assertThat(auditActions(id).count { it == "assessment.answer.saved" }).isEqualTo(2)
+    }
+
+    @Test
+    fun `a first answer saved while another tab already answered is refused`() {
+        val id = started()
+        answer(id, "CTRL-A-Q1", "yes", version = 0).andExpect { status { isOk() } }
+        answer(id, "CTRL-A-Q1", "no", version = 0).andExpect {
+            status { isConflict() }
+            jsonPath("$.answer") { value("yes") }
+        }
+    }
+
+    @Test
+    fun `a stale save of the answer the server already has is not a conflict`() {
+        val id = started()
+        answer(id, "CTRL-A-Q1", "yes", version = 0).andExpect { status { isOk() } }
+        answer(id, "CTRL-A-Q1", "yes", version = 0).andExpect {
+            status { isOk() }
+            jsonPath("$.version") { value(1) }
+        }
+    }
+
+    @Test
+    fun `a save without a version is not checked (older clients)`() {
+        val id = started()
+        answer(id, "CTRL-A-Q1", "yes").andExpect { status { isOk() } }
+        answer(id, "CTRL-A-Q1", "no").andExpect { status { isOk() } }
     }
 
     @Test

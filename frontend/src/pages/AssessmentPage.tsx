@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowRight, CheckCircle2, ChevronDown, ClipboardCheck, Clock } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ChevronDown, Clock } from 'lucide-react'
 import { errorMessage, useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, cn, EmptyState, ErrorState, Eyebrow, Modal, Note, PageHeader, SkeletonRows, useToast } from '@alinha/ui'
+import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, Note, PageHeader, SkeletonRows, useToast } from '@alinha/ui'
 import { FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
 import { useAssessmentDetail, useAssessmentList, useSubmitAssessment } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
-import { buildQuestionnaire, CLASSIFICATION_LABEL, LEVEL_LABEL, resumeStep, type Questionnaire } from '../questionnaire'
+import { buildQuestionnaire, CLASSIFICATION_LABEL, resumeStep, type Questionnaire } from '../questionnaire'
 import { StartAssessment } from './StartAssessment'
 
 const TITLE = 'Avaliação'
@@ -20,7 +20,6 @@ export const STATUS_LABEL: Record<AssessmentStatus, string> = {
 
 /** The NIS2 assessment: start it, or see the progress per section and continue where the user stopped. */
 export function AssessmentPage() {
-  const { can } = useHost()
   const list = useAssessmentList()
   // Newest first (the API sorts by updatedAt): the one the user worked on last.
   const current = list.data?.items.find((a) => a.framework === FRAMEWORK)
@@ -30,18 +29,7 @@ export function AssessmentPage() {
   if (list.isError) return <>{header}<ErrorState error={list.error} onRetry={() => void list.refetch()} /></>
   if (list.isPending) return <>{header}<SkeletonRows rows={6} label="A carregar a avaliação…" /></>
 
-  if (!current) {
-    return (
-      <>
-        {header}
-        {can('assessment', 'start') ? <StartAssessment /> : (
-          <EmptyState icon={<ClipboardCheck className="size-5" aria-hidden />} title="Ainda não há avaliação">
-            A pessoa responsável pela organização começa a avaliação. Depois, aparece aqui.
-          </EmptyState>
-        )}
-      </>
-    )
-  }
+  if (!current) return <>{header}<StartAssessment /></>
 
   if (detail.isError) return <>{header}<ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></>
   if (detail.isPending) return <>{header}<SkeletonRows rows={6} label="A carregar a avaliação…" /></>
@@ -68,8 +56,10 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
         </p>
         <ProgressBar value={answered} max={total} label="Progresso da avaliação" />
         <p className="text-sm text-ink-soft">
-          Classificação NIS2 indicativa: <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por
-          isso, as perguntas vão até ao nível {LEVEL_LABEL[assessment.maxLevel]}. A classificação oficial é feita pelo CNCS.
+          {assessment.nis2ClassificationOfficial ? 'Classificação NIS2 oficial (CNCS)' : 'Classificação NIS2 indicativa'}:{' '}
+          <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por isso, as perguntas vão até ao
+          nível {assessment.maxScaleLevel.label.toLocaleLowerCase('pt-PT')}.
+          {!assessment.nis2ClassificationOfficial && ' A classificação oficial é feita pelo CNCS.'}
         </p>
       </ProgressCard>
 

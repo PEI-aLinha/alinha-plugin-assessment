@@ -3,11 +3,15 @@ package pt.alinha.assessment.internal
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.core.compliance.Answer
 import java.util.UUID
+import java.time.Instant
 
 /** The applicability rules say this framework does not apply to the organization. */
 class FrameworkNotInScopeException(
     val framework: String,
 ) : RuntimeException("Framework $framework does not apply to this organization")
+
+/** The organization has not answered the scope questions (organization plugin) yet: nothing to cut the questions to. */
+class ScopeNotAnsweredException : RuntimeException("The organization has not answered the scope questions yet")
 
 /** The framework id does not follow the catalogue folder pattern (e.g. `nis2-qnrcs`). */
 class InvalidFrameworkException(
@@ -37,6 +41,17 @@ class AnswerNotOfferedException(
     val questionId: String,
     val answer: Answer,
 ) : RuntimeException("Question $questionId does not offer $answer")
+
+/**
+ * The answer changed since the version the client saw (another tab or person saved it first, as#38). Carries the
+ * answer the server has, so the client can show it.
+ */
+class AnswerChangedException(
+    val questionId: String,
+    val answer: Answer,
+    val answeredAt: Instant,
+    val version: Int,
+) : RuntimeException("Answer to $questionId changed: now at version $version")
 
 /** Answers change only while the assessment is a draft. */
 class AssessmentNotEditableException(

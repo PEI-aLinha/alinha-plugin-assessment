@@ -47,6 +47,7 @@ class SubmitAssessmentTest {
     @Autowired private lateinit var mvc: MockMvc
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var events: ApplicationEvents
+    @Autowired private lateinit var scopes: FakeApplicabilityQuery
 
     private lateinit var tenant: UUID
     private lateinit var responsible: String
@@ -57,13 +58,14 @@ class SubmitAssessmentTest {
         tenant = UUID.randomUUID()
         responsible = "responsible.${UUID.randomUUID()}.$tenant"
         consultant = "consultant.${UUID.randomUUID()}.$tenant"
+        scopes.declare(tenant, IMPORTANT_SCOPE)
     }
 
     private fun started(): String {
         val body = mvc.post(ASSESSMENTS) {
             header("Authorization", "Bearer $responsible")
             contentType = MediaType.APPLICATION_JSON
-            content = """{"framework": "nis2-qnrcs", "scope": $IMPORTANT_SCOPE}"""
+            content = """{"framework": "nis2-qnrcs"}"""
         }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
         return JsonPath.read(body, "$.id")
     }
@@ -207,6 +209,27 @@ class SubmitAssessmentTest {
         assertThat(evaluated.single().correlationId).isEqualTo(submitted.single().correlationId)
         assertThat(evaluated.single().framework).isEqualTo("nis2-qnrcs")
         assertThat(evaluated.single().catalogueVersion).isEqualTo(2)
+    }
+
+    @Test
+    fun `AssessmentEvaluated carries the engine's figures, the same as the stored results`() {
+        val id = answeredAll()
+        submit(id).andExpect { status { isOk() } }
+
+        val evaluated = events.stream(AssessmentEvaluated::class.java).filter { it.assessmentId.toString() == id }.toList().single()
+        val stored = jdbc.queryForMap(
+            "select coverage, engine_version from assessment.result where assessment_id = ?::uuid", id,
+        )
+        assertThat(evaluated.coverage).isEqualTo((stored["coverage"] as Number).toDouble())
+        assertThat(evaluated.engineVersion).isEqualTo(stored["engine_version"])
+        // One gap per control that is not compliant in the stored results.
+        assertThat(evaluated.openGaps).isEqualTo(
+            jdbc.queryForObject(
+                "select count(*) from assessment.result r, jsonb_array_elements(r.controls::jsonb) c " +
+                    "where r.assessment_id = ?::uuid and c->>'status' <> 'COMPLIANT'",
+                Int::class.java, id,
+            ),
+        )
     }
 
     @Test
