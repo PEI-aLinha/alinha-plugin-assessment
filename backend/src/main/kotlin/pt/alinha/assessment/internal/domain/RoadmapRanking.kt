@@ -23,6 +23,10 @@ data class RankedAction(
  * Each action weighs the highest level among the risks linked to it, or linked to an action of the same control in an
  * older roadmap ([levelsByControl]). Higher weight first; equal weights keep the planned order. An action with no
  * risk keeps its place relative to the others with no risk.
+ *
+ * [levelsByControl] is deliberately not split by framework: control ids are canonical (the same id in several
+ * catalogues is the same measure, `CatalogueRegistry.frameworksWithControl`), so a risk on that measure raises it on
+ * every roadmap that has it. Different measures have different ids.
  */
 object RoadmapRanking {
     const val VERSION = "roadmap-ranking/1"
