@@ -30,9 +30,8 @@ describe('AssessmentPage with an assessment', () => {
     expect(screen.getByText('entidade importante')).toBeInTheDocument()
     expect(screen.getByText(/Classificação NIS2 indicativa/)).toBeInTheDocument()
     expect(screen.getByText(/as perguntas vão até ao nível substancial/)).toBeInTheDocument()
-    // Collapsed until asked for.
-    expect(screen.queryByRole('list', { name: 'Secções da avaliação' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^Perguntas por secção/ }))
+    // Open, with the section in progress expanded, so the person sees where they are (as#36).
+    expect(screen.getByRole('progressbar', { name: 'Progresso de Governação' })).toBeInTheDocument()
     const sections = within(screen.getByRole('list', { name: 'Secções da avaliação' })).getAllByRole('button')
     expect(sections.map((b) => b.textContent?.trim())).toEqual(['Governação 1 por responder 1/2', 'Identificar 2 por responder 0/2', 'Proteger 1 por responder 0/1'])
     expect(screen.getByText('3 secções · 5 perguntas')).toBeInTheDocument()
@@ -67,8 +66,7 @@ describe('AssessmentPage with an assessment', () => {
   it('opens a section at its first unanswered question', async () => {
     const { router } = renderAt(BASE, { host: { api: api() } })
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Proteger/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Proteger/ }))
     expect(screen.getByRole('progressbar', { name: 'Progresso de Proteger' })).toHaveAttribute('aria-valuenow', '0')
     expect(screen.getByRole('button', { name: /Proteger.*1 por responder/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: /^Responder à pergunta que falta de Proteger/ }))
@@ -79,11 +77,52 @@ describe('AssessmentPage with an assessment', () => {
   it('says how many questions a section has left', async () => {
     const { router } = renderAt(BASE, { host: { api: api() } })
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Identificar/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Identificar/ }))
     fireEvent.click(screen.getByRole('link', { name: 'Responder às 2 que faltam de Identificar' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/questions/ID.GA-1-B-Q1`))
+  })
+
+  it('folds the list of sections when asked', async () => {
+    renderAt(BASE, { host: { api: api() } })
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
+
+    expect(screen.queryByRole('list', { name: 'Secções da avaliação' })).not.toBeInTheDocument()
+  })
+
+  it('says what happens after the answers, with the current step first (as#36)', async () => {
+    renderAt(BASE, { host: { api: api() } })
+
+    const steps = within(await screen.findByRole('region', { name: 'Depois das suas respostas' })).getAllByRole('listitem')
+    expect(steps.map((s) => s.querySelector('p')?.textContent)).toEqual(['Submeter a avaliação', 'A consultora revê as respostas e valida o roadmap'])
+    expect(steps[0]).toHaveAttribute('aria-current', 'step')
+    expect(steps[0]).toHaveTextContent('Fica disponível quando todas as perguntas tiverem resposta.')
+  })
+
+  it.each([
+    ['draft', 'Em curso'],
+    ['submitted', 'Submetida · em revisão pela consultora'],
+    ['evaluated', 'Submetida · em revisão pela consultora'],
+    ['validated', 'Validada pela consultora'],
+  ] as const)('says the status %s in plain words', async (status, label) => {
+    const api = fakeApi({
+      [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+      [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail({ status }),
+    })
+    renderAt(BASE, { host: { api } })
+
+    expect(await screen.findByText(label)).toBeInTheDocument()
+  })
+
+  it('marks every step done once the consultant has validated', async () => {
+    const api = fakeApi({
+      [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+      [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail({ status: 'validated' }),
+    })
+    renderAt(BASE, { host: { api } })
+
+    expect(await screen.findByText('2 de 2 feitos')).toBeInTheDocument()
   })
 
   it('says when the assessment was submitted and only offers to see the answers', async () => {
@@ -234,8 +273,11 @@ describe('AssessmentPage submit', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Submeter avaliação' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Submeter' }))
 
-    expect(await screen.findByText('Ainda há perguntas por responder.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Submeter avaliação' })).toBeInTheDocument()
+    // The reason stays in the dialog, next to the button that failed (as#36).
+    const dialog = screen.getByRole('dialog', { name: 'Submeter a avaliação?' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Ainda há perguntas por responder.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    expect(await screen.findByRole('button', { name: 'Submeter avaliação' })).toBeInTheDocument()
   })
 
   it('reloads the assessment when the submit fails, so an assessment submitted elsewhere shows as frozen', async () => {
