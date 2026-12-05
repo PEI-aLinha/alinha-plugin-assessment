@@ -86,7 +86,7 @@ class AnswerAndResumeTest {
 
     private fun auditActions(id: String): List<String> = jdbc.queryForList(
         "select action from audit.audit_event where entity_id = ? order by occurred_at, id", String::class.java, id,
-    )
+    ).requireNoNulls()
 
     private fun answerRows(): Long =
         jdbc.queryForObject("select count(*) from assessment.answer where tenant_id = ?", Long::class.java, tenant)!!
