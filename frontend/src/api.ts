@@ -1,85 +1,26 @@
-/**
- * Types of the assessment endpoints, as in the OpenAPI contract of PEI-aLinha/alinha#155.
- * TODO: once #155 is on the main repo's `main`, replace them with `ApiResponse<...>` / `components['schemas']`
- * from `@alinha/api-client`, like the organization plugin does.
- */
+import type { components } from '@alinha/api-client'
 
-export type AnswerValue = 'yes' | 'partial' | 'no' | 'unknown'
+/** Types of the assessment endpoints, generated from the main repo's OpenAPI contract (`contracts/openapi`). */
+type Schemas = components['schemas']
+
+/** The contract lists `version` as optional, but the server always sends it (`0` while unanswered, as#38). */
+type WithVersion<T> = Omit<T, 'version'> & { version: number }
+
+export type AnswerValue = Schemas['AnswerValue']
 /** One level of the catalogue's own level scale (ADR 0007): `substantial` "Substancial", `3` "Definido". */
-export interface Level {
-  id: string
-  label: string
-}
-export type AssessmentStatus = 'draft' | 'submitted' | 'evaluated' | 'validated'
-export type Nis2Classification = 'essential' | 'important' | 'not-covered' | 'to-be-assessed'
-
-export interface Progress {
-  answered: number
-  total: number
-}
-
-export interface AssessmentSummary {
-  id: string
-  framework: string
-  catalogueVersion: number
-  status: AssessmentStatus
-  progress: Progress
-  createdAt: string
-  updatedAt: string
-}
-
-export interface QuestionnaireQuestion {
-  id: string
-  text: string
-  explanation: string
-  example: string
-  options: AnswerValue[]
-  answer: AnswerValue | null
-  answeredAt: string | null
-  /** Version of `answer` to send back when saving it; 0 while unanswered (as#38). */
-  version: number
-}
-
-export interface QuestionnaireControl {
-  id: string
-  title: string
-  /** @deprecated the level id; use `scaleLevel`. */
-  level: string
-  scaleLevel: Level
-  technical: boolean
+export type Level = Schemas['Level']
+export type AssessmentStatus = Schemas['AssessmentStatus']
+export type Nis2Classification = Schemas['Nis2Classification']
+export type Progress = Schemas['Progress']
+export type AssessmentSummary = Schemas['AssessmentSummary']
+export type QuestionnaireQuestion = WithVersion<Schemas['QuestionnaireQuestion']>
+export type QuestionnaireControl = Omit<Schemas['QuestionnaireControl'], 'questions'> & {
   questions: QuestionnaireQuestion[]
 }
-
-export interface AssessmentDetail extends AssessmentSummary {
-  catalogueTitle: string
-  nis2Classification: Nis2Classification
-  /** `nis2Classification` is the official CNCS qualification, not the indicative one. */
-  nis2ClassificationOfficial: boolean
-  /** @deprecated the level id; use `maxScaleLevel`. */
-  maxLevel: string
-  maxScaleLevel: Level
-  rulesVersion: string
-  controls: QuestionnaireControl[]
-}
-
-export interface AssessmentPage {
-  items: AssessmentSummary[]
-  page: number
-  pageSize: number
-  total: number
-}
-
-export interface StartAssessmentRequest {
-  framework: string
-}
-
-export interface SavedAnswer {
-  questionId: string
-  answer: AnswerValue
-  answeredAt: string
-  version: number
-  progress: Progress
-}
+export type AssessmentDetail = Omit<Schemas['AssessmentDetail'], 'controls'> & { controls: QuestionnaireControl[] }
+export type AssessmentPage = Schemas['AssessmentPage']
+export type StartAssessmentRequest = Schemas['StartAssessmentRequest']
+export type SavedAnswer = WithVersion<Schemas['SavedAnswer']>
 
 /** The only framework this screen asks about for now. */
 export const FRAMEWORK = 'nis2-qnrcs'
