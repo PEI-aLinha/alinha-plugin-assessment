@@ -12,6 +12,11 @@ import pt.alinha.assessment.internal.AssessmentIncompleteException
 import pt.alinha.assessment.internal.ResultsNotAvailableException
 import pt.alinha.assessment.internal.AssessmentNotEditableException
 import pt.alinha.assessment.internal.AssessmentNotFoundException
+import pt.alinha.assessment.internal.AssessmentNotValidatableException
+import pt.alinha.assessment.internal.ResultsUnderReviewException
+import pt.alinha.assessment.internal.RoadmapNotPlannedException
+import pt.alinha.assessment.internal.apiValue
+import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.CatalogueNotFoundException
 import pt.alinha.assessment.internal.FrameworkNotInScopeException
 import pt.alinha.assessment.internal.InvalidFrameworkException
@@ -116,6 +121,28 @@ class AssessmentProblems {
     @ExceptionHandler
     fun resultsNotAvailable(e: ResultsNotAvailableException) = problem(
         HttpStatus.CONFLICT, "RESULTS_NOT_AVAILABLE", "Esta avaliação ainda não tem resultados.",
+    )
+
+    @ExceptionHandler
+    fun resultsUnderReview(e: ResultsUnderReviewException) = problem(
+        HttpStatus.CONFLICT, "RESULTS_UNDER_REVIEW",
+        "Os resultados estão em revisão e aparecem aqui depois de serem validados.",
+    )
+
+    @ExceptionHandler
+    fun notValidatable(e: AssessmentNotValidatableException) = problem(
+        HttpStatus.CONFLICT, "ASSESSMENT_NOT_VALIDATABLE",
+        if (e.status == AssessmentStatus.VALIDATED) {
+            "Esta avaliação já foi validada."
+        } else {
+            "Pode validar o roadmap quando o cliente submeter a avaliação."
+        },
+    ).apply { setProperty("status", e.status.apiValue()) }
+
+    @ExceptionHandler
+    fun roadmapNotPlanned(e: RoadmapNotPlannedException) = problem(
+        HttpStatus.CONFLICT, "ROADMAP_NOT_PLANNED",
+        "Esta avaliação foi feita antes de haver roadmap e ainda não tem ações para validar.",
     )
 
     private fun problem(status: HttpStatus, code: String, detail: String) =

@@ -369,7 +369,7 @@ class SubmitAssessmentTest {
     }
 
     @Test
-    fun `only the responsible person submits, only the consultant sees the results`() {
+    fun `only the responsible person submits, and the client reads the results only after validation`() {
         val id = answeredAll()
         val analyst = "analyst.${UUID.randomUUID()}.$tenant"
 
@@ -381,8 +381,9 @@ class SubmitAssessmentTest {
         assertThat(status(id)).isEqualTo("DRAFT")
 
         submit(id).andExpect { status { isOk() } }
-        results(id, token = responsible).andExpect { status { isForbidden() } }
-        results(id, token = analyst).andExpect { status { isForbidden() } }
+        // assessment#8: the client's people may read results, but only once the consultant validates them.
+        results(id, token = responsible).andExpect { jsonPath("$.code") { value("RESULTS_UNDER_REVIEW") } }
+        results(id, token = analyst).andExpect { jsonPath("$.code") { value("RESULTS_UNDER_REVIEW") } }
     }
 
     @Test

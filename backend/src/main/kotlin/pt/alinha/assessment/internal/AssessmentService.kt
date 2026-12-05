@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.assessment.events.AssessmentEvaluated
 import pt.alinha.assessment.events.AssessmentSubmitted
+import pt.alinha.assessment.events.RoadmapValidated
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.domain.Questionnaire
 import pt.alinha.assessment.internal.domain.ScopeRules
@@ -232,13 +233,37 @@ class AssessmentService(
     }
 
     /**
+     * The consultant validates the results and the roadmap (assessment#8, FR11/FR14): evaluated -> validated, once.
+     * Audited with the consultant as actor and the roadmap id only (RNF04), and published as [RoadmapValidated] so the
+     * client is told. [validatedBy] is the token's subject, the same id the audit trail records. The row lock makes a
+     * second, concurrent validation wait and then fail on the status.
+     */
+    @Transactional
+    fun validate(id: UUID, validatedBy: String): AssessmentSummary {
+        val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
+        if (assessment.status != AssessmentStatus.EVALUATED) throw AssessmentNotValidatableException(assessment.status)
+        val roadmap = roadmaps.plannedFor(id) ?: throw RoadmapNotPlannedException()
+
+        val now = now()
+        assessment.moveTo(AssessmentStatus.VALIDATED, now)
+        audit.record("assessment.validated", ENTITY_TYPE, id.toString(), mapOf("roadmapId" to roadmap.id.toString()))
+        events.publishEvent(RoadmapValidated(tenants.current(), correlation.current(), id, roadmap.id, validatedBy, now))
+        val questionnaire = questionnaire(assessment)
+        return toSummary(assessment, progress(answers.findAllByAssessmentId(id).map { it.questionId }, questionnaire))
+    }
+
+    /**
      * The stored results, with the control titles from the assessment's pinned catalogue version. A stored control
      * that is not in the questionnaire keeps its id as the title, rather than failing the whole page.
+     *
+     * Who reviews them ([reviewer], the consultant) reads them as soon as they exist; the client's people only once
+     * they are validated (assessment#8): enforced here, not only in the UI.
      */
     @Transactional(readOnly = true)
-    fun results(id: UUID): AssessmentResults {
+    fun results(id: UUID, reviewer: Boolean = true): AssessmentResults {
         val assessment = assessments.findOneById(id) ?: throw AssessmentNotFoundException()
         val result = results.findOneByAssessmentId(id) ?: throw ResultsNotAvailableException()
+        if (!reviewer && assessment.status != AssessmentStatus.VALIDATED) throw ResultsUnderReviewException()
         val titles = questionnaire(assessment).controls.associate { it.id to it.title }
         val controls = json.readValue(result.controls, Array<StoredControl>::class.java).map {
             ControlResult(
