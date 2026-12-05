@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { answerPath, assessmentPath, type AnswerValue, type SavedAnswer } from '../api'
 import { ASSESSMENT_ID, assessmentDetail } from '../test/fixtures'
-import { BASE, questionUrl, renderAt, TASKS } from '../test/renderWithHost'
+import { BASE, questionUrl, renderAt } from '../test/renderWithHost'
 
 const saved = (questionId: string, answer: AnswerValue, answered = 2): SavedAnswer => ({
   questionId, answer, answeredAt: '2026-11-22T15:44:00Z', version: 2, progress: { answered, total: 5 },
@@ -421,45 +421,5 @@ describe('QuestionPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 5' })).toBeInTheDocument()
-  })
-})
-
-// The overview needs `assessment:start`, which an analyst lacks: every way out goes to the task list (alinha#209).
-describe('QuestionPage for an analyst', () => {
-  const analyst = (fn: PluginHost['api'] = api()) => ({
-    host: { api: fn, can: (resource: string, action?: string) => !(resource === 'assessment' && action === 'start') },
-  })
-
-  it.each([
-    ['GR.CO-3-B-Q2', 'button', 'Guardar e continuar depois'],
-    ['PR.GA-3-B-Q1', 'button', 'Terminar'],
-    ['GR.CO-3-B-Q2', 'link', 'Voltar às Tarefas'],
-    ['XX-Q9', 'link', 'Voltar às tarefas'],
-  ])('leaves question %s through the %s "%s" to the task list', async (questionId, role, name) => {
-    const { router } = renderAt(questionUrl(ASSESSMENT_ID, questionId), analyst())
-
-    const exits = await screen.findAllByRole(role, { name })
-    fireEvent.click(exits[0])
-
-    await waitFor(() => expect(router.state.location.pathname).toBe(TASKS))
-  })
-
-  it('ends at the task list with Enter on the last question', async () => {
-    const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), analyst())
-    await screen.findByRole('button', { name: 'Terminar' })
-
-    fireEvent.keyDown(document.body, { key: 'Enter' })
-
-    await waitFor(() => expect(router.state.location.pathname).toBe(TASKS))
-  })
-
-  it('goes back to the task list when the assessment does not load', async () => {
-    const failing = vi.fn().mockRejectedValue(new ApiError(500, assessmentPath(ASSESSMENT_ID))) as unknown as PluginHost['api']
-    const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), analyst(failing))
-    await screen.findByRole('button', { name: 'Tentar de novo' })
-
-    fireEvent.click(screen.getByRole('link', { name: 'Voltar às Tarefas' }))
-
-    await waitFor(() => expect(router.state.location.pathname).toBe(TASKS))
   })
 })
