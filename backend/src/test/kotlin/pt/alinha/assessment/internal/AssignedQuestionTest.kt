@@ -16,11 +16,22 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import org.springframework.web.context.request.RequestContextHolder
+import pt.alinha.assessment.internal.persistence.AssessmentRepository
+import pt.alinha.core.tenant.TenantContext
 import pt.alinha.organization.api.TaskStatus
+import pt.alinha.pluginapi.TenantId
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 private const val ASSESSMENTS = "/api/assessment/assessments"
 private const val TASK_TYPE = "assessment-question"
+private const val LOCK_WAIT_SECONDS = 30L
+private const val BLOCKED_FOR_MILLIS = 500L
 
 /** Important entity: nis2-qnrcs v2 cut to substantial, so CTRL-A, CTRL-B and CTRL-D (3 questions). */
 private const val IMPORTANT_SCOPE = """{"size": {"employees": 120, "annualTurnoverEur": 18500000},
@@ -43,6 +54,9 @@ class AssignedQuestionTest {
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var scopes: FakeApplicabilityQuery
     @Autowired private lateinit var tasks: FakeTaskApi
+    @Autowired private lateinit var assessmentRows: AssessmentRepository
+    @Autowired private lateinit var tenants: TenantContext
+    @Autowired private lateinit var transactions: PlatformTransactionManager
 
     private lateinit var tenant: UUID
     private lateinit var analystSub: String
@@ -161,6 +175,43 @@ class AssignedQuestionTest {
         question("CTRL-A-Q1", token = other).andExpect { status { isNotFound() } }
         answer("CTRL-A-Q1", "yes", token = other).andExpect { status { isNotFound() } }
         assertThat(answerRows()).isZero()
+    }
+
+    @Test
+    fun `an answer waiting for the assessment lock is refused if its task was taken away meanwhile`() {
+        val locked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            // Another answer (or the submit) holds the assessment's row lock.
+            val holder = pool.submit {
+                tenants.runAs(TenantId(tenant)) {
+                    TransactionTemplate(transactions).executeWithoutResult {
+                        assessmentRows.findForUpdateById(UUID.fromString(id))
+                        locked.countDown()
+                        release.await(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)
+                    }
+                }
+            }
+            assertThat(locked.await(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)).isTrue()
+            val saving = pool.submit<Int> { answer("CTRL-A-Q1", "yes").andReturn().response.status }
+            Thread.sleep(BLOCKED_FOR_MILLIS)
+            assertThat(saving.isDone).describedAs("the answer must wait for the row lock").isFalse()
+
+            // The Designated Officer takes the question back while the answer waits.
+            // The test context binds a mock request to this thread, and runAs refuses to run inside a request.
+            RequestContextHolder.resetRequestAttributes()
+            tenants.runAs(TenantId(tenant)) { tasks.unassign(TASK_TYPE, "$id/CTRL-A-Q1") }
+            release.countDown()
+            holder.get(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)
+
+            assertThat(saving.get(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(404)
+        } finally {
+            release.countDown()
+            pool.shutdown()
+        }
+        assertThat(answerRows()).isZero()
+        assertThat(auditActions()).doesNotContain("assessment.answer.saved")
     }
 
     @Test
