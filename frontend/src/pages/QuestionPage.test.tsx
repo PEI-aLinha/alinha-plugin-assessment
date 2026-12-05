@@ -62,6 +62,7 @@ describe('QuestionPage', () => {
 
     expect(await screen.findByRole('radio', { name: /^Sim/ })).toBeChecked()
     expect(screen.queryByText('Pergunta técnica')).not.toBeInTheDocument()
+    expect(screen.getByText('Pergunta de gestão')).toBeInTheDocument()
   })
 
   it('saves the answer as soon as it is chosen, and says so', async () => {
@@ -396,6 +397,7 @@ describe('QuestionPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Guardar e continuar depois' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(BASE))
+    expect(await screen.findByText('Progresso guardado. Pode continuar quando quiser.')).toBeInTheDocument()
   })
 
   it('only shows the answer once the assessment is submitted', async () => {
