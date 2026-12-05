@@ -1,5 +1,6 @@
 package pt.alinha.assessment.internal.web
 
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
+import pt.alinha.assessment.AssessmentPlugin
 import pt.alinha.assessment.internal.AssessmentDetail
 import pt.alinha.assessment.internal.AssessmentPage
 import pt.alinha.assessment.internal.AssessmentResults
@@ -69,8 +71,23 @@ class AssessmentController(private val assessments: AssessmentService) {
     @PostMapping("/assessments/{assessmentId}/submit")
     fun submit(@PathVariable("assessmentId") assessmentId: UUID): AssessmentSummary = assessments.submit(assessmentId)
 
-    /** Consultant only until assessment#8 lets the client see validated results. */
+    /** The consultant validates the results and the roadmap; the client is told through RoadmapValidated (#8). */
     @RequiresPermission("assessment", "review")
+    @PostMapping("/assessments/{assessmentId}/validate")
+    fun validate(@PathVariable("assessmentId") assessmentId: UUID, request: HttpServletRequest): AssessmentSummary =
+        assessments.validate(assessmentId, validatedBy = request.userPrincipal.name)
+
+    /**
+     * Everyone who reads assessments; the client's people only once the results are validated (assessment#8). Who
+     * reviews them is read from this plugin's own role mapping, so a new reviewing role needs no change here.
+     */
+    @RequiresPermission("assessment", "read")
     @GetMapping("/assessments/{assessmentId}/results")
-    fun results(@PathVariable("assessmentId") assessmentId: UUID): AssessmentResults = assessments.results(assessmentId)
+    fun results(@PathVariable("assessmentId") assessmentId: UUID, request: HttpServletRequest): AssessmentResults =
+        assessments.results(assessmentId, reviewer = REVIEWER_ROLES.any(request::isUserInRole))
+
+    private companion object {
+        val REVIEWER_ROLES = AssessmentPlugin().manifest.rolePermissions
+            .filterValues { AssessmentPlugin.REVIEW in it }.keys
+    }
 }

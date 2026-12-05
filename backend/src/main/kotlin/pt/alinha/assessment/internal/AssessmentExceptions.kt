@@ -70,3 +70,14 @@ class ResultsNotAvailableException : RuntimeException("Assessment has no results
 class InvalidPageException(
     val field: String,
 ) : RuntimeException("Query parameter $field is out of range")
+
+/** Only an `evaluated` assessment can be validated, and only once (assessment#8). */
+class AssessmentNotValidatableException(
+    val status: AssessmentStatus,
+) : RuntimeException("Assessment is $status: only an evaluated assessment can be validated")
+
+/** Evaluated before roadmaps existed (assessment#6): there is no roadmap to validate. */
+class RoadmapNotPlannedException : RuntimeException("Assessment has no roadmap")
+
+/** The client's people read the results only after the consultant validates them (assessment#8). */
+class ResultsUnderReviewException : RuntimeException("Results are under review by the consultant")

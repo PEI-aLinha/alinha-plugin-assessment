@@ -13,7 +13,7 @@ class AssessmentPlugin : AlinhaPlugin {
         name = "Assessment",
         kind = PluginKind.FEATURE,
         version = "0.1.0",
-        publishes = setOf("AssessmentSubmitted", "AssessmentEvaluated"),
+        publishes = setOf("AssessmentSubmitted", "AssessmentEvaluated", "RoadmapValidated"),
         consumes = setOf(),
         permissions = setOf(READ, START, ANSWER, SUBMIT, REVIEW),
         rolePermissions = mapOf(
