@@ -33,6 +33,9 @@ Run the tests (from the main repo root):
 pnpm --filter @alinha/plugin-assessment typecheck
 ```
 
+`RoadmapGoldenTest` reads the catalogues and the core's golden evaluations from the main checkout, so a change to
+them there can fail the tests here.
+
 ## Rules
 
 - Code, comments and commits in English; user-visible UI text in Portuguese.
