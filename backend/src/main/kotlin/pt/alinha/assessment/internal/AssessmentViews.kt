@@ -1,10 +1,12 @@
 package pt.alinha.assessment.internal
 
 import pt.alinha.assessment.internal.domain.AssessmentStatus
+import pt.alinha.assessment.internal.persistence.AnswerEntity
 import pt.alinha.core.compliance.Answer
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Level
 import pt.alinha.core.compliance.Nis2Classification
+import pt.alinha.core.compliance.Question
 import java.time.Instant
 import java.util.UUID
 
@@ -27,6 +29,22 @@ data class QuestionView(
     val answeredAt: Instant?,
     /** The version of [answer] to send back when saving it; 0 while unanswered (as#38). */
     val version: Int,
+)
+
+/** The control a delegated question belongs to: what the analyst needs to place the question, nothing else. */
+data class AssignedControl(val id: String, val title: String, val technical: Boolean)
+
+/**
+ * One question delegated to the caller (assessment#37), with the assessment it belongs to. Never the other questions,
+ * their answers or the progress: an analyst sees only the work given to them.
+ */
+data class AssignedQuestion(
+    val assessmentId: UUID,
+    val framework: String,
+    val catalogueTitle: String,
+    val status: String,
+    val control: AssignedControl,
+    val question: QuestionView,
 )
 
 data class ControlView(
@@ -87,6 +105,18 @@ data class SavedAnswer(
     val answeredAt: Instant,
     val version: Int,
     val progress: ProgressView,
+)
+
+/** A catalogue question with the answer saved for it, if any. */
+internal fun Question.toView(saved: AnswerEntity?) = QuestionView(
+    id = id,
+    text = text,
+    explanation = explanation,
+    example = example,
+    options = answers,
+    answer = saved?.value,
+    answeredAt = saved?.answeredAt,
+    version = saved?.version ?: 0,
 )
 
 /** `draft`, `submitted`, ... as in the contract's AssessmentStatus. */

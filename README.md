@@ -45,6 +45,33 @@ them there can fail the tests here.
 - Migrations: `V<yyyyMMddHHmmss>__<description>.sql` (the timestamp avoids collisions between plugins).
 - Keep `plugin.yaml` and `*Plugin.kt` in sync (published/consumed events, permissions).
 
+## Delegated questions (analysts)
+
+An analyst never opens the whole assessment (assessment#37). They read and answer only the questions delegated to
+them, through `GET /api/assessment/assessments/{id}/assigned-questions/{questionId}` and
+`PUT .../assigned-questions/{questionId}/answer` (permission `assessment:answer-assigned`).
+
+A delegated question is a task of the organization plugin (`TaskApi`):
+
+| Field | Value |
+|---|---|
+| `type` | `assessment-question` |
+| `reference` | `<assessmentId>/<questionId>`, e.g. `3f6c1a52-7b0e-4d2a-9c1f-2e8b5d4a7c11/PR.GA-3-B-Q1` |
+| `assigneeId` | the analyst's token `sub` |
+| `link` | `assessment/<assessmentId>/questions/<questionId>` (the question page) |
+
+Only an **open** task assigned to the caller opens the question; anything else is a `404` (`QUESTION_NOT_ASSIGNED`).
+
+The save takes the same body and gives the same response as the whole-assessment one, including the `version` check
+(`409 ANSWER_CHANGED`). So its response carries the assessment's `progress`: the analyst learns how many questions are
+answered and how many there are, but no other question or answer. Dropping it would need a new response in the
+contract, since `SavedAnswer` requires it.
+
+The question page's route names no permission: it serves both the Designated Officer and the analyst, and a route takes
+only one. The endpoints enforce the permissions.
+Delegation (assessment#4) must create the tasks with exactly this type and reference (`QuestionTask` in
+`internal/AssignedQuestionService.kt`).
+
 ## Definition of Done
 
 - [ ] Endpoints have `@RequiresPermission`
