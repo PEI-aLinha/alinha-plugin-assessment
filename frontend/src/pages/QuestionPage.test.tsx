@@ -1,12 +1,13 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { focusManager } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { answerPath, assessmentPath, type AnswerValue, type SavedAnswer } from '../api'
 import { ASSESSMENT_ID, assessmentDetail } from '../test/fixtures'
-import { BASE, questionUrl, renderAt } from '../test/renderWithHost'
+import { BASE, questionUrl, renderAt, TASKS } from '../test/renderWithHost'
 
 const saved = (questionId: string, answer: AnswerValue, answered = 2): SavedAnswer => ({
-  questionId, answer, answeredAt: '2026-11-22T15:44:00Z', progress: { answered, total: 5 },
+  questionId, answer, answeredAt: '2026-11-22T15:44:00Z', version: 2, progress: { answered, total: 5 },
 })
 
 function api(detail = assessmentDetail(), onSave?: (questionId: string, answer: AnswerValue) => Promise<SavedAnswer>) {
@@ -20,6 +21,25 @@ function api(detail = assessmentDetail(), onSave?: (questionId: string, answer: 
     throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
   }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
 }
+
+/** The detail with one question's answer replaced, as another tab or person left it. */
+const changedElsewhere = (questionId: string, answer: AnswerValue) => {
+  const detail = assessmentDetail()
+  return {
+    ...detail,
+    controls: detail.controls.map((c) => ({
+      ...c,
+      questions: c.questions.map((q) => (q.id === questionId ? { ...q, answer, version: q.version + 1 } : q)),
+    })),
+  }
+}
+
+const putBodies = (fn: ReturnType<typeof vi.fn>) =>
+  fn.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')
+    .map(([, init]) => {
+      const { answer, version } = JSON.parse((init as RequestInit).body as string) as { answer: AnswerValue; version: number }
+      return { answer, version }
+    })
 
 const putCalls = (fn: ReturnType<typeof vi.fn>) =>
   fn.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')
@@ -264,6 +284,92 @@ describe('QuestionPage', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked())
   })
 
+  it('sends the version of the answer it shows, then the version the server returned', async () => {
+    const fn = api()
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Em parte/ }))
+    await screen.findByText(/Resposta guardada/)
+    fireEvent.click(screen.getByRole('radio', { name: /^Não(?! sei)/ }))
+
+    await waitFor(() => expect(putBodies(fn)).toEqual([{ answer: 'partial', version: 1 }, { answer: 'no', version: 2 }]))
+  })
+
+  it('on a save refused because the answer changed elsewhere, says so and shows the answer the server has (as#38)', async () => {
+    let detail = assessmentDetail()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+      detail = changedElsewhere('GR.CO-3-B-Q1', 'partial')
+      throw new ApiError(409, path, undefined, { code: 'ANSWER_CHANGED', detail: 'Esta resposta foi alterada entretanto.' })
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+
+    expect(await screen.findByText('Esta resposta foi alterada entretanto.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked())
+  })
+
+  it('catches up with an answer reloaded while its own save was still on its way', async () => {
+    let detail = assessmentDetail()
+    let refuse = () => {}
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+      return new Promise((_, reject) => {
+        refuse = () => reject(new ApiError(409, path, undefined, { code: 'ANSWER_CHANGED', detail: 'Alterada.' }))
+      })
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+    await waitFor(() => expect(putBodies(fn)).toHaveLength(1))
+
+    // The tab gets focus while the save is pending, and the reload already has the other tab's answer.
+    detail = changedElsewhere('GR.CO-3-B-Q1', 'partial')
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true) })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    await act(async () => { refuse() })
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked())
+    fireEvent.click(screen.getByRole('radio', { name: /^Sim/ }))
+    await waitFor(() => expect(putBodies(fn)[1]).toEqual({ answer: 'yes', version: 2 }))
+    act(() => { focusManager.setFocused(undefined) })
+  })
+
+  it('drops a choice queued behind a save refused as changed elsewhere, instead of sending it blind', async () => {
+    let refuse = () => {}
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return assessmentDetail()
+      return new Promise((_, reject) => {
+        refuse = () => reject(new ApiError(409, path, undefined, { code: 'ANSWER_CHANGED', detail: 'Alterada.' }))
+      })
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+    await waitFor(() => expect(putBodies(fn)).toHaveLength(1))
+    fireEvent.click(screen.getByRole('radio', { name: /^Em parte/ }))
+
+    await act(async () => { refuse() })
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked())
+    expect(putBodies(fn)).toHaveLength(1)
+  })
+
+  it('shows an answer changed elsewhere when the tab gets focus again', async () => {
+    let detail = assessmentDetail()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+      throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    expect(await screen.findByRole('radio', { name: /^Sim/ })).toBeChecked()
+
+    detail = changedElsewhere('GR.CO-3-B-Q1', 'no')
+    act(() => { focusManager.setFocused(false); focusManager.setFocused(true) })
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Não(?! sei)/ })).toBeChecked())
+    act(() => { focusManager.setFocused(undefined) })
+  })
+
   it('moves through every question in order, across sections, and ends at the overview', async () => {
     const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: api() } })
 
@@ -300,15 +406,6 @@ describe('QuestionPage', () => {
     expect(screen.queryByRole('button', { name: 'Guardar e continuar depois' })).not.toBeInTheDocument()
   })
 
-  it('only shows the answer to someone who cannot answer', async () => {
-    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), {
-      host: { api: api(), can: (resource, action) => !(resource === 'assessment' && action === 'answer') },
-    })
-
-    expect(await screen.findByText('Sem resposta')).toBeInTheDocument()
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-  })
-
   it('says when the question is not in the assessment', async () => {
     renderAt(questionUrl(ASSESSMENT_ID, 'XX-Q9'), { host: { api: api() } })
 
@@ -324,5 +421,45 @@ describe('QuestionPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 5' })).toBeInTheDocument()
+  })
+})
+
+// The overview needs `assessment:start`, which an analyst lacks: every way out goes to the task list (alinha#209).
+describe('QuestionPage for an analyst', () => {
+  const analyst = (fn: PluginHost['api'] = api()) => ({
+    host: { api: fn, can: (resource: string, action?: string) => !(resource === 'assessment' && action === 'start') },
+  })
+
+  it.each([
+    ['GR.CO-3-B-Q2', 'button', 'Guardar e continuar depois'],
+    ['PR.GA-3-B-Q1', 'button', 'Terminar'],
+    ['GR.CO-3-B-Q2', 'link', 'Voltar às Tarefas'],
+    ['XX-Q9', 'link', 'Voltar às tarefas'],
+  ])('leaves question %s through the %s "%s" to the task list', async (questionId, role, name) => {
+    const { router } = renderAt(questionUrl(ASSESSMENT_ID, questionId), analyst())
+
+    const exits = await screen.findAllByRole(role, { name })
+    fireEvent.click(exits[0])
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(TASKS))
+  })
+
+  it('ends at the task list with Enter on the last question', async () => {
+    const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), analyst())
+    await screen.findByRole('button', { name: 'Terminar' })
+
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(TASKS))
+  })
+
+  it('goes back to the task list when the assessment does not load', async () => {
+    const failing = vi.fn().mockRejectedValue(new ApiError(500, assessmentPath(ASSESSMENT_ID))) as unknown as PluginHost['api']
+    const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), analyst(failing))
+    await screen.findByRole('button', { name: 'Tentar de novo' })
+
+    fireEvent.click(screen.getByRole('link', { name: 'Voltar às Tarefas' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(TASKS))
   })
 })

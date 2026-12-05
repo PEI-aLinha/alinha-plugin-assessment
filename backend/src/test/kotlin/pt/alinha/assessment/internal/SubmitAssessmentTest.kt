@@ -304,6 +304,27 @@ class SubmitAssessmentTest {
     }
 
     @Test
+    fun `AssessmentEvaluated carries the engine's figures, the same as the stored results`() {
+        val id = answeredAll()
+        submit(id).andExpect { status { isOk() } }
+
+        val evaluated = events.stream(AssessmentEvaluated::class.java).filter { it.assessmentId.toString() == id }.toList().single()
+        val stored = jdbc.queryForMap(
+            "select coverage, engine_version from assessment.result where assessment_id = ?::uuid", id,
+        )
+        assertThat(evaluated.coverage).isEqualTo((stored["coverage"] as Number).toDouble())
+        assertThat(evaluated.engineVersion).isEqualTo(stored["engine_version"])
+        // One gap per control that is not compliant in the stored results.
+        assertThat(evaluated.openGaps).isEqualTo(
+            jdbc.queryForObject(
+                "select count(*) from assessment.result r, jsonb_array_elements(r.controls::jsonb) c " +
+                    "where r.assessment_id = ?::uuid and c->>'status' <> 'COMPLIANT'",
+                Int::class.java, id,
+            ),
+        )
+    }
+
+    @Test
     fun `unanswered questions are a 422 that lists them, and nothing changes`() {
         val id = started()
         answer(id, "CTRL-A-Q1", "yes")
