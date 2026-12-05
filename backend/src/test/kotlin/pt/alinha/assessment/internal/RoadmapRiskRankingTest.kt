@@ -23,7 +23,10 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.context.request.RequestContextHolder
+import pt.alinha.assessment.internal.persistence.RoadmapRepository
 import pt.alinha.core.compliance.RoadmapActions
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.pluginapi.TenantId
@@ -36,6 +39,8 @@ import java.util.concurrent.TimeUnit
 private const val ASSESSMENTS = "/api/assessment/assessments"
 private const val ROADMAP = "/api/assessment/roadmap"
 private const val PARALLEL_PROPOSALS = 4
+private const val LOCK_WAIT_SECONDS = 30L
+private const val BLOCKED_FOR_MILLIS = 500L
 private const val SCOPE = """{"size": {"employees": 120, "annualTurnoverEur": 18500000},
     "nis2": {"entityTypes": ["MACHINERY_MANUFACTURING"]}, "gdpr": {"processesPersonalData": true}, "aiAct": {}}"""
 
@@ -59,6 +64,8 @@ class RoadmapRiskRankingTest {
     @Autowired private lateinit var reader: RoadmapReader
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var scopes: FakeApplicabilityQuery
+    @Autowired private lateinit var roadmapRows: RoadmapRepository
+    @Autowired private lateinit var transactions: PlatformTransactionManager
 
     private lateinit var tenant: UUID
 
@@ -124,6 +131,9 @@ class RoadmapRiskRankingTest {
             content = """{"title": "$title"}"""
         }
 
+    private fun currentRoadmapId(): UUID =
+        UUID.fromString(JsonPath.read(roadmap().andReturn().response.contentAsString, "$.id"))
+
     private fun actionIds(): List<String> =
         JsonPath.read(roadmap().andReturn().response.contentAsString, "$.actions[*].id")
 
@@ -179,7 +189,69 @@ class RoadmapRiskRankingTest {
         risks.link(tenant, UUID.fromString(actionIds()[1]), RiskLevel.HIGH)
         risks.failing = true
         assertThat(controls()).containsExactly("CTRL-A", "CTRL-B")
-        roadmap().andExpect { jsonPath("$.rankingVersion") { value("planned-order/1") } }
+        roadmap().andExpect {
+            jsonPath("$.rankingVersion") { value("planned-order/1") }
+            jsonPath("$.rankingApplied") { value(false) }
+        }
+
+        risks.failing = false
+        roadmap().andExpect {
+            jsonPath("$.rankingVersion") { value("roadmap-ranking/1") }
+            jsonPath("$.rankingApplied") { value(true) }
+        }
+    }
+
+    @Test
+    fun `a proposal answers with the rank a read gives, even when a risk already moved it up`() {
+        submitted()
+        // The first proposal is linked to a high risk, so it leads; the next one must answer the rank a read gives it.
+        val created = propose("Isolar as cópias de segurança").andReturn().response.contentAsString
+        val id = UUID.fromString(JsonPath.read<String>(created, "$.id"))
+        risks.link(tenant, id, RiskLevel.HIGH)
+
+        val second = propose("Formar a equipa em phishing").andExpect {
+            status { isCreated() }
+            jsonPath("$.baseRank") { value(4) }
+            jsonPath("$.rank") { value(4) }
+        }.andReturn().response.contentAsString
+        val secondId: String = JsonPath.read(second, "$.id")
+        roadmap().andExpect {
+            jsonPath("$.actions[0].id") { value(id.toString()) }
+            jsonPath("$.actions[3].id") { value(secondId) }
+            jsonPath("$.actions[3].rank") { value(4) }
+        }
+    }
+
+    @Test
+    fun `a proposal waits for the lock on the current roadmap, so it never takes a place another write is taking`() {
+        submitted()
+        val locked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val holder = pool.submit {
+                tenants.runAs(TenantId(tenant)) {
+                    TransactionTemplate(transactions).executeWithoutResult {
+                        roadmapRows.findForUpdateById(currentRoadmapId())
+                        locked.countDown()
+                        release.await(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)
+                    }
+                }
+            }
+            assertThat(locked.await(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)).isTrue()
+            val proposal = pool.submit<Int> { propose("Isolar as cópias de segurança").andReturn().response.status }
+
+            Thread.sleep(BLOCKED_FOR_MILLIS)
+            assertThat(proposal.isDone).describedAs("the proposal must wait for the roadmap row lock").isFalse()
+
+            release.countDown()
+            holder.get(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)
+            assertThat(proposal.get(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)).isEqualTo(201)
+        } finally {
+            release.countDown()
+            pool.shutdown()
+        }
+        assertThat(actionIds()).hasSize(3)
     }
 
     @Test
@@ -394,6 +466,24 @@ class RoadmapRiskRankingTest {
 
         assertThatThrownBy { tenants.runAs(TenantId(tenant)) { roadmapActions.addProposed("Isolar as cópias de segurança") } }
             .isInstanceOf(AccessDeniedException::class.java)
+
+        SecurityContextHolder.clearContext()
+        assertThat(actionIds()).isEqualTo(planned)
+        assertThat(auditCount()).isEqualTo(before)
+    }
+
+    @Test
+    fun `the core contract checks the title again, whatever its caller checked, and saves nothing out of bounds`() {
+        submitted()
+        val before = auditCount()
+        val planned = actionIds()
+        RequestContextHolder.resetRequestAttributes()
+        callerWithRole("consultant")
+
+        listOf("", "    ", "abc ", "x".repeat(PROPOSAL_TITLE_MAX + 1)).forEach { title ->
+            assertThatThrownBy { tenants.runAs(TenantId(tenant)) { roadmapActions.addProposed(title) } }
+                .isInstanceOf(IllegalArgumentException::class.java)
+        }
 
         SecurityContextHolder.clearContext()
         assertThat(actionIds()).isEqualTo(planned)
