@@ -25,6 +25,8 @@ data class QuestionView(
     val options: List<Answer>,
     val answer: Answer?,
     val answeredAt: Instant?,
+    /** The version of [answer] to send back when saving it; 0 while unanswered (as#38). */
+    val version: Int,
 )
 
 data class ControlView(
@@ -79,7 +81,13 @@ data class AssessmentResults(
     val controls: List<ControlResult>,
 )
 
-data class SavedAnswer(val questionId: String, val answer: Answer, val answeredAt: Instant, val progress: ProgressView)
+data class SavedAnswer(
+    val questionId: String,
+    val answer: Answer,
+    val answeredAt: Instant,
+    val version: Int,
+    val progress: ProgressView,
+)
 
 /** `draft`, `submitted`, ... as in the contract's AssessmentStatus. */
 internal fun AssessmentStatus.apiValue(): String = name.lowercase()

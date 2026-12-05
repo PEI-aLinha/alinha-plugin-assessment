@@ -26,8 +26,11 @@ import java.util.UUID
  */
 data class StartAssessmentRequest(val framework: String)
 
-/** Body of `PUT /assessments/{id}/answers/{questionId}`. */
-data class SaveAnswerRequest(val answer: Answer)
+/**
+ * Body of `PUT /assessments/{id}/answers/{questionId}`. [version] is the answer's version the client last saw (0 when
+ * it saw none); without it the save is not checked against changes made elsewhere (as#38).
+ */
+data class SaveAnswerRequest(val answer: Answer, val version: Int? = null)
 
 @RestController
 @RequestMapping("/api/assessment")
@@ -60,7 +63,7 @@ class AssessmentController(private val assessments: AssessmentService) {
         @PathVariable("assessmentId") assessmentId: UUID,
         @PathVariable("questionId") questionId: String,
         @RequestBody body: SaveAnswerRequest,
-    ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer)
+    ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer, body.version)
 
     @RequiresPermission("assessment", "submit")
     @PostMapping("/assessments/{assessmentId}/submit")

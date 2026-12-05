@@ -10,6 +10,14 @@ import { QuestionPage } from './pages/QuestionPage'
  *   area 'consultant' → /portfolio/:org/<path>
  * User-visible text (title, label) is in European Portuguese, plain language
  * (UI requirement in the technical report). Paths are in English.
+ *
+ * The overview (start, progress, submit) is the Designated Officer's page: it needs `assessment:start`, which an
+ * analyst lacks. An analyst still reaches the question a task delegates to them, which needs `assessment:answer`
+ * (alinha#209).
+ *
+ * shortcut: `assessment:start` stands for the Designated Officer's profile, since only that permission separates it
+ * from the analyst today, although the overview also shows progress and submits. Revisit it first when a read-only
+ * review profile appears.
  */
 export default definePlugin({
   id: 'assessment',
@@ -17,7 +25,11 @@ export default definePlugin({
   routes: {
     client: [
       { path: 'assessment', handle: { title: 'Avaliação', resource: 'assessment', action: 'start' }, Component: AssessmentPage },
-      { path: 'assessment/:assessmentId/questions/:questionId', handle: { title: 'Avaliação' }, Component: QuestionPage },
+      {
+        path: 'assessment/:assessmentId/questions/:questionId',
+        handle: { title: 'Avaliação', resource: 'assessment', action: 'answer' },
+        Component: QuestionPage,
+      },
     ],
   },
   nav: [

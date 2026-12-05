@@ -7,8 +7,18 @@ import type { AnswerValue, AssessmentDetail } from '../api'
 import { useAssessmentDetail, useSaveAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 
+/** Where the page leads out to: the link at the top (`prefix` is read only by screen readers) and the one in text. */
+type Exit = { to: string; prefix: string; label: string; link: string }
+
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
-const OVERVIEW = '../../..'
+const OVERVIEW: Exit = { to: '../../..', prefix: 'Voltar à', label: 'Avaliação', link: 'Voltar à avaliação' }
+/** The organization plugin's task list, where an analyst reaches a question from. */
+const TASKS: Exit = { to: '../../../../tasks', prefix: 'Voltar às', label: 'Tarefas', link: 'Voltar às tarefas' }
+
+/** The overview needs `assessment:start` (see index.ts): someone without it leaves to their tasks (alinha#209). */
+function useExit() {
+  return useHost().can('assessment', 'start') ? OVERVIEW : TASKS
+}
 const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
 
 /**
@@ -18,9 +28,10 @@ const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
 export function QuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const detail = useAssessmentDetail(assessmentId)
+  const exit = useExit()
   const back = (
-    <Link to={OVERVIEW} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
-      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar à</span>{' '}Avaliação
+    <Link to={exit.to} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">{exit.prefix}</span>{' '}{exit.label}
     </Link>
   )
 
@@ -32,7 +43,7 @@ export function QuestionPage() {
   if (index < 0) {
     return (
       <EmptyState headingLevel={1} title="Pergunta não encontrada">
-        <Link to={OVERVIEW} relative="path" className="font-bold text-brand hover:underline">Voltar à avaliação</Link>
+        <Link to={exit.to} relative="path" className="font-bold text-brand hover:underline">{exit.link}</Link>
       </EmptyState>
     )
   }
@@ -54,15 +65,15 @@ export function QuestionPage() {
 }
 
 function QuestionCard({ assessment, step, prev, next }: { assessment: AssessmentDetail; step: Step; prev?: string; next?: string }) {
-  const { can } = useHost()
   const navigate = useNavigate()
+  const exit = useExit()
   const { question, control } = step
-  const editable = assessment.status === 'draft' && can('assessment', 'answer')
+  const editable = assessment.status === 'draft'
   // Leaving the page while a save is on its way would drop a choice still waiting to be sent: wait for it.
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const saving = saveState === 'saving'
   const go = (to: string) => void navigate(to, { relative: 'path' })
-  const forward = next ? sibling(next) : OVERVIEW
+  const forward = next ? sibling(next) : exit.to
   useHoldWhileSaving(saveState)
   // Enter is "Seguinte" (or "Terminar"), except on a focused button or link, while typing or in a dialog.
   useAnswerKeys({ enabled: !saving, onEnter: () => go(forward) })
@@ -82,8 +93,8 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>
         <div className="flex flex-wrap justify-end gap-2">
-          {editable && <Button variant="secondary" disabled={saving} onClick={() => go(OVERVIEW)}>Guardar e continuar depois</Button>}
-          {/* After the last question, back to the overview of the sections. */}
+          {editable && <Button variant="secondary" disabled={saving} onClick={() => go(exit.to)}>Guardar e continuar depois</Button>}
+          {/* After the last question, out the same way as the other exits. */}
           <Button disabled={saving} onClick={() => go(forward)}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
         </div>
       </div>
@@ -98,6 +109,8 @@ type SaveState = 'idle' | 'saving' | 'failed'
  * The options, saved as soon as one is chosen. Saves go one at a time and the last choice always wins: a choice
  * made while a save is on its way is sent when that one ends. A failed save shows an error and goes back to the
  * answer the server has. The page keeps the save state so it can hold navigation until the last choice is saved.
+ * Each save sends the version of the answer it replaces; when the assessment is reloaded (the tab gets focus again,
+ * or a save was refused because the answer changed elsewhere) the options follow the answer the server has (as#38).
  */
 function AnswerOptions({ assessmentId, step, saving, onSaveStateChange: setSaveState }: {
   assessmentId: string
@@ -113,14 +126,26 @@ function AnswerOptions({ assessmentId, step, saving, onSaveStateChange: setSaveS
   const wanted = useRef<AnswerValue | null>(question.answer)
   const inFlight = useRef(false)
   const serverAnswer = useRef<AnswerValue | null>(question.answer)
+  const serverVersion = useRef(question.version)
+
+  // A reloaded assessment with a newer answer: show it. While a save of this page is on its way it waits, and the
+  // check runs again when the save ends (`saving`). Versions only grow, so an older one is a cache still catching up.
+  useEffect(() => {
+    if (inFlight.current || question.version <= serverVersion.current) return
+    serverAnswer.current = question.answer
+    serverVersion.current = question.version
+    wanted.current = question.answer
+    setChoice(question.answer)
+  }, [question.answer, question.version, saving])
 
   const send = (answer: AnswerValue) => {
     inFlight.current = true
     setSaveState('saving')
     let failed = false
-    save.mutateAsync({ questionId: question.id, answer })
+    save.mutateAsync({ questionId: question.id, answer, version: serverVersion.current })
       .then((saved) => {
         serverAnswer.current = saved.answer
+        serverVersion.current = saved.version
         setSavedAt(saved.answeredAt)
       })
       .catch((error: unknown) => {

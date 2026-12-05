@@ -53,6 +53,7 @@ import tools.jackson.databind.json.JsonMapper
     AuditActor::class, JpaAuditTrail::class,
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, AssessmentController::class, AssessmentProblems::class,
+    AssessmentEvaluationResults::class,
 )
 class AssessmentTestApplication {
     @Bean
