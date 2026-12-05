@@ -213,12 +213,9 @@ class AssessmentService(
         assessment.moveTo(AssessmentStatus.EVALUATED, now)
         audit.record(
             "assessment.evaluated", ENTITY_TYPE, id.toString(),
-            mapOf(
-                "engineVersion" to evaluation.engineVersion,
-                "currentLevel" to evaluation.currentLevel,
-                "targetLevel" to evaluation.targetLevel,
-                "coverage" to evaluation.coverage,
-            ),
+            // No levels or coverage: the Designated Officer reads this history before the consultant validates the
+            // results (assessment#8). They are stored in the results table.
+            mapOf("engineVersion" to evaluation.engineVersion),
         )
         roadmaps.plan(id, questionnaire.catalogue, evaluation, now)
         events.publishEvent(
@@ -260,7 +257,7 @@ class AssessmentService(
      * they are validated (assessment#8): enforced here, not only in the UI.
      */
     @Transactional(readOnly = true)
-    fun results(id: UUID, reviewer: Boolean = true): AssessmentResults {
+    fun results(id: UUID, reviewer: Boolean): AssessmentResults {
         val assessment = assessments.findOneById(id) ?: throw AssessmentNotFoundException()
         val result = results.findOneByAssessmentId(id) ?: throw ResultsNotAvailableException()
         if (!reviewer && assessment.status != AssessmentStatus.VALIDATED) throw ResultsUnderReviewException()

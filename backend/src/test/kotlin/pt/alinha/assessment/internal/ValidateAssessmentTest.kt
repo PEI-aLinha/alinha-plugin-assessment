@@ -141,10 +141,14 @@ class ValidateAssessmentTest {
         val id = evaluated()
         validate(id).andExpect { status { isOk() } }
 
-        validate(id).andExpect {
+        val body = validate(id).andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("ASSESSMENT_NOT_VALIDATABLE") }
-        }
+            jsonPath("$.status") { value(409) }
+            jsonPath("$.assessmentStatus") { value("validated") }
+        }.andReturn().response.contentAsString
+        // One `status` key only: the Problem's HTTP status.
+        assertThat(Regex("\"status\"").findAll(body).count()).isEqualTo(1)
 
         assertThat(validations(id)).hasSize(1)
         assertThat(published(id)).hasSize(1)
@@ -212,17 +216,13 @@ class ValidateAssessmentTest {
     }
 
     @Test
-    fun `before validation the client's people read "under review", the consultant reads the results`() {
+    fun `before validation the Designated Officer reads "under review", the consultant reads the results`() {
         val id = evaluated()
 
         results(id, responsible).andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("RESULTS_UNDER_REVIEW") }
             jsonPath("$.currentLevel") { doesNotExist() }
-        }
-        results(id, analyst).andExpect {
-            status { isConflict() }
-            jsonPath("$.code") { value("RESULTS_UNDER_REVIEW") }
         }
         results(id, consultant).andExpect {
             status { isOk() }
@@ -231,7 +231,7 @@ class ValidateAssessmentTest {
     }
 
     @Test
-    fun `after validation the client's people read the results`() {
+    fun `after validation the Designated Officer reads the results, analysts never do`() {
         val id = evaluated()
         validate(id).andExpect { status { isOk() } }
 
@@ -240,7 +240,8 @@ class ValidateAssessmentTest {
             jsonPath("$.assessmentId") { value(id) }
             jsonPath("$.currentLevel") { value("basic") }
         }
-        results(id, analyst).andExpect { status { isOk() } }
+        // Analysts follow least privilege: no global results (docs/rbac.md, assessment#45).
+        results(id, analyst).andExpect { status { isForbidden() } }
     }
 
     @Test

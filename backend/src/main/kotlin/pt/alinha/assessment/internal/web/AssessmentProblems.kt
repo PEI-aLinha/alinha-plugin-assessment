@@ -142,7 +142,7 @@ class AssessmentProblems {
         } else {
             "Pode validar o roadmap quando o cliente submeter a avaliação."
         },
-    ).apply { setProperty("status", e.status.apiValue()) }
+    ).apply { setProperty("assessmentStatus", e.status.apiValue()) } // `status` is the Problem's HTTP status
 
     @ExceptionHandler
     fun roadmapNotPlanned(e: RoadmapNotPlannedException) = problem(

@@ -115,12 +115,15 @@ class SubmitAssessmentTest {
         assertThat(status(id)).isEqualTo("EVALUATED")
         assertThat(auditActions(id).takeLast(2)).containsExactly("assessment.submitted", "assessment.evaluated")
         val evaluated = jdbc.queryForMap(
-            """select details->>'engineVersion' as engine, details->>'currentLevel' as level
+            """select details->>'engineVersion' as engine, details::text as details
                from audit.audit_event where entity_id = ? and action = 'assessment.evaluated'""",
             id,
         )
         assertThat(evaluated["engine"]).isEqualTo(ControlRules.VERSION)
-        assertThat(evaluated["level"]).isEqualTo("basic")
+        // The Designated Officer reads the audit history (audit:read): the figures stay out of it until the
+        // consultant validates them (assessment#8). The results table keeps them.
+        assertThat(evaluated["details"] as String)
+            .doesNotContain("currentLevel", "targetLevel", "coverage")
         val submitted = jdbc.queryForMap(
             """select details->>'answered' as answered, details->>'questions' as questions
                from audit.audit_event where entity_id = ? and action = 'assessment.submitted'""",
@@ -381,9 +384,10 @@ class SubmitAssessmentTest {
         assertThat(status(id)).isEqualTo("DRAFT")
 
         submit(id).andExpect { status { isOk() } }
-        // assessment#8: the client's people may read results, but only once the consultant validates them.
+        // assessment#8: the Designated Officer reads results only once the consultant validates them; analysts
+        // never read the global results (docs/rbac.md, assessment#45).
         results(id, token = responsible).andExpect { jsonPath("$.code") { value("RESULTS_UNDER_REVIEW") } }
-        results(id, token = analyst).andExpect { jsonPath("$.code") { value("RESULTS_UNDER_REVIEW") } }
+        results(id, token = analyst).andExpect { status { isForbidden() } }
     }
 
     @Test
