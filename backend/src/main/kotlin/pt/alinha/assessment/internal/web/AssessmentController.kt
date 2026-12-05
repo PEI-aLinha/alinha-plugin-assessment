@@ -36,11 +36,6 @@ data class SaveAnswerRequest(val answer: Answer, val version: Int? = null)
 @RequestMapping("/api/assessment")
 class AssessmentController(private val assessments: AssessmentService) {
 
-    /** Walking skeleton: proves the plugin is wired end to end. Every role may call it (`plugins:read`). */
-    @RequiresPermission("plugins")
-    @GetMapping("/ping")
-    fun ping() = mapOf("plugin" to "assessment", "status" to "ok")
-
     @RequiresPermission("assessment", "start")
     @PostMapping("/assessments")
     @ResponseStatus(HttpStatus.CREATED)
