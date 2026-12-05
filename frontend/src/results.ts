@@ -10,26 +10,22 @@ export type ControlStatus = components['schemas']['ControlStatus']
 export const resultsPath = (assessmentId: string) => `${assessmentPath(assessmentId)}/results`
 export const RESULTS_KEY = (assessmentId: string) => ['assessment', 'results', assessmentId] as const
 
-/**
- * The NIS2 levels, lowest first. Levels are cumulative (Regulamento 756/2026 art. 30.º n.º 2): a level counts as
- * reached only when its controls and those of every level below are compliant, the same rule as the engine's
- * `currentLevel`.
- */
-const LEVEL_ORDER = ['basic', 'substantial', 'high'] as const
-
 const LEVEL_FALLBACK_LABEL: Record<string, string> = { basic: 'Básico', substantial: 'Substancial', high: 'Elevado' }
 
+/** The glossary's words (docs/ui-text.md). */
 export const STATUS_LABEL: Record<ControlStatus, string> = {
-  compliant: 'Cumprido',
-  partial: 'Em parte',
-  gap: 'Em falta',
+  compliant: 'Cumpre',
+  partial: 'Cumpre em parte',
+  gap: 'Não cumpre',
 }
 
+/**
+ * One area's controls, as the engine evaluated them. No level per area: that is the engine's to say, and
+ * `AssessmentResults` does not carry it yet, so the page never works it out from the controls (RNF05).
+ */
 export interface DomainResult {
   id: string
   name: string
-  /** Highest level reached in this domain; null when not even its first level is. */
-  currentLevel: string | null
   compliant: number
   total: number
   gaps: ControlResult[]
@@ -38,25 +34,13 @@ export interface DomainResult {
 export interface ResultsView {
   currentLevel: string | null
   targetLevel: string
-  /** 0..100, rounded. */
-  coveragePercent: number
+  /** The engine's share of compliant controls, 0..1. */
+  coverage: number
+  /** Whether the engine's current level is the target: the engine evaluates up to the target, never above it. */
+  meetsTarget: boolean
   domains: DomainResult[]
   /** Every control that is not compliant: gaps first, then partial, each in catalogue order. */
   gaps: (ControlResult & { domain: string })[]
-}
-
-const rank = (level: string) => LEVEL_ORDER.indexOf(level as (typeof LEVEL_ORDER)[number])
-
-/** The highest level whose controls, and those of every lower level, are all compliant. */
-export function levelReached(controls: Pick<ControlResult, 'level' | 'status'>[]): string | null {
-  let reached: string | null = null
-  for (const level of LEVEL_ORDER) {
-    const atLevel = controls.filter((c) => c.level === level)
-    if (atLevel.some((c) => c.status !== 'compliant')) break
-    // A level the domain has no control of adds nothing, but does not stop the higher ones either.
-    if (atLevel.length > 0) reached = level
-  }
-  return reached
 }
 
 const domainOf = (controlId: string) => SECTIONS.find((s) => controlId.startsWith(`${s.id}.`)) ?? { id: 'OTHER', name: 'Outras' }
@@ -76,7 +60,6 @@ export function buildResults(results: AssessmentResults): ResultsView {
     .map(([id, { name, controls }]) => ({
       id,
       name,
-      currentLevel: levelReached(controls),
       compliant: controls.filter((c) => c.status === 'compliant').length,
       total: controls.length,
       gaps: controls.filter((c) => c.status !== 'compliant'),
@@ -90,7 +73,8 @@ export function buildResults(results: AssessmentResults): ResultsView {
   return {
     currentLevel: results.currentLevel ?? null,
     targetLevel: results.targetLevel,
-    coveragePercent: Math.round(results.coverage * 100),
+    coverage: results.coverage,
+    meetsTarget: results.currentLevel === results.targetLevel,
     domains,
     gaps,
   }
@@ -102,6 +86,3 @@ export function levelLabel(level: string, assessment?: Pick<AssessmentDetail, 'c
     ?? (assessment?.maxScaleLevel.id === level ? assessment.maxScaleLevel.label : undefined)
   return fromCatalogue ?? LEVEL_FALLBACK_LABEL[level] ?? level
 }
-
-/** Whether [level] is below [target] (unknown levels are never "below"). */
-export const isBelow = (level: string | null, target: string) => level === null || (rank(level) >= 0 && rank(level) < rank(target))

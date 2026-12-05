@@ -1,25 +1,29 @@
 import { Link } from 'react-router'
 import { ClipboardCheck, Hourglass } from 'lucide-react'
+import { formatPercent } from '@alinha/plugin-sdk'
 import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, SkeletonRows, StatCard } from '@alinha/ui'
 import { FRAMEWORK, type AssessmentDetail } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
-import { buildResults, isBelow, levelLabel, STATUS_LABEL, type AssessmentResults } from '../results'
+import { buildResults, levelLabel, STATUS_LABEL, type AssessmentResults } from '../results'
 
 const header = (
   <PageHeader title="Resultados" subtitle="O nível de cibersegurança da organização e o que falta para chegar ao nível pedido." />
 )
 
 /**
- * The client's results (assessment#9, US15): current against target level, per domain, and the list of what is
- * missing. Only after the consultant validated them (assessment#8); before that the page says they are under review
- * and shows no numbers. The levels and statuses are the Compliance Engine's, only grouped here (RNF05).
+ * The client's results (assessment#9, US15): current against target level, the controls met per area, and the list of
+ * what is missing. Only after the consultant validated them (assessment#8); before that the page says they are under
+ * review and shows no numbers. The levels and statuses are the Compliance Engine's, only grouped here (RNF05).
  */
 export function ResultsPage() {
   const list = useAssessmentList()
-  const current = list.data?.items.find((a) => a.framework === FRAMEWORK)
-  const detail = useAssessmentDetail(current?.id)
+  const ofFramework = list.data?.items.filter((a) => a.framework === FRAMEWORK) ?? []
+  // The latest validated one: a newer draft (a reassessment) never hides results the client already has.
+  const current = ofFramework.find((a) => a.status === 'validated') ?? ofFramework[0]
   const validated = current?.status === 'validated'
+  // Neither is asked for before validation: no numbers reach the page until then.
+  const detail = useAssessmentDetail(validated ? current.id : undefined)
   const results = useAssessmentResults(current?.id, validated)
 
   if (list.isError) return <>{header}<ErrorState error={list.error} onRetry={() => void list.refetch()} /></>
@@ -31,7 +35,7 @@ export function ResultsPage() {
         {header}
         <EmptyState icon={<ClipboardCheck className="size-5" aria-hidden />} title="Ainda não há resultados"
           action={<Link to=".." relative="path" className="text-sm font-bold text-brand hover:underline">Ir para a avaliação</Link>}>
-          Os resultados aparecem depois de a avaliação ser submetida e revista pela consultora.
+          Os resultados aparecem depois de a avaliação ser submetida e validada.
         </EmptyState>
       </>
     )
@@ -41,9 +45,9 @@ export function ResultsPage() {
     return (
       <>
         {header}
-        <EmptyState icon={<Hourglass className="size-5" aria-hidden />} title="Em revisão pelo seu consultor">
-          A avaliação foi submetida. A consultora está a rever os resultados e o plano de ação. Não precisa de fazer
-          nada: é avisado quando estiverem prontos.
+        <EmptyState icon={<Hourglass className="size-5" aria-hidden />} title="Em revisão">
+          A avaliação foi submetida e os resultados e o plano de ação estão a ser revistos. Não precisa de fazer nada:
+          os resultados aparecem aqui depois de serem validados.
         </EmptyState>
       </>
     )
@@ -59,17 +63,17 @@ function Results({ assessment, results }: { assessment: AssessmentDetail; result
   const view = buildResults(results)
   const label = (level: string) => levelLabel(level, assessment)
   const reached = view.currentLevel ? label(view.currentLevel) : 'Nenhum nível atingido'
-  const below = isBelow(view.currentLevel, view.targetLevel)
+  const percent = Math.round(view.coverage * 100)
 
   return (
     <div className="flex max-w-[960px] flex-col gap-6">
       <div className="flex flex-wrap gap-3">
         <StatCard label="Nível atual" value={reached}
-          caption={below ? 'Ainda abaixo do nível pedido.' : 'Atinge o nível pedido.'} />
+          caption={view.meetsTarget ? 'Atinge o nível pedido.' : 'Ainda abaixo do nível pedido.'} />
         <StatCard label="Nível pedido" value={label(view.targetLevel)}
-          caption="Pela classificação NIS2 da organização." />
-        <StatCard label="Medidas cumpridas" value={`${view.coveragePercent}%`}>
-          <ProgressBar value={view.coveragePercent} max={100} label="Medidas cumpridas" />
+          caption="Definido quando a avaliação começou." />
+        <StatCard label="Medidas cumpridas" value={formatPercent(view.coverage)}>
+          <ProgressBar value={percent} max={100} label="Medidas cumpridas" />
         </StatCard>
       </div>
 
@@ -77,12 +81,11 @@ function Results({ assessment, results }: { assessment: AssessmentDetail; result
         <h2 id="domains-title" className="text-lg font-bold">Por área</h2>
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-sm">
-            <caption className="sr-only">Nível atual e medidas cumpridas em cada área</caption>
+            <caption className="sr-only">Medidas cumpridas e por cumprir em cada área</caption>
             <thead>
               <tr className="border-b border-line-soft text-left text-ink-soft">
                 <th scope="col" className="px-5 py-3 font-semibold">Área</th>
-                <th scope="col" className="px-5 py-3 font-semibold">Nível atual</th>
-                <th scope="col" className="px-5 py-3 font-semibold">Nível pedido</th>
+                <th scope="col" className="px-5 py-3 font-semibold">Situação</th>
                 <th scope="col" className="px-5 py-3 text-right font-semibold">Medidas cumpridas</th>
               </tr>
             </thead>
@@ -91,18 +94,17 @@ function Results({ assessment, results }: { assessment: AssessmentDetail; result
                 <tr key={d.id} className="border-b border-line-soft last:border-b-0">
                   <th scope="row" className="px-5 py-3 text-left font-bold">{d.name}</th>
                   <td className="px-5 py-3">
-                    {d.currentLevel ? label(d.currentLevel) : 'Nenhum'}
-                    {/* By its gaps, not its level: an area with no controls at the target level stops at its own
-                        highest one, even with everything done (alinha#267). */}
-                    {d.gaps.length > 0 && <> <Badge tone="outline">Abaixo</Badge></>}
+                    {d.gaps.length > 0
+                      ? <Badge tone="outline">{d.gaps.length} por cumprir</Badge>
+                      : <Badge tone="signal">Tudo cumprido</Badge>}
                   </td>
-                  <td className="px-5 py-3">{label(view.targetLevel)}</td>
                   <td className="px-5 py-3 text-right font-semibold">{d.compliant} de {d.total}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </Card>
+        <p className="text-sm text-ink-soft">Só aparecem as áreas com medidas avaliadas até ao nível pedido.</p>
       </section>
 
       <section aria-labelledby="gaps-title" className="flex flex-col gap-3">

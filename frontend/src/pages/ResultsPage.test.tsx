@@ -17,7 +17,9 @@ function fakeApi(status: AssessmentStatus, results: () => unknown = () => assess
   }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
 }
 
-const askedForResults = (api: ReturnType<typeof vi.fn>) => api.mock.calls.some(([path]) => path === resultsPath(ASSESSMENT_ID))
+const asked = (api: ReturnType<typeof vi.fn>, wanted: string) => api.mock.calls.some(([path]) => path === wanted)
+const askedForResults = (api: ReturnType<typeof vi.fn>) => asked(api, resultsPath(ASSESSMENT_ID))
+const AREAS = 'Medidas cumpridas e por cumprir em cada área'
 
 describe('ResultsPage', () => {
   it('before submitting there are no results, and a link back to the assessment', async () => {
@@ -31,38 +33,39 @@ describe('ResultsPage', () => {
   })
 
   it.each<AssessmentStatus>(['submitted', 'evaluated'])(
-    'while %s and not yet validated it says the consultant is reviewing, with no numbers',
+    'while %s and not yet validated it says it is under review, with no numbers',
     async (status) => {
       const api = fakeApi(status)
       renderAt(RESULTS_URL, { host: { api } })
 
-      expect(await screen.findByRole('heading', { name: 'Em revisão pelo seu consultor' })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'Em revisão' })).toBeInTheDocument()
       expect(screen.queryByText(/%/)).not.toBeInTheDocument()
       expect(screen.queryByText('Nível atual')).not.toBeInTheDocument()
       expect(askedForResults(api)).toBe(false)
+      expect(asked(api, assessmentPath(ASSESSMENT_ID))).toBe(false)
     },
   )
 
-  it('after validation it shows current against target level, per area, and what is missing', async () => {
+  it("after validation it shows the engine's level against the target, each area's controls, and what is missing", async () => {
     renderAt(RESULTS_URL, { host: { api: fakeApi('validated') } })
 
     expect(await screen.findByText('Nenhum nível atingido')).toBeInTheDocument()
     expect(screen.getByText('Ainda abaixo do nível pedido.')).toBeInTheDocument()
     expect(screen.getByText('50%')).toBeInTheDocument()
 
-    const table = screen.getByRole('table', { name: 'Nível atual e medidas cumpridas em cada área' })
+    const table = screen.getByRole('table', { name: AREAS })
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()))).toEqual([
-      ['Substancial', 'Substancial', '2 de 2'],
-      ['Nenhum Abaixo', 'Substancial', '0 de 1'],
-      ['Nenhum Abaixo', 'Substancial', '0 de 1'],
+      ['Tudo cumprido', '2 de 2'],
+      ['1 por cumprir', '0 de 1'],
+      ['1 por cumprir', '0 de 1'],
     ])
     expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['Governação', 'Identificar', 'Proteger'])
 
     const missing = within(screen.getByRole('list', { name: 'Medidas por cumprir' })).getAllByRole('listitem')
     expect(missing.map((m) => m.textContent)).toEqual([
-      'Proteger · nível básicoAutenticação multifatorEm falta',
-      'Identificar · nível básicoInventário de equipamentosEm parte',
+      'Proteger · nível básicoAutenticação multifatorNão cumpre',
+      'Identificar · nível básicoInventário de equipamentosCumpre em parte',
     ])
   })
 
@@ -79,23 +82,22 @@ describe('ResultsPage', () => {
     expect(screen.getByText('Todas as medidas avaliadas estão cumpridas.')).toBeInTheDocument()
   })
 
-  // A 5xx: since alinha#260 a 403 is a permission refusal, with its own title and no retry.
-  it('an area with every control done is not "below", even when it has no control at the target level', async () => {
-    // Governação has only a basic control, done; the target is substantial (alinha#267: the area stops at basic).
-    const results = assessmentResults({
-      controls: [
-        { controlId: 'GR.CO-3-B', title: 'Requisitos legais conhecidos', level: 'basic', status: 'compliant' },
-        { controlId: 'PR.GA-3-B', title: 'Autenticação multifator', level: 'basic', status: 'gap' },
-      ],
-    })
-    renderAt(RESULTS_URL, { host: { api: fakeApi('validated', () => results) } })
+  it('a newer draft never hides the results already validated', async () => {
+    const validated = assessmentDetail({ status: 'validated' })
+    const draft = assessmentDetail({ id: 'b1c2d3e4-0000-4000-8000-000000000001', status: 'draft' })
+    const api = vi.fn(async (path: string) => {
+      if (path === ASSESSMENTS_PATH) return assessmentPage([draft, validated])
+      if (path === assessmentPath(ASSESSMENT_ID)) return validated
+      if (path === resultsPath(ASSESSMENT_ID)) return assessmentResults()
+      throw new Error(`unexpected API call: ${path}`)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(RESULTS_URL, { host: { api } })
 
-    const table = await screen.findByRole('table', { name: 'Nível atual e medidas cumpridas em cada área' })
-    const governance = within(table).getByRole('rowheader', { name: 'Governação' }).closest('tr')!
-    expect(within(governance).getAllByRole('cell')[0].textContent?.trim()).toBe('Básico')
-    expect(within(governance).queryByText('Abaixo')).not.toBeInTheDocument()
+    expect(await screen.findByText('Nenhum nível atingido')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Ainda não há resultados' })).not.toBeInTheDocument()
   })
 
+  // A 5xx: since alinha#260 a 403 is a permission refusal, with its own title and no retry.
   it('a failure to load the results offers to try again', async () => {
     const api = fakeApi('validated', () => { throw new ApiError(500, resultsPath(ASSESSMENT_ID)) })
     renderAt(RESULTS_URL, { host: { api } })
