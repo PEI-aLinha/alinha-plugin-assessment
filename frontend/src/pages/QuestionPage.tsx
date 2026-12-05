@@ -9,12 +9,12 @@ import { ProgressBar } from '../components/ProgressBar'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 
 /** Where the page leads out to: the link at the top (`prefix` is read only by screen readers) and the one in text. */
-type Exit = { to: string; prefix: string; label: string; link: string }
+type Exit = { to: string; prefix: string; label: string; link: string; skipped: string }
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
-const OVERVIEW: Exit = { to: '../../..', prefix: 'Voltar à', label: 'Avaliação', link: 'Voltar à avaliação' }
+const OVERVIEW: Exit = { to: '../../..', prefix: 'Voltar à', label: 'Avaliação', link: 'Voltar à avaliação', skipped: 'Pergunta deixada por responder. Pode voltar a ela na Avaliação.' }
 /** The organization plugin's task list, where an analyst reaches a question from. */
-const TASKS: Exit = { to: '../../../../tasks', prefix: 'Voltar às', label: 'Tarefas', link: 'Voltar às tarefas' }
+const TASKS: Exit = { to: '../../../../tasks', prefix: 'Voltar às', label: 'Tarefas', link: 'Voltar às tarefas', skipped: 'Pergunta deixada por responder. Pode voltar a ela nas Tarefas.' }
 
 /** The overview needs `assessment:start` (see index.ts): someone without it leaves to their tasks (alinha#209). */
 function useExit() {
@@ -68,6 +68,7 @@ export function QuestionPage() {
 function QuestionCard({ assessment, step, prev, next }: { assessment: AssessmentDetail; step: Step; prev?: string; next?: string }) {
   const navigate = useNavigate()
   const exit = useExit()
+  const toast = useToast()
   const { question, control } = step
   const editable = assessment.status === 'draft'
   // Leaving the page while a save is on its way would drop a choice still waiting to be sent: wait for it.
@@ -75,9 +76,15 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
   const saving = saveState === 'saving'
   const go = (to: string) => void navigate(to, { relative: 'path' })
   const forward = next ? sibling(next) : exit.to
+  // Moving on is never blocked by a missing answer, but it is said, so a skipped question is not forgotten (as#29).
+  // The cached assessment already has a saved choice: moving on waits for the save.
+  const goForward = () => {
+    if (editable && question.answer === null) toast.show(exit.skipped, 'info')
+    go(forward)
+  }
   useHoldWhileSaving(saveState)
   // Enter is "Seguinte" (or "Terminar"), except on a focused button or link, while typing or in a dialog.
-  useAnswerKeys({ enabled: !saving, onEnter: () => go(forward) })
+  useAnswerKeys({ enabled: !saving, onEnter: goForward })
 
   return (
     <Card className="flex flex-col gap-5 px-7 py-6 max-md:px-5">
@@ -96,7 +103,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
         <div className="flex flex-wrap justify-end gap-2">
           {editable && <Button variant="secondary" disabled={saving} onClick={() => go(exit.to)}>Guardar e continuar depois</Button>}
           {/* After the last question, out the same way as the other exits. */}
-          <Button disabled={saving} onClick={() => go(forward)}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
+          <Button disabled={saving} onClick={goForward}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
         </div>
       </div>
     </Card>
