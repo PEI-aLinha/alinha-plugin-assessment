@@ -97,6 +97,33 @@ describe('ResultsPage', () => {
     expect(screen.queryByRole('heading', { name: 'Ainda não há resultados' })).not.toBeInTheDocument()
   })
 
+  it('a newer draft never hides an older assessment still under review', async () => {
+    const submitted = assessmentDetail({ status: 'submitted' })
+    const draft = assessmentDetail({ id: 'b1c2d3e4-0000-4000-8000-000000000001', status: 'draft' })
+    const api = vi.fn(async (path: string) => {
+      if (path === ASSESSMENTS_PATH) return assessmentPage([draft, submitted])
+      throw new Error(`unexpected API call: ${path}`)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(RESULTS_URL, { host: { api } })
+
+    expect(await screen.findByRole('heading', { name: 'Em revisão' })).toBeInTheDocument()
+  })
+
+  it('the results still show when the assessment detail fails, with the NIS2 level names', async () => {
+    const validated = assessmentDetail({ status: 'validated' })
+    const api = vi.fn(async (path: string) => {
+      if (path === ASSESSMENTS_PATH) return assessmentPage([validated])
+      if (path === assessmentPath(ASSESSMENT_ID)) throw new ApiError(500, path)
+      if (path === resultsPath(ASSESSMENT_ID)) return assessmentResults()
+      throw new Error(`unexpected API call: ${path}`)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(RESULTS_URL, { host: { api } })
+
+    expect(await screen.findByText('Nenhum nível atingido')).toBeInTheDocument()
+    expect(screen.getByText('Substancial')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Não conseguimos carregar estes dados' })).not.toBeInTheDocument()
+  })
+
   // A 5xx: since alinha#260 a 403 is a permission refusal, with its own title and no retry.
   it('a failure to load the results offers to try again', async () => {
     const api = fakeApi('validated', () => { throw new ApiError(500, resultsPath(ASSESSMENT_ID)) })

@@ -19,8 +19,11 @@ const header = (
 export function ResultsPage() {
   const list = useAssessmentList()
   const ofFramework = list.data?.items.filter((a) => a.framework === FRAMEWORK) ?? []
-  // The latest validated one: a newer draft (a reassessment) never hides results the client already has.
-  const current = ofFramework.find((a) => a.status === 'validated') ?? ofFramework[0]
+  // The latest validated one: a newer draft (a reassessment) never hides results the client already has. Without
+  // one, the latest submitted one, so a newer draft never hides one under review either. The list is newest first.
+  const current = ofFramework.find((a) => a.status === 'validated')
+    ?? ofFramework.find((a) => a.status !== 'draft')
+    ?? ofFramework[0]
   const validated = current?.status === 'validated'
   // Neither is asked for before validation: no numbers reach the page until then.
   const detail = useAssessmentDetail(validated ? current.id : undefined)
@@ -53,13 +56,13 @@ export function ResultsPage() {
     )
   }
 
-  if (detail.isError) return <>{header}<ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></>
+  // The detail only gives the catalogue's level labels: without it the NIS2 names show, so it never blocks the page.
   if (results.isError) return <>{header}<ErrorState error={results.error} onRetry={() => void results.refetch()} /></>
-  if (detail.isPending || results.isPending) return <>{header}<SkeletonRows rows={6} label="A carregar os resultados…" /></>
+  if (results.isPending) return <>{header}<SkeletonRows rows={6} label="A carregar os resultados…" /></>
   return <>{header}<Results assessment={detail.data} results={results.data} /></>
 }
 
-function Results({ assessment, results }: { assessment: AssessmentDetail; results: AssessmentResults }) {
+function Results({ assessment, results }: { assessment: AssessmentDetail | undefined; results: AssessmentResults }) {
   const view = buildResults(results)
   const label = (level: string) => levelLabel(level, assessment)
   const reached = view.currentLevel ? label(view.currentLevel) : 'Nenhum nível atingido'
