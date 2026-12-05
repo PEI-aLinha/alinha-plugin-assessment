@@ -95,7 +95,7 @@ class SubmitAssessmentTest {
 
     private fun auditActions(id: String): List<String> = jdbc.queryForList(
         "select action from audit.audit_event where entity_id = ? order by occurred_at, id", String::class.java, id,
-    )
+    ).requireNoNulls()
 
     private fun status(id: String): String =
         jdbc.queryForObject("select status from assessment.assessment where id = ?::uuid", String::class.java, id)!!
