@@ -131,6 +131,9 @@ class RoadmapRiskRankingTest {
             content = """{"title": "$title"}"""
         }
 
+    private fun currentRoadmapId(): UUID =
+        UUID.fromString(JsonPath.read(roadmap().andReturn().response.contentAsString, "$.id"))
+
     private fun actionIds(): List<String> =
         JsonPath.read(roadmap().andReturn().response.contentAsString, "$.actions[*].id")
 
@@ -229,7 +232,7 @@ class RoadmapRiskRankingTest {
             val holder = pool.submit {
                 tenants.runAs(TenantId(tenant)) {
                     TransactionTemplate(transactions).executeWithoutResult {
-                        roadmapRows.findTopByOrderByGeneratedAtDescIdDesc()
+                        roadmapRows.findForUpdateById(currentRoadmapId())
                         locked.countDown()
                         release.await(LOCK_WAIT_SECONDS, TimeUnit.SECONDS)
                     }
