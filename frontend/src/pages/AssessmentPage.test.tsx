@@ -86,6 +86,16 @@ describe('AssessmentPage with an assessment', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/questions/ID.GA-1-B-Q1`))
   })
 
+  it('lists all the questions of a section on their own page (as#34)', async () => {
+    const { router } = renderAt(BASE, { host: { api: api() } })
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Identificar/ }))
+    fireEvent.click(screen.getByRole('link', { name: 'Ver todas as perguntas de Identificar' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/sections/ID`))
+  })
+
   it('says when the assessment was submitted and only offers to see the answers', async () => {
     const submitted = fakeApi({
       [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),

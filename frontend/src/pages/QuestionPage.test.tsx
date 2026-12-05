@@ -49,7 +49,7 @@ describe('QuestionPage', () => {
   it('shows the question, its position, the explanation and the example', async () => {
     renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: api() } })
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pergunta 5 de 5' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 1' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Os acessos remotos pedem um segundo fator, além da palavra-passe?' })).toBeInTheDocument()
     expect(screen.getByText('Pergunta técnica')).toBeInTheDocument()
     expect(screen.getByText('Explicação de PR.GA-3-B-Q1.')).toBeInTheDocument()
@@ -420,7 +420,7 @@ describe('QuestionPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 5' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 2' })).toBeInTheDocument()
   })
 })
 

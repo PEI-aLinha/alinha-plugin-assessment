@@ -6,10 +6,20 @@ import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, PageHeader, Radio
 import type { AnswerValue, AssessmentDetail } from '../api'
 import { useAssessmentDetail, useSaveAnswer } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
+import type { SectionReturn } from './SectionPage'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 
 /** Where the page leads out to: the link at the top (`prefix` is read only by screen readers) and the one in text. */
 type Exit = { to: string; prefix: string; label: string; link: string }
+
+/** The link at the top of the page; `prefix` is read only by screen readers. */
+function BackLink({ to, prefix, label, state }: { to: string; prefix: string; label: string; state?: SectionReturn }) {
+  return (
+    <Link to={to} relative="path" state={state} className="-mb-4 inline-flex items-center gap-1.5 text-[0.8125rem] font-bold text-brand hover:underline">
+      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">{prefix}</span>{' '}{label}
+    </Link>
+  )
+}
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
 const OVERVIEW: Exit = { to: '../../..', prefix: 'Voltar à', label: 'Avaliação', link: 'Voltar à avaliação' }
@@ -30,11 +40,7 @@ export function QuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const detail = useAssessmentDetail(assessmentId)
   const exit = useExit()
-  const back = (
-    <Link to={exit.to} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
-      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">{exit.prefix}</span>{' '}{exit.label}
-    </Link>
-  )
+  const back = <BackLink to={exit.to} prefix={exit.prefix} label={exit.label} />
 
   if (detail.isError) return <>{back}<ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></>
   if (detail.isPending) return <SkeletonRows rows={4} label="A carregar a pergunta…" />
@@ -51,11 +57,17 @@ export function QuestionPage() {
   const step = questionnaire.steps[index]
   const prev = questionnaire.steps[index - 1]?.question.id
   const next = questionnaire.steps[index + 1]?.question.id
+  // Counted within the section (as#34): "Pergunta 3 de 12" reads better than "Pergunta 3 de 207".
+  const inSection = questionnaire.steps.filter((s) => s.section.id === step.section.id)
+  const position = inSection.findIndex((s) => s.question.id === questionId) + 1
 
   return (
     <>
-      {back}
-      <PageHeader title={`Pergunta ${index + 1} de ${questionnaire.total}`} subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`} />
+      {/* The Designated Officer goes back to the section's list, which puts the focus on this question again. */}
+      {exit === OVERVIEW
+        ? <BackLink to={`../../sections/${encodeURIComponent(step.section.id)}`} prefix="Voltar a" label={step.section.name} state={{ fromQuestion: questionId } satisfies SectionReturn} />
+        : back}
+      <PageHeader title={`Pergunta ${position} de ${step.section.total}`} subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`} />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />

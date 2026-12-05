@@ -66,7 +66,7 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
       {!draft && <Note>A avaliação já foi submetida. As respostas já não podem ser alteradas.</Note>}
       {draft && total > 0 && answered === total && <SubmitCard assessmentId={assessment.id} />}
 
-      <SectionsTable questionnaire={questionnaire} questionLink={questionLink} />
+      <SectionsTable questionnaire={questionnaire} questionLink={questionLink} sectionLink={(id) => `${assessment.id}/sections/${encodeURIComponent(id)}`} />
     </div>
   )
 }
@@ -128,7 +128,11 @@ function ProgressCard({ to, label, children }: { to?: string; label: string; chi
 }
 
 /** The sections, collapsed by default (Inês's usability change): each row opens to its progress and link. */
-function SectionsTable({ questionnaire, questionLink }: { questionnaire: Questionnaire; questionLink: (questionId: string) => string }) {
+function SectionsTable({ questionnaire, questionLink, sectionLink }: {
+  questionnaire: Questionnaire
+  questionLink: (questionId: string) => string
+  sectionLink: (sectionId: string) => string
+}) {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const { sections, total } = questionnaire
@@ -165,11 +169,16 @@ function SectionsTable({ questionnaire, questionLink }: { questionnaire: Questio
                 {isOpen && (
                   <div id={panel} className="flex flex-col gap-2.5 px-5 pb-4">
                     <ProgressBar value={section.answered} max={section.total} label={`Progresso de ${section.name}`} />
-                    {first && (
-                      <Link to={questionLink(first.question.id)} className="self-start text-sm font-bold text-brand hover:underline">
-                        {complete ? 'Ver respostas' : missing === 1 ? 'Responder à pergunta que falta' : `Responder às ${missing} que faltam`}{' '}<span className="sr-only">de {section.name}</span>
+                    <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                      {first && (
+                        <Link to={questionLink(first.question.id)} className="text-sm font-bold text-brand hover:underline">
+                          {complete ? 'Ver respostas' : missing === 1 ? 'Responder à pergunta que falta' : `Responder às ${missing} que faltam`}{' '}<span className="sr-only">de {section.name}</span>
+                        </Link>
+                      )}
+                      <Link to={sectionLink(section.id)} className="text-sm font-bold text-brand hover:underline">
+                        Ver todas as perguntas{' '}<span className="sr-only">de {section.name}</span>
                       </Link>
-                    )}
+                    </div>
                   </div>
                 )}
               </li>
