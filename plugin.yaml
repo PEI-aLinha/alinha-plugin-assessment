@@ -8,9 +8,10 @@ path: plugins/feature/assessment
 publishes: [AssessmentSubmitted, AssessmentEvaluated]     # events it publishes
 consumes: []      # events it consumes
 permissions:      # RBAC resources; role mapping lives in AssessmentPlugin.kt
-  - assessment:read     # responsible, analyst, consultant
+  - assessment:read     # responsible, consultant
   - assessment:start    # responsible
-  - assessment:answer   # responsible, analyst
+  - assessment:answer   # responsible
+  - assessment:answer-assigned   # analyst: only the questions delegated to them as tasks
   - assessment:submit   # responsible
   - assessment:review   # consultant
   

@@ -12,8 +12,11 @@ import { QuestionPage } from './pages/QuestionPage'
  * (UI requirement in the technical report). Paths are in English.
  *
  * The overview (start, progress, submit) is the Designated Officer's page: it needs `assessment:start`, which an
- * analyst lacks. An analyst still reaches the question a task delegates to them, which needs `assessment:answer`
- * (alinha#209).
+ * analyst lacks (alinha#209).
+ *
+ * The question route names no permission on purpose: it serves the Designated Officer (`assessment:answer`) and the
+ * analyst a task delegates it to (`assessment:answer-assigned`), and a route takes only one permission. The page picks
+ * the view on `assessment:read`, and the endpoints enforce each permission (assessment#37).
  *
  * shortcut: `assessment:start` stands for the Designated Officer's profile, since only that permission separates it
  * from the analyst today, although the overview also shows progress and submits. Revisit it first when a read-only
@@ -27,7 +30,7 @@ export default definePlugin({
       { path: 'assessment', handle: { title: 'Avaliação', resource: 'assessment', action: 'start' }, Component: AssessmentPage },
       {
         path: 'assessment/:assessmentId/questions/:questionId',
-        handle: { title: 'Avaliação', resource: 'assessment', action: 'answer' },
+        handle: { title: 'Avaliação' },
         Component: QuestionPage,
       },
     ],

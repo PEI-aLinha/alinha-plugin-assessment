@@ -12,6 +12,8 @@ dependencies {
 
     implementation(project(":plugin-api"))
     implementation(project(":core"))
+    // Its «api» only (TaskApi): an analyst answers the questions delegated to them as tasks (assessment#37).
+    implementation(project(":organization"))
 
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.data.jpa)
