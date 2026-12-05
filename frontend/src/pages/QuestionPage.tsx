@@ -31,7 +31,7 @@ export function QuestionPage() {
   const detail = useAssessmentDetail(assessmentId)
   const exit = useExit()
   const back = (
-    <Link to={exit.to} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+    <Link to={exit.to} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
       <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">{exit.prefix}</span>{' '}{exit.label}
     </Link>
   )
@@ -265,7 +265,7 @@ function Explanation({ step }: { step: Step }) {
   return (
     <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
       <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
-      <p className="text-[0.875rem] leading-relaxed text-brand-soft">{step.question.explanation}</p>
+      <p className="text-[0.9375rem] leading-relaxed text-brand-soft">{step.question.explanation}</p>
       <div className="rounded-[12px] bg-brand px-4 py-3.5">
         <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
         <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{step.question.example}</p>
