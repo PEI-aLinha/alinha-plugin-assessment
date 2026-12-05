@@ -13,8 +13,17 @@ describe('buildResults', () => {
     ])
   })
 
-  it('works out no level per area: only the engine says what level is reached', () => {
-    expect(view.domains.every((d) => !('currentLevel' in d))).toBe(true)
+  it('puts a control of an unknown area under "Outras", last', () => {
+    const results = assessmentResults({
+      controls: [
+        { controlId: 'XX.ZZ-1-B', title: 'Controlo de outro catálogo', level: 'basic', status: 'gap' },
+        { controlId: 'GR.CO-3-B', title: 'Requisitos legais conhecidos', level: 'basic', status: 'compliant' },
+      ],
+    })
+    expect(buildResults(results).domains.map((d) => [d.id, d.name, d.total])).toEqual([
+      ['GR', 'Governação', 1],
+      ['OTHER', 'Outras', 1],
+    ])
   })
 
   it('lists what is missing, gaps before partial controls', () => {
