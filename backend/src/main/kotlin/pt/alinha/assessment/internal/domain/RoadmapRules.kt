@@ -39,18 +39,22 @@ object RoadmapRules {
     /**
      * Gap severity x level. The first level of the catalogue's scale that has controls (`basic` for QNRCS, `1` for
      * SOC-CMM, ADR 0007) is needed for any level above it, since levels are cumulative (Regulamento 756/2026, art.
-     * 30.º n.º 2), so its gaps come first; a gap outweighs a partial control.
+     * 30.º n.º 2), so its gaps come first; a gap outweighs a partial control. Null for a compliant control, which
+     * needs no action.
      */
-    fun priority(firstLevel: Boolean, status: ControlStatus): ActionPriority = when (status) {
-        ControlStatus.GAP -> if (firstLevel) ActionPriority.HIGH else ActionPriority.MEDIUM
-        ControlStatus.PARTIAL -> if (firstLevel) ActionPriority.MEDIUM else ActionPriority.LOW
-        ControlStatus.COMPLIANT -> error("a compliant control needs no action")
+    fun priority(onFirstLevel: Boolean, status: ControlStatus): ActionPriority? = when (status) {
+        ControlStatus.GAP -> if (onFirstLevel) ActionPriority.HIGH else ActionPriority.MEDIUM
+        ControlStatus.PARTIAL -> if (onFirstLevel) ActionPriority.MEDIUM else ActionPriority.LOW
+        ControlStatus.COMPLIANT -> null
     }
 
     /**
      * The actions for [evaluation] of [catalogue]: most urgent first, then in catalogue order. Never throws on the
      * scale: plan runs inside submit, so a catalogue with no controls on its scale (or none at all) must not roll the
      * submission back. Without a first level, every action gets the lower priority of its status.
+     *
+     * A control the catalogue does not have is different: the engine evaluated this very catalogue, so that is an
+     * engine fault, and failing is better than a roadmap that silently drops a gap.
      */
     fun plan(catalogue: Catalogue, evaluation: Evaluation, evaluatedAt: Instant): List<PlannedAction> {
         val controls = catalogue.controls.associateBy { it.id }
@@ -58,10 +62,12 @@ object RoadmapRules {
         val firstLevel = catalogue.levels.firstOrNull { level -> catalogue.controls.any { it.level == level.id } }?.id
         val evaluationDay = LocalDate.ofInstant(evaluatedAt, ZoneOffset.UTC)
         return evaluation.controls
-            .filter { it.status != ControlStatus.COMPLIANT }
-            .map { evaluated ->
-                val control = controls.getValue(evaluated.controlId)
-                val priority = priority(control.level == firstLevel, evaluated.status)
+            .mapNotNull { evaluated ->
+                val control = checkNotNull(controls[evaluated.controlId]) {
+                    "The evaluation has control ${evaluated.controlId}, which is not in " +
+                        "${catalogue.framework} v${catalogue.version}"
+                }
+                val priority = priority(control.level == firstLevel, evaluated.status) ?: return@mapNotNull null
                 PlannedAction(
                     controlId = control.id,
                     title = control.title,

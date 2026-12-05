@@ -1,6 +1,7 @@
 package pt.alinha.assessment.internal.domain
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -64,9 +65,15 @@ class RoadmapRulesTest {
         "false,PARTIAL,LOW",
     )
     fun `priority comes from the gap severity and whether the control is on the first level`(
-        firstLevel: Boolean, status: ControlStatus, expected: ActionPriority,
+        onFirstLevel: Boolean, status: ControlStatus, expected: ActionPriority,
     ) {
-        assertThat(RoadmapRules.priority(firstLevel, status)).isEqualTo(expected)
+        assertThat(RoadmapRules.priority(onFirstLevel, status)).isEqualTo(expected)
+    }
+
+    @Test
+    fun `a compliant control has no priority`() {
+        assertThat(RoadmapRules.priority(true, COMPLIANT)).isNull()
+        assertThat(RoadmapRules.priority(false, COMPLIANT)).isNull()
     }
 
     @Test
@@ -114,6 +121,15 @@ class RoadmapRulesTest {
         val action = RoadmapRules.plan(offScale, evaluation(offScale, "X" to GAP), evaluatedAt).single()
 
         assertThat(action.priority).isEqualTo(ActionPriority.MEDIUM)
+    }
+
+    @Test
+    fun `a gap on a control the catalogue does not have fails, rather than leaving it out of the roadmap`() {
+        val unknown = evaluation(catalogue, "A" to GAP).let { it.copy(controls = it.controls.map { c -> c.copy(controlId = "Z") }) }
+
+        assertThatThrownBy { RoadmapRules.plan(catalogue, unknown, evaluatedAt) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("control Z")
     }
 
     @Test

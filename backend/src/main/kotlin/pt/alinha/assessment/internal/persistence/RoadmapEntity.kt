@@ -34,9 +34,9 @@ class RoadmapActionEntity(
     @Column(updatable = false) val position: Int,
     @Column(name = "control_id", updatable = false) val controlId: String,
     @Column(updatable = false) val title: String,
-    @Enumerated(EnumType.STRING) val priority: ActionPriority,
-    @Enumerated(EnumType.STRING) val owner: ActionOwner,
-    @Column(name = "due_on") val dueOn: LocalDate,
+    @Enumerated(EnumType.STRING) @Column(updatable = false) val priority: ActionPriority,
+    @Enumerated(EnumType.STRING) @Column(updatable = false) val owner: ActionOwner,
+    @Column(name = "due_on", updatable = false) val dueOn: LocalDate,
     /** JSON array of strings. */
     @JdbcTypeCode(SqlTypes.JSON) @Column(name = "legal_references", updatable = false) val legalReferences: String,
     /** JSON array of strings. */
