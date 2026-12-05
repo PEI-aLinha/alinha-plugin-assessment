@@ -26,9 +26,13 @@ internal object QuestionTask {
  * written through the same repositories and rules as [AssessmentService], so tenant filtering, the draft-only rule
  * and the audit trail (RNF04) are the same.
  *
- * Two limits accepted for now: the task is looked up among all the organization's question tasks (TaskApi has no
- * lookup by reference), and it is checked before the answer takes the assessment's row lock, so a task unassigned in
- * that instant still lets one answer in, which the audit trail shows.
+ * The delegation is checked when the request arrives and again once the answer holds the assessment's row lock, so an
+ * answer that waited behind another one is refused if its task was closed or reassigned meanwhile. The task lives in
+ * the organization plugin and is not locked, so a change committed after that second check, while the answer's own
+ * transaction finishes, is not seen; the audit trail shows such an answer.
+ *
+ * Accepted for now: the task is looked up among all the organization's question tasks, since TaskApi has no lookup
+ * by reference or assignee (a cross-repo follow-up in the organization plugin).
  */
 @Service
 class AssignedQuestionService(
@@ -63,7 +67,9 @@ class AssignedQuestionService(
     @Transactional
     fun answer(assessmentId: UUID, questionId: String, answer: Answer, seenVersion: Int?, assignee: String): SavedAnswer {
         requireDelegated(assessmentId, questionId, assignee)
-        return assessments.saveAnswer(assessmentId, questionId, answer, seenVersion)
+        return assessments.saveAnswer(assessmentId, questionId, answer, seenVersion) {
+            requireDelegated(assessmentId, questionId, assignee)
+        }
     }
 
     private fun requireDelegated(assessmentId: UUID, questionId: String, assignee: String) {

@@ -273,9 +273,17 @@ class AssessmentService(
      * [AnswerChangedException] (as#38); null skips the check (older clients).
      */
     @Transactional
-    fun saveAnswer(id: UUID, questionId: String, answer: Answer, seenVersion: Int? = null): SavedAnswer {
+    fun saveAnswer(
+        id: UUID,
+        questionId: String,
+        answer: Answer,
+        seenVersion: Int? = null,
+        /** Runs once the row lock is held, before anything is read or written: a caller's last authorization check. */
+        whileLocked: () -> Unit = {},
+    ): SavedAnswer {
         // The row lock makes answers (and, later, the submit) of one assessment run one at a time.
         val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
+        whileLocked()
         if (!assessment.status.acceptsAnswers) throw AssessmentNotEditableException(assessment.status)
         val questionnaire = questionnaire(assessment)
         val question = questionnaire.question(questionId) ?: throw QuestionNotInAssessmentException(questionId)
