@@ -2,10 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, PageHeader, RadioGroup, SkeletonRows, useToast } from '@alinha/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast } from '@alinha/ui'
 import type { AnswerValue, AssessmentDetail } from '../api'
 import { useAssessmentDetail, useSaveAnswer } from '../assessmentQueries'
-import { ProgressBar } from '../components/ProgressBar'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
