@@ -11,6 +11,7 @@ const question = (id: string, text: string, answer: QuestionnaireQuestion['answe
   options: ['yes', 'partial', 'no', 'unknown'],
   answer,
   answeredAt: answer ? '2026-11-22T10:00:00Z' : null,
+  version: answer ? 1 : 0,
 })
 
 const control = (id: string, title: string, technical: boolean, questions: QuestionnaireQuestion[]): QuestionnaireControl => ({

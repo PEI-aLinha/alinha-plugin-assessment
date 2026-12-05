@@ -26,6 +26,8 @@ class ResultEntity(
     /** The [StoredControl]s as JSON, in catalogue order. */
     @JdbcTypeCode(SqlTypes.JSON) @Column(updatable = false) val controls: String,
     @Column(name = "evaluated_at", updatable = false) val evaluatedAt: Instant,
+    /** The engine's whole Evaluation as JSON (alinha#235); null for results stored before it was kept. */
+    @JdbcTypeCode(SqlTypes.JSON) @Column(updatable = false) val evaluation: String? = null,
 ) : TenantOwnedEntity()
 
 /** One control in [ResultEntity.controls]: a level id and the status enum name. */
