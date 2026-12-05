@@ -19,8 +19,8 @@ jobs:
       plugin-path: plugins/feature/assessment
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
-      # Coordinated change with alinha (core RoadmapActions, roadmap contract, risk-assets#6): back to main before merging.
-      # It also needs the level scale of alinha's feat/23-soc-cmm (alinha#180), which that branch must get from main first.
+      # Coordinated change with alinha#198 (core RoadmapActions, roadmap contract, risk-assets#6). Once it is merged,
+      # set this and `uses:` above back to main, before this PR merges.
       main-ref: feat/risk-roadmap-link
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
