@@ -12,6 +12,8 @@ import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../que
 const OVERVIEW = '../../..'
 /** The organization plugin's task list, where an analyst reaches a delegated question from. */
 const TASKS = '../../../../tasks'
+/** Said when someone moves on from a question they left unanswered (assessment#29). */
+const SKIPPED = 'Pergunta deixada por responder. Pode voltar a ela na Avaliação.'
 const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
 
 /**
@@ -131,6 +133,7 @@ function AssignedQuestionCard({ assigned }: { assigned: AssignedQuestion }) {
 function QuestionCard({ assessment, step, prev, next }: { assessment: AssessmentDetail; step: Step; prev?: string; next?: string }) {
   const { can } = useHost()
   const navigate = useNavigate()
+  const toast = useToast()
   const { question, control } = step
   const editable = assessment.status === 'draft' && can('assessment', 'answer')
   const save = useSaveAnswer(assessment.id)
@@ -139,9 +142,15 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
   const saving = saveState === 'saving'
   const go = (to: string) => void navigate(to, { relative: 'path' })
   const forward = next ? sibling(next) : OVERVIEW
+  // Moving on is never blocked by a missing answer, but it is said, so a skipped question is not forgotten (as#29).
+  // The cached assessment already has a saved choice: moving on waits for the save.
+  const goForward = () => {
+    if (editable && question.answer === null) toast.show(SKIPPED, 'info')
+    go(forward)
+  }
   useHoldWhileSaving(saveState)
   // Enter is "Seguinte" (or "Terminar"), except on a focused button or link, while typing or in a dialog.
-  useAnswerKeys({ enabled: !saving, onEnter: () => go(forward) })
+  useAnswerKeys({ enabled: !saving, onEnter: goForward })
 
   return (
     <Card className="flex flex-col gap-5 px-7 py-6 max-md:px-5">
@@ -162,7 +171,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
         <div className="flex flex-wrap justify-end gap-2">
           {editable && <Button variant="secondary" disabled={saving} onClick={() => go(OVERVIEW)}>Guardar e continuar depois</Button>}
           {/* After the last question, out the same way as the other exits. */}
-          <Button disabled={saving} onClick={() => go(forward)}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
+          <Button disabled={saving} onClick={goForward}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
         </div>
       </div>
     </Card>

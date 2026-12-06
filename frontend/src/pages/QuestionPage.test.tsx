@@ -422,4 +422,32 @@ describe('QuestionPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 5' })).toBeInTheDocument()
   })
+
+  it('says a question was left unanswered when moving on without answering it', async () => {
+    const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: api() } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Seguinte' }))
+
+    expect(await screen.findByText('Pergunta deixada por responder. Pode voltar a ela na Avaliação.')).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.pathname).toBe(questionUrl(ASSESSMENT_ID, 'ID.GA-1-B-Q1')))
+  })
+
+  it('says nothing when moving on from an answered question', async () => {
+    const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: api() } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Seguinte' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2')))
+    expect(screen.queryByText(/Pergunta deixada por responder/)).not.toBeInTheDocument()
+  })
+
+  it('says nothing when moving through a submitted assessment', async () => {
+    const submitted = { ...assessmentDetail(), status: 'evaluated' as const }
+    const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: api(submitted) } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Seguinte' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(questionUrl(ASSESSMENT_ID, 'ID.GA-1-B-Q1')))
+    expect(screen.queryByText(/Pergunta deixada por responder/)).not.toBeInTheDocument()
+  })
 })
