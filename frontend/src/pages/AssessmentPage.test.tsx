@@ -94,9 +94,9 @@ describe('AssessmentPage with an assessment', () => {
 
     expect(screen.getByRole('list', { name: 'Secções da avaliação' })).toBeInTheDocument()
     // Governação has one answer of two: it is the section in progress, so it is the one expanded.
-    expect(screen.getByRole('button', { name: /^Governação/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /Governação/ })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('progressbar', { name: 'Progresso de Governação' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Identificar/ })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: /Identificar/ })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('says what happens after the answers, with the current step first (as#36)', async () => {
