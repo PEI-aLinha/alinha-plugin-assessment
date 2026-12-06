@@ -46,6 +46,8 @@ export default definePlugin({
     ],
   },
   nav: [
-    { label: 'Avaliação', path: 'assessment', area: 'client', icon: ClipboardCheck, resource: 'assessment', action: 'start', order: 30 },
+    // Gated on `start`, which only the Designated Officer holds (already so on main): the analyst answers the questions
+    // of a task, not the assessment (alinha#209).
+    { label: 'Avaliação', path: 'assessment', area: 'client', icon: ClipboardCheck, resource: 'assessment', action: 'start', order: 30, mobileOrder: 20 },
   ],
 })
