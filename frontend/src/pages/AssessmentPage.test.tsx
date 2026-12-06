@@ -131,6 +131,8 @@ describe('AssessmentPage with an assessment', () => {
     renderAt(BASE, { host: { api } })
 
     expect(await screen.findByText('2 de 2 feitos')).toBeInTheDocument()
+    expect(screen.queryByText('Fica disponível quando todas as perguntas tiverem resposta.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Pode consultar o estado aqui/)).not.toBeInTheDocument()
   })
 
   it('lists all the questions of a section on their own page (as#34)', async () => {
@@ -283,6 +285,13 @@ describe('AssessmentPage submit', () => {
 
     expect(await screen.findByText('de 5 perguntas respondidas')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submeter avaliação' })).not.toBeInTheDocument()
+  })
+
+  it('does not say the submit is unavailable once every question is answered', async () => {
+    renderAt(BASE, { host: { api: api() } })
+
+    expect(await screen.findByRole('button', { name: 'Submeter avaliação' })).toBeInTheDocument()
+    expect(screen.queryByText('Fica disponível quando todas as perguntas tiverem resposta.')).not.toBeInTheDocument()
   })
 
   it('submits after a confirmation and then shows the answers as frozen', async () => {

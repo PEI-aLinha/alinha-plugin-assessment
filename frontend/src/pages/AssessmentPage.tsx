@@ -87,14 +87,15 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
             id: 'submit',
             label: 'Submeter a avaliação',
             done: !draft,
-            hint: 'Fica disponível quando todas as perguntas tiverem resposta.',
+            // Only while the submit is really unavailable: once every question is answered, SubmitCard offers it.
+            hint: draft && answered < total ? 'Fica disponível quando todas as perguntas tiverem resposta.' : undefined,
           },
           {
             id: 'validate',
             label: 'A equipa de consultoria revê as respostas e aprova o plano de ação',
             done: assessment.status === 'validated',
             // No notification exists for this yet: point to where the state shows instead of promising one.
-            hint: 'Não precisa de fazer nada. Pode consultar o estado aqui.',
+            hint: assessment.status === 'validated' ? undefined : 'Não precisa de fazer nada. Pode consultar o estado aqui.',
           },
         ]} />
       </aside>
