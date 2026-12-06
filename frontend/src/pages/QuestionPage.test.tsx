@@ -85,7 +85,7 @@ describe('QuestionPage', () => {
       host: { api: api(), can: (resource) => resource !== 'assistant' },
     })
 
-    await screen.findByRole('heading', { level: 1, name: 'Pergunta 5 de 5' })
+    await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 1' })
     expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
   })
 
