@@ -7,8 +7,9 @@ version: 0.1.0
 path: plugins/feature/assessment
 publishes: [AssessmentSubmitted, AssessmentEvaluated, RoadmapValidated]     # events it publishes
 consumes: []      # events it consumes
-# uses (synchronous, api package only): risk-assets, whose RiskAssetsApi ranks the roadmap. Not a modelled key yet
-# (alinha docs/adr/0012-plugin-to-plugin-api-dependencies.md); build.gradle.kts holds the dependency.
+# uses (synchronous, api package only): risk-assets, whose RiskAssetsApi ranks the roadmap, and organization, whose
+# TaskApi says which questions an analyst may answer. Not a modelled key yet
+# (alinha docs/adr/0012-plugin-to-plugin-api-dependencies.md); build.gradle.kts holds both dependencies.
 permissions:      # RBAC resources; role mapping lives in AssessmentPlugin.kt
   - assessment:read     # responsible, consultant
   - assessment:start    # responsible
