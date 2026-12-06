@@ -63,6 +63,11 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
       </ProgressCard>
 
       {!draft && <Note>A avaliação já foi submetida. As respostas já não podem ser alteradas.</Note>}
+      {!draft && (
+        <Link to="results" relative="path" className="self-start text-sm font-bold text-brand hover:underline">
+          {assessment.status === 'validated' ? 'Ver resultados' : 'Ver o estado dos resultados'}
+        </Link>
+      )}
       {draft && total > 0 && answered === total && <SubmitCard assessmentId={assessment.id} />}
 
       <SectionsTable questionnaire={questionnaire} questionLink={questionLink} />
