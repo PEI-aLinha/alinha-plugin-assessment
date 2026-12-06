@@ -45,7 +45,7 @@ const putBodies = (fn: ReturnType<typeof vi.fn>) =>
 const ASSISTANT_PATH = '/api/ai/assistant/ask'
 
 /** What the legal assistant answers: FR21's answer shape, cited and labelled. */
-export const assistantAnswer = (): AssistantAnswer => ({
+const assistantAnswer = (): AssistantAnswer => ({
   text: 'A autenticação multifator pede um segundo fator [Decreto-Lei n.º 125/2025, artigo 27.º].',
   sources: ['Decreto-Lei n.º 125/2025, artigo 27.º'],
   notAnswered: false,
@@ -53,7 +53,6 @@ export const assistantAnswer = (): AssistantAnswer => ({
   generatedAt: '2026-12-02T10:00:00Z',
   consultantEmail: 'consultor@exemplo.pt',
 })
-
 
 const putCalls = (fn: ReturnType<typeof vi.fn>) =>
   fn.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')
