@@ -43,14 +43,6 @@ class AssessmentController(
     private val assigned: AssignedQuestionService,
 ) {
 
-    /**
-     * Walking skeleton: proves the plugin is wired end to end. Any role with an organization may call it
-     * (`plugins:read`). It is not `@TenantAgnostic`, so a registrant with no organization gets 403.
-     */
-    @RequiresPermission("plugins")
-    @GetMapping("/ping")
-    fun ping() = mapOf("plugin" to "assessment", "status" to "ok")
-
     @RequiresPermission("assessment", "start")
     @PostMapping("/assessments")
     @ResponseStatus(HttpStatus.CREATED)
