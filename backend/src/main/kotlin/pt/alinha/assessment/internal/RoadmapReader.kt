@@ -158,6 +158,18 @@ class RoadmapReader(
         return action
     }
 
+    /**
+     * The assessment of the default roadmap ([CurrentRoadmaps.of] without a framework, the one `GET /roadmap` shows and
+     * risks propose to) is validated (assessment#8); the client sees risks only then (alinha#240). That is the
+     * NIS2/QNRCS roadmap when there is one, else the newest of any framework. Another framework never gates it: a
+     * SOC-CMM submit does not hide a validated NIS2/QNRCS register, and a validated SOC-CMM roadmap does not open it
+     * while the NIS2/QNRCS one is a draft (ADR 0007). Within that framework only the current roadmap counts: every
+     * submission plans a new draft roadmap, so a new NIS2/QNRCS cycle hides the register from the client again, risks
+     * validated before included, until the consultant validates the new roadmap.
+     */
+    @Transactional(readOnly = true)
+    override fun isValidated(): Boolean = current.of(null)?.assessment?.status == AssessmentStatus.VALIDATED
+
     @Transactional(readOnly = true)
     override fun find(ids: Collection<UUID>): List<RoadmapActionRef> {
         if (ids.isEmpty()) return emptyList()
