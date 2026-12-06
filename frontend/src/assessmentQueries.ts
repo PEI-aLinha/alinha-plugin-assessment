@@ -4,12 +4,15 @@ import {
   answerPath,
   assessmentPath,
   ASSESSMENTS_PATH,
+  assignedAnswerPath,
+  assignedQuestionPath,
   KEYS,
   submitPath,
   type AnswerValue,
   type AssessmentDetail,
   type AssessmentPage,
   type AssessmentSummary,
+  type AssignedQuestion,
   type SavedAnswer,
   type StartAssessmentRequest,
 } from './api'
@@ -55,6 +58,33 @@ export function useSaveAnswer(assessmentId: string) {
     onError: (error) => {
       if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
         void queryClient.invalidateQueries({ queryKey: KEYS.detail(assessmentId) })
+      }
+    },
+  })
+}
+
+/** The question delegated to the analyst (assessment#37); an analyst cannot read the whole assessment. */
+export function useAssignedQuestion(assessmentId: string, questionId: string) {
+  return useApiQuery<AssignedQuestion>(KEYS.assigned(assessmentId, questionId), assignedQuestionPath(assessmentId, questionId))
+}
+
+/**
+ * Saves the answer to the delegated question, with the `version` the page showed, and puts it in the cached question.
+ * As in [useSaveAnswer], a 409 `ANSWER_CHANGED` reloads the question.
+ */
+export function useSaveAssignedAnswer(assessmentId: string, questionId: string) {
+  const queryClient = useQueryClient()
+  const key = [...KEYS.assigned(assessmentId, questionId), assignedQuestionPath(assessmentId, questionId)]
+  return useApiMutation<{ answer: AnswerValue; version: number }, SavedAnswer>({
+    method: 'PUT',
+    path: assignedAnswerPath(assessmentId, questionId),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<AssignedQuestion>(key, (old) =>
+        old && { ...old, question: { ...old.question, answer: saved.answer, answeredAt: saved.answeredAt, version: saved.version } })
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
+        void queryClient.invalidateQueries({ queryKey: KEYS.assigned(assessmentId, questionId) })
       }
     },
   })
