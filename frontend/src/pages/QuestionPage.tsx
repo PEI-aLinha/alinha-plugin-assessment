@@ -7,11 +7,14 @@ import type { AnswerValue, AssessmentDetail, AssignedQuestion, QuestionnaireQues
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
+import type { SectionReturn } from './SectionPage'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
 const OVERVIEW = '../../..'
 /** The organization plugin's task list, where an analyst reaches a delegated question from. */
 const TASKS = '../../../../tasks'
+/** Said when someone moves on from a question they left unanswered (assessment#29). */
+const SKIPPED = 'Pergunta deixada por responder. Pode voltar a ela na Avaliação.'
 const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
 
 /**
@@ -24,14 +27,19 @@ export function QuestionPage() {
   return can('assessment', 'read') ? <AssessmentQuestion /> : <AssignedQuestionPage />
 }
 
+/** The link at the top of the page; `prefix` is read only by screen readers. */
+function BackLink({ to, prefix, label, state }: { to: string; prefix: string; label: string; state?: SectionReturn }) {
+  return (
+    <Link to={to} relative="path" state={state} className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
+      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">{prefix}</span>{' '}{label}
+    </Link>
+  )
+}
+
 function AssessmentQuestion() {
   const { assessmentId = '', questionId = '' } = useParams()
   const detail = useAssessmentDetail(assessmentId)
-  const back = (
-    <Link to={OVERVIEW} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
-      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar à</span>{' '}Avaliação
-    </Link>
-  )
+  const back = <BackLink to={OVERVIEW} prefix="Voltar à" label="Avaliação" />
 
   if (detail.isError) return <>{back}<ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></>
   if (detail.isPending) return <SkeletonRows rows={4} label="A carregar a pergunta…" />
@@ -48,11 +56,15 @@ function AssessmentQuestion() {
   const step = questionnaire.steps[index]
   const prev = questionnaire.steps[index - 1]?.question.id
   const next = questionnaire.steps[index + 1]?.question.id
+  // Counted within the section (as#34): "Pergunta 3 de 12" reads better than "Pergunta 3 de 207".
+  const inSection = questionnaire.steps.filter((s) => s.section.id === step.section.id)
+  const position = inSection.findIndex((s) => s.question.id === questionId) + 1
 
   return (
     <>
-      {back}
-      <PageHeader title={`Pergunta ${index + 1} de ${questionnaire.total}`} subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`} />
+      {/* Back to the section's list, which puts the focus on this question again. */}
+      <BackLink to={`../../sections/${encodeURIComponent(step.section.id)}`} prefix="Voltar a" label={step.section.name} state={{ fromQuestion: questionId } satisfies SectionReturn} />
+      <PageHeader title={`Pergunta ${position} de ${step.section.total}`} subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`} />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
@@ -70,7 +82,7 @@ function AssignedQuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const assigned = useAssignedQuestion(assessmentId, questionId)
   const back = (
-    <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+    <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
       <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar a</span>{' '}As minhas tarefas
     </Link>
   )
@@ -140,9 +152,15 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
   const saving = saveState === 'saving'
   const go = (to: string) => void navigate(to, { relative: 'path' })
   const forward = next ? sibling(next) : OVERVIEW
+  // Moving on is never blocked by a missing answer, but it is said, so a skipped question is not forgotten (as#29).
+  // The cached assessment already has a saved choice: moving on waits for the save.
+  const goForward = () => {
+    if (editable && question.answer === null) toast.show(SKIPPED, 'info')
+    go(forward)
+  }
   useHoldWhileSaving(saveState)
   // Enter is "Seguinte" (or "Terminar"), except on a focused button or link, while typing or in a dialog.
-  useAnswerKeys({ enabled: !saving, onEnter: () => go(forward) })
+  useAnswerKeys({ enabled: !saving, onEnter: goForward })
 
   return (
     <Card className="flex flex-col gap-5 px-7 py-6 max-md:px-5">
@@ -163,7 +181,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
         <div className="flex flex-wrap justify-end gap-2">
           {editable && <Button variant="secondary" disabled={saving} onClick={() => { toast.show('Progresso guardado. Pode continuar quando quiser.', 'success'); go(OVERVIEW) }}>Guardar e continuar depois</Button>}
           {/* After the last question, out the same way as the other exits. */}
-          <Button disabled={saving} onClick={() => go(forward)}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
+          <Button disabled={saving} onClick={goForward}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
         </div>
       </div>
     </Card>
@@ -330,7 +348,7 @@ function Explanation({ question }: { question: QuestionnaireQuestion }) {
   return (
     <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
       <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
-      <p className="text-[0.875rem] leading-relaxed text-brand-soft">{question.explanation}</p>
+      <p className="text-[0.9375rem] leading-relaxed text-brand-soft">{question.explanation}</p>
       <div className="rounded-[12px] bg-brand px-4 py-3.5">
         <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
         <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{question.example}</p>

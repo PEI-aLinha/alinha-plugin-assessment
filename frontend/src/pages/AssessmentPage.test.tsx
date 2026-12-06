@@ -83,12 +83,13 @@ describe('AssessmentPage with an assessment', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/questions/ID.GA-1-B-Q1`))
   })
 
-  it('folds the list of sections when asked', async () => {
+  it('opens the list of sections on the one in progress (as#36)', async () => {
     renderAt(BASE, { host: { api: api() } })
 
+    expect(screen.queryByRole('list', { name: 'Secções da avaliação' })).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
 
-    expect(screen.queryByRole('list', { name: 'Secções da avaliação' })).not.toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Secções da avaliação' })).toBeInTheDocument()
   })
 
   it('says what happens after the answers, with the current step first (as#36)', async () => {
@@ -123,6 +124,16 @@ describe('AssessmentPage with an assessment', () => {
     renderAt(BASE, { host: { api } })
 
     expect(await screen.findByText('2 de 2 feitos')).toBeInTheDocument()
+  })
+
+  it('lists all the questions of a section on their own page (as#34)', async () => {
+    const { router } = renderAt(BASE, { host: { api: api() } })
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Identificar/ }))
+    fireEvent.click(screen.getByRole('link', { name: 'Ver todas as perguntas de Identificar' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/sections/ID`))
   })
 
   it('says when the assessment was submitted and only offers to see the answers', async () => {

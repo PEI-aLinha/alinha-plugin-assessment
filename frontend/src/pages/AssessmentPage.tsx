@@ -73,7 +73,12 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
         )}
         {draft && total > 0 && answered === total && <SubmitCard assessmentId={assessment.id} />}
 
-        <SectionsTable questionnaire={questionnaire} questionLink={questionLink} current={resume?.section.id} />
+        <SectionsTable
+          questionnaire={questionnaire}
+          questionLink={questionLink}
+          sectionLink={(id) => `${assessment.id}/sections/${encodeURIComponent(id)}`}
+          current={resume?.section.id}
+        />
       </div>
       <aside className="flex flex-col gap-4">
         {/* The progress card already counts the answers: this list holds what happens after them (as#36). */}
@@ -165,15 +170,16 @@ function ProgressCard({ to, label, children }: { to?: string; label: string; chi
 }
 
 /**
- * The sections, open on the one in progress so the person sees where they are without a click (as#36, as in the
- * prototype). The whole list folds away, and each row opens to its progress and links.
+ * The sections, folded by default (Inês's usability change). Opened, the list starts on the section in progress so the
+ * person sees where they are (as#36), and each row opens to its progress and links.
  */
-function SectionsTable({ questionnaire, questionLink, current }: {
+function SectionsTable({ questionnaire, questionLink, sectionLink, current }: {
   questionnaire: Questionnaire
   questionLink: (questionId: string) => string
+  sectionLink: (sectionId: string) => string
   current?: string
 }) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(current ?? null)
   const { sections, total } = questionnaire
   return (
@@ -209,11 +215,16 @@ function SectionsTable({ questionnaire, questionLink, current }: {
                 {isOpen && (
                   <div id={panel} className="flex flex-col gap-2.5 px-5 pb-4">
                     <ProgressBar value={section.answered} max={section.total} label={`Progresso de ${section.name}`} />
-                    {first && (
-                      <Link to={questionLink(first.question.id)} className="self-start text-sm font-bold text-brand hover:underline">
-                        {complete ? 'Ver respostas' : missing === 1 ? 'Responder à pergunta que falta' : `Responder às ${missing} que faltam`}{' '}<span className="sr-only">de {section.name}</span>
+                    <div className="flex flex-wrap gap-x-5 gap-y-1.5">
+                      {first && (
+                        <Link to={questionLink(first.question.id)} className="text-sm font-bold text-brand hover:underline">
+                          {complete ? 'Ver respostas' : missing === 1 ? 'Responder à pergunta que falta' : `Responder às ${missing} que faltam`}{' '}<span className="sr-only">de {section.name}</span>
+                        </Link>
+                      )}
+                      <Link to={sectionLink(section.id)} className="text-sm font-bold text-brand hover:underline">
+                        Ver todas as perguntas{' '}<span className="sr-only">de {section.name}</span>
                       </Link>
-                    )}
+                    </div>
                   </div>
                 )}
               </li>
