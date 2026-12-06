@@ -123,8 +123,9 @@ function SubmitCard({ assessmentId }: { assessmentId: string }) {
         toast.show('Avaliação submetida. A equipa de consultoria vai rever os resultados.', 'success')
         setConfirming(false)
       })
-      // The reason stays in the dialog, next to the button that failed (as#36).
-      .catch(() => {})
+      // The reason shows in the dialog, next to the button that failed (as#36), and in a toast too: the failure
+      // reloads the assessment, and if it was submitted elsewhere this card unmounts and takes the dialog with it.
+      .catch((error: unknown) => toast.show(errorMessage(error), 'error'))
   }
   const close = (open: boolean) => {
     if (submit.isPending) return

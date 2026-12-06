@@ -357,6 +357,9 @@ describe('AssessmentPage submit', () => {
 
     expect(await screen.findByText('A avaliação já foi submetida. As respostas já não podem ser alteradas.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submeter avaliação' })).not.toBeInTheDocument()
+    // The card and its dialog are gone with the reload: the reason must outlive them in a toast.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('A avaliação já foi submetida.')).toBeInTheDocument()
   })
 
   it('tells someone who cannot submit who does it', async () => {
