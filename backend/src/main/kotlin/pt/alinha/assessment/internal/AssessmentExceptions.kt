@@ -89,3 +89,9 @@ class RoadmapNotPlannedException : RuntimeException("Assessment has no roadmap")
 
 /** The client's people read the results only after the consultant validates them (assessment#8). */
 class ResultsUnderReviewException : RuntimeException("Results are under review by the consultant")
+
+/** The organization has no roadmap yet: no assessment was submitted. [onWrite]: the request wanted to add to it. */
+class RoadmapNotFoundException(val onWrite: Boolean = false) : RuntimeException("No roadmap yet")
+
+/** A proposed action's title is missing or not 5..1000 characters. */
+class InvalidProposalException : RuntimeException("Invalid proposed action")

@@ -45,11 +45,6 @@ class AssessmentController(
     private val assigned: AssignedQuestionService,
 ) {
 
-    /** Walking skeleton: proves the plugin is wired end to end. Every role may call it (`plugins:read`). */
-    @RequiresPermission("plugins")
-    @GetMapping("/ping")
-    fun ping() = mapOf("plugin" to "assessment", "status" to "ok")
-
     @RequiresPermission("assessment", "start")
     @PostMapping("/assessments")
     @ResponseStatus(HttpStatus.CREATED)

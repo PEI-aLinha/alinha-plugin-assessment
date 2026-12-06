@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@fix/risks-after-validation
     with:
       plugin-path: plugins/feature/assessment
       gradle-project: assessment

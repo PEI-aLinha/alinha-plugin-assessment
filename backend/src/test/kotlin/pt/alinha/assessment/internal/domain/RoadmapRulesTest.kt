@@ -53,27 +53,83 @@ class RoadmapRulesTest {
     }
 
     @Test
+    fun `the deadline day follows the Lisbon calendar`() {
+        // 23:30 UTC on 1 July is already 00:30 on 2 July in Lisbon (UTC+1): the deadline is 30 days after the 2nd.
+        val action = RoadmapRules.plan(
+            catalogue,
+            evaluation(catalogue, "A" to GAP),
+            Instant.parse("2026-07-01T23:30:00Z"),
+        ).single()
+
+        assertThat(action.dueOn).isEqualTo(LocalDate.parse("2026-08-01"))
+    }
+
+    @Test
     fun `no gaps, no actions`() {
         assertThat(plan("A" to COMPLIANT, "D" to COMPLIANT)).isEmpty()
     }
 
     @ParameterizedTest
     @CsvSource(
-        "true,GAP,HIGH",
-        "true,PARTIAL,MEDIUM",
-        "false,GAP,MEDIUM",
-        "false,PARTIAL,LOW",
+        "FOUNDATION,GAP,HIGH",
+        "FOUNDATION,PARTIAL,MEDIUM",
+        "UP_TO_TARGET,GAP,MEDIUM",
+        "UP_TO_TARGET,PARTIAL,LOW",
     )
-    fun `priority comes from the gap severity and whether the control is on the first level`(
-        onFirstLevel: Boolean, status: ControlStatus, expected: ActionPriority,
+    fun `priority comes from the gap severity and the target tier`(
+        tier: RoadmapRules.Tier, status: ControlStatus, expected: ActionPriority,
     ) {
-        assertThat(RoadmapRules.priority(onFirstLevel, status)).isEqualTo(expected)
+        assertThat(RoadmapRules.priority(tier, status)).isEqualTo(expected)
+    }
+
+    @ParameterizedTest
+    @CsvSource("FOUNDATION", "UP_TO_TARGET", "ABOVE_TARGET")
+    fun `a compliant control has no priority`(tier: RoadmapRules.Tier) {
+        assertThat(RoadmapRules.priority(tier, COMPLIANT)).isNull()
+    }
+
+    @ParameterizedTest
+    @CsvSource("GAP", "PARTIAL")
+    fun `a control above the target level has no priority`(status: ControlStatus) {
+        assertThat(RoadmapRules.priority(RoadmapRules.Tier.ABOVE_TARGET, status)).isNull()
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "basic,basic,FOUNDATION",
+        "basic,high,FOUNDATION",
+        "substantial,substantial,UP_TO_TARGET",
+        "substantial,high,UP_TO_TARGET",
+        "high,high,UP_TO_TARGET",
+        "substantial,basic,ABOVE_TARGET",
+        "high,substantial,ABOVE_TARGET",
+        "unknown,basic,UP_TO_TARGET",
+        "high,unknown,UP_TO_TARGET",
+    )
+    fun `the tier places the control's level against the target level`(
+        level: String, target: String, expected: RoadmapRules.Tier,
+    ) {
+        assertThat(RoadmapRules.tier(catalogue, level, target)).isEqualTo(expected)
     }
 
     @Test
-    fun `a compliant control has no priority`() {
-        assertThat(RoadmapRules.priority(true, COMPLIANT)).isNull()
-        assertThat(RoadmapRules.priority(false, COMPLIANT)).isNull()
+    fun `a basic gap comes before a substantial partial control`() {
+        val actions = RoadmapRules.plan(
+            catalogue, evaluation(catalogue, "B" to PARTIAL, "A" to GAP).copy(targetLevel = "substantial"), evaluatedAt,
+        )
+
+        assertThat(actions.map { it.controlId to it.priority })
+            .containsExactly("A" to ActionPriority.HIGH, "B" to ActionPriority.LOW)
+    }
+
+    @Test
+    fun `an assessment aiming at basic gets no actions for the levels above it`() {
+        val actions = RoadmapRules.plan(
+            catalogue, evaluation(catalogue, "A" to PARTIAL, "B" to GAP, "C" to GAP).copy(targetLevel = "basic"),
+            evaluatedAt,
+        )
+
+        assertThat(actions.map { it.controlId }).containsExactly("A")
     }
 
     @Test
