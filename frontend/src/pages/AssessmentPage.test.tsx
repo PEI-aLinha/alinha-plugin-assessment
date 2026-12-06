@@ -86,13 +86,17 @@ describe('AssessmentPage with an assessment', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/questions/ID.GA-1-B-Q1`))
   })
 
-  it('opens the list of sections on the one in progress (as#36)', async () => {
+  it('starts folded and, opened, expands the section in progress (as#36)', async () => {
     renderAt(BASE, { host: { api: api() } })
 
     expect(screen.queryByRole('list', { name: 'Secções da avaliação' })).not.toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
 
     expect(screen.getByRole('list', { name: 'Secções da avaliação' })).toBeInTheDocument()
+    // Governação has one answer of two: it is the section in progress, so it is the one expanded.
+    expect(screen.getByRole('button', { name: /^Governação/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('progressbar', { name: 'Progresso de Governação' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Identificar/ })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('says what happens after the answers, with the current step first (as#36)', async () => {
