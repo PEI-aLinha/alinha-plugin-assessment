@@ -30,8 +30,9 @@ describe('AssessmentPage with an assessment', () => {
     expect(screen.getByText('entidade importante')).toBeInTheDocument()
     expect(screen.getByText(/Classificação NIS2 indicativa/)).toBeInTheDocument()
     expect(screen.getByText(/as perguntas vão até ao nível substancial/)).toBeInTheDocument()
-    // Open, with the section in progress expanded, so the person sees where they are (as#36).
-    expect(screen.getByRole('progressbar', { name: 'Progresso de Governação' })).toBeInTheDocument()
+    // Collapsed until asked for.
+    expect(screen.queryByRole('list', { name: 'Secções da avaliação' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Perguntas por secção/ }))
     const sections = within(screen.getByRole('list', { name: 'Secções da avaliação' })).getAllByRole('button')
     expect(sections.map((b) => b.textContent?.trim())).toEqual(['Governação 1 por responder 1/2', 'Identificar 2 por responder 0/2', 'Proteger 1 por responder 0/1'])
     expect(screen.getByText('3 secções · 5 perguntas')).toBeInTheDocument()
@@ -66,7 +67,8 @@ describe('AssessmentPage with an assessment', () => {
   it('opens a section at its first unanswered question', async () => {
     const { router } = renderAt(BASE, { host: { api: api() } })
 
-    fireEvent.click(await screen.findByRole('button', { name: /Proteger/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Proteger/ }))
     expect(screen.getByRole('progressbar', { name: 'Progresso de Proteger' })).toHaveAttribute('aria-valuenow', '0')
     expect(screen.getByRole('button', { name: /Proteger.*1 por responder/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: /^Responder à pergunta que falta de Proteger/ }))
@@ -77,7 +79,8 @@ describe('AssessmentPage with an assessment', () => {
   it('says how many questions a section has left', async () => {
     const { router } = renderAt(BASE, { host: { api: api() } })
 
-    fireEvent.click(await screen.findByRole('button', { name: /Identificar/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Identificar/ }))
     fireEvent.click(screen.getByRole('link', { name: 'Responder às 2 que faltam de Identificar' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/questions/ID.GA-1-B-Q1`))
