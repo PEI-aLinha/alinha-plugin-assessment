@@ -20,6 +20,7 @@ dependencies {
     implementation(libs.spring.modulith.starter.core)
 
     testImplementation(libs.spring.boot.starter.test)
+    testImplementation(libs.jackson.module.kotlin) // RoadmapGoldenTest reads the core's stored evaluations
     // Integration tests: real core RBAC, tenant and audit beans on PostgreSQL (AssessmentTestApplication)
     testImplementation(libs.spring.boot.starter.webmvc.test)
     testImplementation(libs.spring.boot.starter.security.oauth2.resource.server)
