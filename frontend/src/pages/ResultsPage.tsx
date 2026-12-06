@@ -1,10 +1,9 @@
 import { Link } from 'react-router'
 import { ClipboardCheck, Hourglass } from 'lucide-react'
 import { formatPercent } from '@alinha/plugin-sdk'
-import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, SkeletonRows, StatCard } from '@alinha/ui'
+import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, SkeletonRows, StatCard } from '@alinha/ui'
 import { FRAMEWORK, type AssessmentDetail } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
-import { ProgressBar } from '../components/ProgressBar'
 import { buildResults, levelLabel, STATUS_LABEL, type AssessmentResults } from '../results'
 
 const header = (
