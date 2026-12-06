@@ -12,10 +12,11 @@ const TITLE = 'Avaliação'
 
 export const STATUS_LABEL: Record<AssessmentStatus, string> = {
   draft: 'Em curso',
-  // `evaluated` is internal (the engine ran): for the client it is still under the consultant's review (as#36).
-  submitted: 'Submetida · em revisão pela consultora',
-  evaluated: 'Submetida · em revisão pela consultora',
-  validated: 'Validada pela consultora',
+  // `submitted` and `evaluated` share a label on purpose: `evaluated` only means the Compliance Engine has run,
+  // which is internal. For the client both are the same thing, the consulting team still reviewing it (as#36).
+  submitted: 'Submetida · em revisão pela equipa de consultoria',
+  evaluated: 'Submetida · em revisão pela equipa de consultoria',
+  validated: 'Aprovada pela equipa de consultoria',
 }
 
 /** The NIS2 assessment: start it, or see the progress per section and continue where the user stopped. */
@@ -90,9 +91,10 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
           },
           {
             id: 'validate',
-            label: 'A consultora revê as respostas e valida o roadmap',
+            label: 'A equipa de consultoria revê as respostas e aprova o plano de ação',
             done: assessment.status === 'validated',
-            hint: 'Não precisa de fazer nada: é avisado quando terminar.',
+            // No notification exists for this yet: point to where the state shows instead of promising one.
+            hint: 'Não precisa de fazer nada. Pode consultar o estado aqui.',
           },
         ]} />
       </aside>
@@ -117,7 +119,7 @@ function SubmitCard({ assessmentId }: { assessmentId: string }) {
   const confirm = () => {
     submit.mutateAsync(undefined)
       .then(() => {
-        toast.show('Avaliação submetida. A consultora vai rever os resultados.', 'success')
+        toast.show('Avaliação submetida. A equipa de consultoria vai rever os resultados.', 'success')
         setConfirming(false)
       })
       // The reason stays in the dialog, next to the button that failed (as#36).
@@ -137,7 +139,7 @@ function SubmitCard({ assessmentId }: { assessmentId: string }) {
       <Button onClick={() => setConfirming(true)}>Submeter avaliação</Button>
       <Modal open={confirming} onOpenChange={close}
         title="Submeter a avaliação?"
-        description="Depois de submeter, as respostas ficam fechadas e já não podem ser alteradas. A consultora revê os resultados antes de os partilhar consigo."
+        description="Depois de submeter, as respostas ficam fechadas e já não podem ser alteradas. A equipa de consultoria revê os resultados antes de os partilhar consigo."
         footer={<>
           <Button variant="secondary" disabled={submit.isPending} onClick={() => close(false)}>Cancelar</Button>
           <Button loading={submit.isPending} onClick={confirm}>Submeter</Button>

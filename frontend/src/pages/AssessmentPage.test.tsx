@@ -103,16 +103,16 @@ describe('AssessmentPage with an assessment', () => {
     renderAt(BASE, { host: { api: api() } })
 
     const steps = within(await screen.findByRole('region', { name: 'Depois das suas respostas' })).getAllByRole('listitem')
-    expect(steps.map((s) => s.querySelector('p')?.textContent)).toEqual(['Submeter a avaliação', 'A consultora revê as respostas e valida o roadmap'])
+    expect(steps.map((s) => s.querySelector('p')?.textContent)).toEqual(['Submeter a avaliação', 'A equipa de consultoria revê as respostas e aprova o plano de ação'])
     expect(steps[0]).toHaveAttribute('aria-current', 'step')
     expect(steps[0]).toHaveTextContent('Fica disponível quando todas as perguntas tiverem resposta.')
   })
 
   it.each([
     ['draft', 'Em curso'],
-    ['submitted', 'Submetida · em revisão pela consultora'],
-    ['evaluated', 'Submetida · em revisão pela consultora'],
-    ['validated', 'Validada pela consultora'],
+    ['submitted', 'Submetida · em revisão pela equipa de consultoria'],
+    ['evaluated', 'Submetida · em revisão pela equipa de consultoria'],
+    ['validated', 'Aprovada pela equipa de consultoria'],
   ] as const)('says the status %s in plain words', async (status, label) => {
     const api = fakeApi({
       [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
@@ -294,7 +294,7 @@ describe('AssessmentPage submit', () => {
     expect(within(dialog).getByText(/as respostas ficam fechadas/)).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Submeter' }))
 
-    expect(await screen.findByText('Avaliação submetida. A consultora vai rever os resultados.')).toBeInTheDocument()
+    expect(await screen.findByText('Avaliação submetida. A equipa de consultoria vai rever os resultados.')).toBeInTheDocument()
     expect(await screen.findByText('A avaliação já foi submetida. As respostas já não podem ser alteradas.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Submeter avaliação' })).not.toBeInTheDocument()
     expect(calls).toHaveBeenCalledWith(submitPath(ASSESSMENT_ID), expect.objectContaining({ method: 'POST' }))
