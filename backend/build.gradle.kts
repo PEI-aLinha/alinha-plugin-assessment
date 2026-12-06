@@ -14,12 +14,15 @@ dependencies {
     implementation(project(":core"))
     // Risk & Assets' public API (risk levels) ranks the roadmap (risk-assets#6); only its `api` package is used.
     implementation(project(":risk-assets"))
+    // Its «api» only (TaskApi): an analyst answers the questions delegated to them as tasks (assessment#37).
+    implementation(project(":organization"))
 
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.modulith.starter.core)
 
     testImplementation(libs.spring.boot.starter.test)
+    testImplementation(libs.jackson.module.kotlin) // RoadmapGoldenTest reads the core's stored evaluations
     // Integration tests: real core RBAC, tenant and audit beans on PostgreSQL (AssessmentTestApplication)
     testImplementation(libs.spring.boot.starter.webmvc.test)
     testImplementation(libs.spring.boot.starter.security.oauth2.resource.server)

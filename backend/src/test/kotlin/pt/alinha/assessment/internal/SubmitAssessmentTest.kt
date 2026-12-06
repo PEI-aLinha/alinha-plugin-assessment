@@ -178,6 +178,26 @@ class SubmitAssessmentTest {
     }
 
     @Test
+    fun `the audit trail records the roadmap after the evaluation it is planned from`() {
+        val id = answeredAll()
+        submit(id).andExpect { status { isOk() } }
+
+        // Timestamps are compared instead of the row order: two events of one transaction may share a microsecond, and
+        // the id that would break the tie is random.
+        val history = jdbc.queryForList(
+            """select action, occurred_at from audit.audit_event
+               where (entity_id = ? or details->>'assessmentId' = ?)
+                 and action in ('assessment.submitted', 'assessment.evaluated', 'roadmap.generate')""",
+            id, id,
+        )
+        assertThat(history.map { it["action"] })
+            .containsExactlyInAnyOrder("assessment.submitted", "assessment.evaluated", "roadmap.generate")
+        val at = history.associate { it["action"] to it["occurred_at"] as java.sql.Timestamp }
+        assertThat(at.getValue("assessment.evaluated")).isAfterOrEqualTo(at.getValue("assessment.submitted"))
+        assertThat(at.getValue("roadmap.generate")).isAfterOrEqualTo(at.getValue("assessment.evaluated"))
+    }
+
+    @Test
     fun `a gap in a basic control is the first and most urgent action`() {
         val id = started()
         answer(id, "CTRL-A-Q1", "no")

@@ -1,6 +1,7 @@
 package pt.alinha.assessment.internal.domain
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -70,15 +71,65 @@ class RoadmapRulesTest {
 
     @ParameterizedTest
     @CsvSource(
-        "true,GAP,HIGH",
-        "true,PARTIAL,MEDIUM",
-        "false,GAP,MEDIUM",
-        "false,PARTIAL,LOW",
+        "FOUNDATION,GAP,HIGH",
+        "FOUNDATION,PARTIAL,MEDIUM",
+        "UP_TO_TARGET,GAP,MEDIUM",
+        "UP_TO_TARGET,PARTIAL,LOW",
     )
-    fun `priority comes from the gap severity and whether the control is on the first level`(
-        firstLevel: Boolean, status: ControlStatus, expected: ActionPriority,
+    fun `priority comes from the gap severity and the target tier`(
+        tier: RoadmapRules.Tier, status: ControlStatus, expected: ActionPriority,
     ) {
-        assertThat(RoadmapRules.priority(firstLevel, status)).isEqualTo(expected)
+        assertThat(RoadmapRules.priority(tier, status)).isEqualTo(expected)
+    }
+
+    @ParameterizedTest
+    @CsvSource("FOUNDATION", "UP_TO_TARGET", "ABOVE_TARGET")
+    fun `a compliant control has no priority`(tier: RoadmapRules.Tier) {
+        assertThat(RoadmapRules.priority(tier, COMPLIANT)).isNull()
+    }
+
+    @ParameterizedTest
+    @CsvSource("GAP", "PARTIAL")
+    fun `a control above the target level has no priority`(status: ControlStatus) {
+        assertThat(RoadmapRules.priority(RoadmapRules.Tier.ABOVE_TARGET, status)).isNull()
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "basic,basic,FOUNDATION",
+        "basic,high,FOUNDATION",
+        "substantial,substantial,UP_TO_TARGET",
+        "substantial,high,UP_TO_TARGET",
+        "high,high,UP_TO_TARGET",
+        "substantial,basic,ABOVE_TARGET",
+        "high,substantial,ABOVE_TARGET",
+        "unknown,basic,UP_TO_TARGET",
+        "high,unknown,UP_TO_TARGET",
+    )
+    fun `the tier places the control's level against the target level`(
+        level: String, target: String, expected: RoadmapRules.Tier,
+    ) {
+        assertThat(RoadmapRules.tier(catalogue, level, target)).isEqualTo(expected)
+    }
+
+    @Test
+    fun `a basic gap comes before a substantial partial control`() {
+        val actions = RoadmapRules.plan(
+            catalogue, evaluation(catalogue, "B" to PARTIAL, "A" to GAP).copy(targetLevel = "substantial"), evaluatedAt,
+        )
+
+        assertThat(actions.map { it.controlId to it.priority })
+            .containsExactly("A" to ActionPriority.HIGH, "B" to ActionPriority.LOW)
+    }
+
+    @Test
+    fun `an assessment aiming at basic gets no actions for the levels above it`() {
+        val actions = RoadmapRules.plan(
+            catalogue, evaluation(catalogue, "A" to PARTIAL, "B" to GAP, "C" to GAP).copy(targetLevel = "basic"),
+            evaluatedAt,
+        )
+
+        assertThat(actions.map { it.controlId }).containsExactly("A")
     }
 
     @Test
@@ -126,6 +177,15 @@ class RoadmapRulesTest {
         val action = RoadmapRules.plan(offScale, evaluation(offScale, "X" to GAP), evaluatedAt).single()
 
         assertThat(action.priority).isEqualTo(ActionPriority.MEDIUM)
+    }
+
+    @Test
+    fun `a gap on a control the catalogue does not have fails, rather than leaving it out of the roadmap`() {
+        val unknown = evaluation(catalogue, "A" to GAP).let { it.copy(controls = it.controls.map { c -> c.copy(controlId = "Z") }) }
+
+        assertThatThrownBy { RoadmapRules.plan(catalogue, unknown, evaluatedAt) }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("control Z")
     }
 
     @Test
