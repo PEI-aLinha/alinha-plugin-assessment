@@ -36,6 +36,14 @@ class QuestionNotInAssessmentException(
     val questionId: String,
 ) : RuntimeException("Question $questionId is not part of this assessment")
 
+/**
+ * The caller has no open `assessment-question` task for this question (assessment#37). Also for a question of another
+ * organization or one that does not exist, so an analyst learns nothing about the rest of the assessment.
+ */
+class QuestionNotAssignedException(
+    val questionId: String,
+) : RuntimeException("Question $questionId is not delegated to the caller")
+
 /** A valid answer value that this question does not offer (e.g. `unknown` on a yes/no question). */
 class AnswerNotOfferedException(
     val questionId: String,
@@ -70,3 +78,9 @@ class ResultsNotAvailableException : RuntimeException("Assessment has no results
 class InvalidPageException(
     val field: String,
 ) : RuntimeException("Query parameter $field is out of range")
+
+/** The organization has no roadmap yet: no assessment was submitted. [onWrite]: the request wanted to add to it. */
+class RoadmapNotFoundException(val onWrite: Boolean = false) : RuntimeException("No roadmap yet")
+
+/** A proposed action's title is missing or not 5..1000 characters. */
+class InvalidProposalException : RuntimeException("Invalid proposed action")

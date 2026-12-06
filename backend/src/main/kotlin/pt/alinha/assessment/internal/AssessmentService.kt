@@ -65,6 +65,7 @@ class AssessmentService(
     private val tenants: TenantContext,
     private val correlation: CorrelationContext,
     private val events: ApplicationEventPublisher,
+    private val roadmaps: RoadmapService,
     transactionManager: PlatformTransactionManager,
 ) {
     private val log = LoggerFactory.getLogger(AssessmentService::class.java)
@@ -166,8 +167,9 @@ class AssessmentService(
 
     /**
      * Freezes the answers and has the Compliance Engine compute the results (assessment#5, FR10): draft -> submitted
-     * -> evaluated in this one transaction, each step audited (RNF04) and published as an event. The row lock makes
-     * a concurrent answer or second submit wait, and then fail on the status.
+     * -> evaluated in this one transaction, each step audited (RNF04) and published as an event. The remediation
+     * roadmap is planned in the same transaction (assessment#6). The row lock makes a concurrent answer or second
+     * submit wait, and then fail on the status.
      */
     @Transactional
     fun submit(id: UUID): AssessmentSummary {
@@ -217,6 +219,7 @@ class AssessmentService(
                 "coverage" to evaluation.coverage,
             ),
         )
+        roadmaps.plan(id, questionnaire.catalogue, evaluation, now)
         events.publishEvent(
             AssessmentEvaluated(
                 tenant, correlation.current(), id, assessment.framework, assessment.catalogueVersion, now,
@@ -273,9 +276,17 @@ class AssessmentService(
      * [AnswerChangedException] (as#38); null skips the check (older clients).
      */
     @Transactional
-    fun saveAnswer(id: UUID, questionId: String, answer: Answer, seenVersion: Int? = null): SavedAnswer {
+    fun saveAnswer(
+        id: UUID,
+        questionId: String,
+        answer: Answer,
+        seenVersion: Int? = null,
+        /** Runs once the row lock is held, before anything is read or written: a caller's last authorization check. */
+        whileLocked: () -> Unit = {},
+    ): SavedAnswer {
         // The row lock makes answers (and, later, the submit) of one assessment run one at a time.
         val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
+        whileLocked()
         if (!assessment.status.acceptsAnswers) throw AssessmentNotEditableException(assessment.status)
         val questionnaire = questionnaire(assessment)
         val question = questionnaire.question(questionId) ?: throw QuestionNotInAssessmentException(questionId)
@@ -325,19 +336,7 @@ class AssessmentService(
                     questionnaire.catalogue.levels[questionnaire.catalogue.levelIndex(control.level)],
                 ),
                 technical = control.technical,
-                questions = control.questions.map { question ->
-                    val answer = saved[question.id]
-                    QuestionView(
-                        id = question.id,
-                        text = question.text,
-                        explanation = question.explanation,
-                        example = question.example,
-                        options = question.answers,
-                        answer = answer?.value,
-                        answeredAt = answer?.answeredAt,
-                        version = answer?.version ?: 0,
-                    )
-                },
+                questions = control.questions.map { question -> question.toView(saved[question.id]) },
             )
         }
         return AssessmentDetail(
