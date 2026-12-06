@@ -1,9 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
-import { Badge, EmptyState, ErrorState, PageHeader, SkeletonRows } from '@alinha/ui'
+import { Badge, EmptyState, ErrorState, PageHeader, ProgressBar, SkeletonRows } from '@alinha/ui'
 import { useAssessmentDetail } from '../assessmentQueries'
-import { ProgressBar } from '../components/ProgressBar'
 import { ANSWER_LABEL, buildQuestionnaire } from '../questionnaire'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/sections/:sectionId`). */

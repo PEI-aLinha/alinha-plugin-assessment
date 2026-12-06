@@ -46,6 +46,7 @@ export default definePlugin({
     ],
   },
   nav: [
-    { label: 'Avaliação', path: 'assessment', area: 'client', icon: ClipboardCheck, resource: 'assessment', action: 'start', order: 30 },
+    // `start` is held by the Designated Officer only: the analyst answers the questions of a task, not the assessment (alinha#209).
+    { label: 'Avaliação', path: 'assessment', area: 'client', icon: ClipboardCheck, resource: 'assessment', action: 'start', order: 30, mobileOrder: 20 },
   ],
 })

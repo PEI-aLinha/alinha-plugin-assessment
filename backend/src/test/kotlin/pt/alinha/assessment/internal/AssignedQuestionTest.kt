@@ -93,7 +93,7 @@ class AssignedQuestionTest {
 
     private fun auditActions(): List<String> = jdbc.queryForList(
         "select action from audit.audit_event where entity_id = ? order by occurred_at, id", String::class.java, id,
-    )
+    ).filterNotNull()
 
     @Test
     fun `an analyst cannot list or open the whole assessment, nor answer through it`() {
