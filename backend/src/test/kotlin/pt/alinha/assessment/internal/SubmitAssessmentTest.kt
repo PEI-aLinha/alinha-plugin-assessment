@@ -164,12 +164,13 @@ class SubmitAssessmentTest {
         assertThat(action["due_on"]).isEqualTo(generatedOn.plusDays(180).toString())
 
         val audited = jdbc.queryForMap(
-            """select entity_type, details->>'assessmentId' as assessment, details->>'actions' as actions
+            """select entity_type, details::text as details
                from audit.audit_event where action = 'roadmap.generate' and details->>'assessmentId' = ?""",
             id,
         )
         assertThat(audited["entity_type"]).isEqualTo("roadmap")
-        assertThat(audited["actions"]).isEqualTo("1")
+        // The number of actions is the number of controls not compliant: kept out until validation (assessment#8).
+        assertThat(audited["details"] as String).doesNotContain("actions")
 
         val tenants = jdbc.queryForList(
             """select r.tenant_id from assessment.roadmap r where r.assessment_id = ?::uuid
