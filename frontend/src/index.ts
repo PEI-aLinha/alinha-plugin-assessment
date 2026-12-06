@@ -2,6 +2,7 @@ import { definePlugin } from '@alinha/plugin-sdk'
 import { ClipboardCheck } from 'lucide-react'
 import { AssessmentPage } from './pages/AssessmentPage'
 import { QuestionPage } from './pages/QuestionPage'
+import { ResultsPage } from './pages/ResultsPage'
 
 /**
  * The plugin's frontend entry point. The shell reads this object and mounts
@@ -12,8 +13,11 @@ import { QuestionPage } from './pages/QuestionPage'
  * (UI requirement in the technical report). Paths are in English.
  *
  * The overview (start, progress, submit) is the Designated Officer's page: it needs `assessment:start`, which an
- * analyst lacks. An analyst still reaches the question a task delegates to them, which needs `assessment:answer`
- * (alinha#209).
+ * analyst lacks (alinha#209).
+ *
+ * The question route names no permission on purpose: it serves the Designated Officer (`assessment:answer`) and the
+ * analyst a task delegates it to (`assessment:answer-assigned`), and a route takes only one permission. The page picks
+ * the view on `assessment:read`, and the endpoints enforce each permission (assessment#37).
  *
  * shortcut: `assessment:start` stands for the Designated Officer's profile, since only that permission separates it
  * from the analyst today, although the overview also shows progress and submits. Revisit it first when a read-only
@@ -25,9 +29,12 @@ export default definePlugin({
   routes: {
     client: [
       { path: 'assessment', handle: { title: 'Avaliação', resource: 'assessment', action: 'start' }, Component: AssessmentPage },
+      // The Designated Officer's results (#9): the same gate as the overview in assessment#42 (`assessment:start`,
+      // which an analyst lacks), as every route must name its permission (alinha#209).
+      { path: 'assessment/results', handle: { title: 'Resultados', resource: 'assessment', action: 'start' }, Component: ResultsPage },
       {
         path: 'assessment/:assessmentId/questions/:questionId',
-        handle: { title: 'Avaliação', resource: 'assessment', action: 'answer' },
+        handle: { title: 'Avaliação' },
         Component: QuestionPage,
       },
     ],

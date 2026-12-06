@@ -4,15 +4,19 @@ import {
   answerPath,
   assessmentPath,
   ASSESSMENTS_PATH,
+  assignedAnswerPath,
+  assignedQuestionPath,
   KEYS,
   submitPath,
   type AnswerValue,
   type AssessmentDetail,
   type AssessmentPage,
   type AssessmentSummary,
+  type AssignedQuestion,
   type SavedAnswer,
   type StartAssessmentRequest,
 } from './api'
+import { RESULTS_KEY, resultsPath, type AssessmentResults } from './results'
 
 export function useAssessmentList() {
   return useApiQuery<AssessmentPage>(KEYS.list, ASSESSMENTS_PATH)
@@ -24,6 +28,14 @@ export function useAssessmentDetail(id: string | undefined) {
 
 /** The answer changed since the version the page sent (as#38). */
 export const ANSWER_CHANGED = 'ANSWER_CHANGED'
+
+/**
+ * The engine's results of one assessment. Only asked for once the consultant validated it: before that the client
+ * is shown "em revisão" and no numbers (assessment#8, #9).
+ */
+export function useAssessmentResults(id: string | undefined, enabled: boolean) {
+  return useApiQuery<AssessmentResults>(RESULTS_KEY(id ?? ''), resultsPath(id ?? ''), { enabled: !!id && enabled })
+}
 
 /** useApiQuery adds the path to the key: this is the full key of one assessment's detail. */
 const detailKey = (id: string) => [...KEYS.detail(id), assessmentPath(id)]
@@ -55,6 +67,33 @@ export function useSaveAnswer(assessmentId: string) {
     onError: (error) => {
       if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
         void queryClient.invalidateQueries({ queryKey: KEYS.detail(assessmentId) })
+      }
+    },
+  })
+}
+
+/** The question delegated to the analyst (assessment#37); an analyst cannot read the whole assessment. */
+export function useAssignedQuestion(assessmentId: string, questionId: string) {
+  return useApiQuery<AssignedQuestion>(KEYS.assigned(assessmentId, questionId), assignedQuestionPath(assessmentId, questionId))
+}
+
+/**
+ * Saves the answer to the delegated question, with the `version` the page showed, and puts it in the cached question.
+ * As in [useSaveAnswer], a 409 `ANSWER_CHANGED` reloads the question.
+ */
+export function useSaveAssignedAnswer(assessmentId: string, questionId: string) {
+  const queryClient = useQueryClient()
+  const key = [...KEYS.assigned(assessmentId, questionId), assignedQuestionPath(assessmentId, questionId)]
+  return useApiMutation<{ answer: AnswerValue; version: number }, SavedAnswer>({
+    method: 'PUT',
+    path: assignedAnswerPath(assessmentId, questionId),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<AssignedQuestion>(key, (old) =>
+        old && { ...old, question: { ...old.question, answer: saved.answer, answeredAt: saved.answeredAt, version: saved.version } })
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
+        void queryClient.invalidateQueries({ queryKey: KEYS.assigned(assessmentId, questionId) })
       }
     },
   })

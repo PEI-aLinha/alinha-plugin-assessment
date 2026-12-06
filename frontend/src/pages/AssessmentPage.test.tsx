@@ -136,6 +136,37 @@ describe('AssessmentPage with an assessment', () => {
     expect(screen.getByRole('link', { name: 'Ver respostas' })).toBeInTheDocument()
   })
 
+  it.each([
+    ['submitted', 'Ver o estado dos resultados'],
+    ['validated', 'Ver resultados'],
+  ] as const)('once %s, links to the results page', async (status, name) => {
+    const { router } = renderAt(BASE, {
+      host: {
+        api: fakeApi({
+          [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+          [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail({ status }),
+        }),
+      },
+    })
+
+    fireEvent.click(await screen.findByRole('link', { name }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/results`))
+  })
+
+  it('a draft has no link to the results yet', async () => {
+    renderAt(BASE, {
+      host: {
+        api: fakeApi({
+          [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+          [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail(),
+        }),
+      },
+    })
+
+    expect(await screen.findByText(/de 5 perguntas respondidas/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /resultados/ })).not.toBeInTheDocument()
+  })
+
   it('shows an error with a retry when the list fails', async () => {
     const failing = vi.fn()
       .mockRejectedValueOnce(new ApiError(500, ASSESSMENTS_PATH))

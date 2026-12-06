@@ -19,6 +19,8 @@ interface AssessmentRepository : Repository<AssessmentEntity, UUID> {
 
     fun findOneById(id: UUID): AssessmentEntity?
 
+    fun findAllByIdIn(ids: Collection<UUID>): List<AssessmentEntity>
+
     /** Locks the row: answers and, later, the submit of the same assessment run one at a time. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     fun findForUpdateById(id: UUID): AssessmentEntity?
