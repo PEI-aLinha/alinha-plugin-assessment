@@ -15,14 +15,15 @@ class AssessmentPlugin : AlinhaPlugin {
         version = "0.1.0",
         publishes = setOf("AssessmentSubmitted", "AssessmentEvaluated"),
         consumes = setOf(),
-        permissions = setOf(READ, START, ANSWER, ANSWER_ASSIGNED, SUBMIT, REVIEW),
+        permissions = setOf(READ, START, ANSWER, ANSWER_ASSIGNED, SUBMIT, REVIEW, ROADMAP_READ, ROADMAP_EDIT),
         rolePermissions = mapOf(
             "responsible" to setOf(READ, START, ANSWER, SUBMIT),
             // Analysts never open the whole assessment: they read and answer only the questions the Designated
             // Officer delegated to them as tasks (assessment#37, PRODUCT.md "sees only the tasks assigned to him").
             "analyst" to setOf(ANSWER_ASSIGNED),
             // The consultant sees the computed results before the client does (assessment#5, #8).
-            "consultant" to setOf(READ, REVIEW),
+            // The consultant reads and extends the roadmap; the client reads it once validated (assessment#8).
+            "consultant" to setOf(READ, REVIEW, ROADMAP_READ, ROADMAP_EDIT),
         ),
     )
 
@@ -34,5 +35,7 @@ class AssessmentPlugin : AlinhaPlugin {
         const val ANSWER_ASSIGNED = "assessment:answer-assigned"
         const val SUBMIT = "assessment:submit"
         const val REVIEW = "assessment:review"
+        const val ROADMAP_READ = "roadmap:read"
+        const val ROADMAP_EDIT = "roadmap:edit"
     }
 }

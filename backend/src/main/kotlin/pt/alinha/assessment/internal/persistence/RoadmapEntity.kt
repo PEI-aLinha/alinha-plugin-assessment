@@ -32,13 +32,16 @@ class RoadmapActionEntity(
     @Id val id: UUID,
     @Column(name = "roadmap_id", updatable = false) val roadmapId: UUID,
     @Column(updatable = false) val position: Int,
-    @Column(name = "control_id", updatable = false) val controlId: String,
+    /** Null for a proposed action, which closes no catalogue control. */
+    @Column(name = "control_id", updatable = false) val controlId: String?,
     @Column(updatable = false) val title: String,
     @Enumerated(EnumType.STRING) @Column(updatable = false) val priority: ActionPriority,
     @Enumerated(EnumType.STRING) @Column(updatable = false) val owner: ActionOwner,
-    @Column(name = "due_on", updatable = false) val dueOn: LocalDate,
+    @Column(name = "due_on", updatable = false) val dueOn: LocalDate?,
     /** JSON array of strings. */
     @JdbcTypeCode(SqlTypes.JSON) @Column(name = "legal_references", updatable = false) val legalReferences: String,
     /** JSON array of strings. */
     @JdbcTypeCode(SqlTypes.JSON) @Column(updatable = false) val evidence: String,
+    /** Proposed by a consultant (for example from the risk register), not planned from the catalogue. */
+    @Column(updatable = false) val proposed: Boolean = false,
 ) : TenantOwnedEntity()

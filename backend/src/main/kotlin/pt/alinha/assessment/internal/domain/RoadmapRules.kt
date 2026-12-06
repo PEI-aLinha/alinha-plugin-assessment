@@ -5,7 +5,10 @@ import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Evaluation
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
+import java.time.ZoneId
+
+/** Deadlines are the client's calendar days, not UTC: a submission at 00:30 in Lisbon is already the next day. */
+private val LISBON: ZoneId = ZoneId.of("Europe/Lisbon")
 
 /** How urgent an action is, with the days it gets to be done. The roadmap sorts by [days], never by enum order. */
 enum class ActionPriority(val days: Long) { HIGH(30), MEDIUM(90), LOW(180) }
@@ -31,7 +34,7 @@ data class PlannedAction(
  * involved (RNF05); the AI recommendations come on top of it (assessment#7) and the consultant validates the whole
  * (assessment#8). [VERSION] is stored with each roadmap, so a roadmap can always be explained.
  *
- * Not yet: raising the priority with the risk levels of Risk & Assets, whose public API has no risks yet.
+ * The risk register raises actions on top of this order when the roadmap is read ([RoadmapRanking]).
  */
 object RoadmapRules {
     const val VERSION = "roadmap-rules/1"
@@ -91,7 +94,7 @@ object RoadmapRules {
     fun plan(catalogue: Catalogue, evaluation: Evaluation, evaluatedAt: Instant): List<PlannedAction> {
         val controls = catalogue.controls.associateBy { it.id }
         val catalogueOrder = catalogue.controls.withIndex().associate { (index, control) -> control.id to index }
-        val evaluationDay = LocalDate.ofInstant(evaluatedAt, ZoneOffset.UTC)
+        val evaluationDay = LocalDate.ofInstant(evaluatedAt, LISBON)
         return evaluation.controls
             .mapNotNull { evaluated ->
                 val control = checkNotNull(controls[evaluated.controlId]) {

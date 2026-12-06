@@ -12,6 +12,8 @@ dependencies {
 
     implementation(project(":plugin-api"))
     implementation(project(":core"))
+    // Risk & Assets' public API (risk levels) ranks the roadmap (risk-assets#6); only its `api` package is used.
+    implementation(project(":risk-assets"))
     // Its «api» only (TaskApi): an analyst answers the questions delegated to them as tasks (assessment#37).
     implementation(project(":organization"))
 

@@ -53,6 +53,18 @@ class RoadmapRulesTest {
     }
 
     @Test
+    fun `the deadline day follows the Lisbon calendar`() {
+        // 23:30 UTC on 1 July is already 00:30 on 2 July in Lisbon (UTC+1): the deadline is 30 days after the 2nd.
+        val action = RoadmapRules.plan(
+            catalogue,
+            evaluation(catalogue, "A" to GAP),
+            Instant.parse("2026-07-01T23:30:00Z"),
+        ).single()
+
+        assertThat(action.dueOn).isEqualTo(LocalDate.parse("2026-08-01"))
+    }
+
+    @Test
     fun `no gaps, no actions`() {
         assertThat(plan("A" to COMPLIANT, "D" to COMPLIANT)).isEmpty()
     }

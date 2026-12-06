@@ -10,6 +10,8 @@ import pt.alinha.assessment.internal.AnswerNotOfferedException
 import pt.alinha.assessment.internal.AssessmentAlreadyOpenException
 import pt.alinha.assessment.internal.AssessmentIncompleteException
 import pt.alinha.assessment.internal.ResultsNotAvailableException
+import pt.alinha.assessment.internal.InvalidProposalException
+import pt.alinha.assessment.internal.RoadmapNotFoundException
 import pt.alinha.assessment.internal.AssessmentNotEditableException
 import pt.alinha.assessment.internal.AssessmentNotFoundException
 import pt.alinha.assessment.internal.CatalogueNotFoundException
@@ -122,6 +124,18 @@ class AssessmentProblems {
     fun resultsNotAvailable(e: ResultsNotAvailableException) = problem(
         HttpStatus.CONFLICT, "RESULTS_NOT_AVAILABLE", "Esta avaliação ainda não tem resultados.",
     )
+
+    /** `404` when reading; `409` when proposing an action, since the request itself is fine. */
+    @ExceptionHandler
+    fun noRoadmap(e: RoadmapNotFoundException) = problem(
+        if (e.onWrite) HttpStatus.CONFLICT else HttpStatus.NOT_FOUND, "ROADMAP_NOT_FOUND",
+        "Ainda não há roadmap: a avaliação tem de ser submetida primeiro.",
+    )
+
+    @ExceptionHandler
+    fun invalidProposal(e: InvalidProposalException) =
+        problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA)
+            .apply { setProperty("errors", listOf(error("title", "Descreva a ação em poucas palavras."))) }
 
     private fun problem(status: HttpStatus, code: String, detail: String) =
         ProblemDetail.forStatusAndDetail(status, detail).apply { setProperty("code", code) }

@@ -14,11 +14,14 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/risk-roadmap-link
     with:
       plugin-path: plugins/feature/assessment
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
+      # Coordinated change with alinha#198 (core RoadmapActions, roadmap contract, risk-assets#6). Once it is merged,
+      # set this and `uses:` above back to main, before this PR merges.
+      main-ref: feat/risk-roadmap-link
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

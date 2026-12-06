@@ -11,10 +11,19 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.transaction.annotation.Transactional
 import org.testcontainers.postgresql.PostgreSQLContainer
 import pt.alinha.assessment.AssessmentPlugin
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.assessment.internal.web.AssessmentProblems
+import pt.alinha.assessment.internal.web.RoadmapController
+import pt.alinha.core.tenant.TenantContext
+import pt.alinha.pluginapi.TenantId
+import pt.alinha.riskassets.api.LinkedRisk
+import pt.alinha.riskassets.api.RiskAssetsApi
+import pt.alinha.riskassets.api.RiskLevel
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import pt.alinha.core.access.internal.AccessWebConfig
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
@@ -25,7 +34,6 @@ import pt.alinha.core.compliance.ApplicabilityRules
 import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.compliance.ControlRules
 import pt.alinha.core.registry.PluginRegistry
-import pt.alinha.core.tenant.TenantContext
 import pt.alinha.core.tenant.internal.CorrelationIdFilter
 import pt.alinha.core.tenant.internal.HibernateTenantResolver
 import pt.alinha.core.tenant.internal.JwtTenantContext
@@ -53,10 +61,13 @@ import tools.jackson.databind.json.JsonMapper
     AuditActor::class, JpaAuditTrail::class,
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, RoadmapService::class,
-    AssessmentController::class,
-    AssessmentProblems::class, AssessmentEvaluationResults::class,
+    AssessmentController::class, AssessmentProblems::class, RoadmapReader::class, CurrentRoadmaps::class,
+    RoadmapController::class, AssessmentEvaluationResults::class,
 )
 class AssessmentTestApplication {
+    @Bean
+    fun fakeRiskRegister(tenants: TenantContext) = FakeRiskRegister(tenants)
+
     @Bean
     fun fakeApplicabilityQuery(rules: ApplicabilityRules, json: JsonMapper, tenants: TenantContext) =
         FakeApplicabilityQuery(rules, json, tenants)
@@ -96,4 +107,46 @@ object AssessmentDatabase {
         // The test catalogues, not the main repo's frameworks/ folder.
         registry.add("alinha.frameworks.dir") { ClassPathResource("frameworks").file.absolutePath }
     }
+}
+/**
+ * Risk & Assets' public API without Risk & Assets: tests link risks to actions with [link]. Answers for the current
+ * tenant only, like the real one; [failing] makes it throw, [crashing] with an Error. Read-only transactional like RiskAssetsApiService, so
+ * a failure would mark a caller's transaction rollback-only the same way.
+ */
+@Transactional(readOnly = true)
+class FakeRiskRegister(private val tenants: TenantContext) : RiskAssetsApi {
+    private val byAction = ConcurrentHashMap<TenantId, Map<UUID, List<LinkedRisk>>>()
+    private val byControl = ConcurrentHashMap<TenantId, Map<String, RiskLevel>>()
+    @Volatile var failing = false
+    @Volatile var crashing = false
+
+    fun link(tenant: UUID, action: UUID, level: RiskLevel, title: String = "Ransomware"): UUID {
+        val risk = LinkedRisk(UUID.randomUUID(), level, title, null)
+        byAction.merge(TenantId(tenant), mapOf(action to listOf(risk))) { a, b ->
+            a + b.mapValues { (id, risks) -> a[id].orEmpty() + risks }
+        }
+        return risk.riskId
+    }
+
+    fun linkControl(tenant: UUID, controlId: String, level: RiskLevel) {
+        byControl.merge(TenantId(tenant), mapOf(controlId to level)) { a, b -> a + b }
+    }
+
+    fun reset(tenant: UUID) {
+        byAction.remove(TenantId(tenant))
+        byControl.remove(TenantId(tenant))
+    }
+
+    override fun risksByAction(): Map<UUID, List<LinkedRisk>> {
+        if (crashing) throw AssertionError("not a failure of the register")
+        check(!failing) { "risk register down" }
+        return byAction[tenants.current()].orEmpty()
+    }
+
+    override fun levelsByControl(): Map<String, RiskLevel> {
+        check(!failing) { "risk register down" }
+        return byControl[tenants.current()].orEmpty()
+    }
+
+    override fun levelsByAsset(): Map<UUID, RiskLevel> = emptyMap()
 }
