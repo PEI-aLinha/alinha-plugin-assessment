@@ -2,6 +2,7 @@ import { definePlugin } from '@alinha/plugin-sdk'
 import { ClipboardCheck } from 'lucide-react'
 import { AssessmentPage } from './pages/AssessmentPage'
 import { QuestionPage } from './pages/QuestionPage'
+import { SectionPage } from './pages/SectionPage'
 import { ResultsPage } from './pages/ResultsPage'
 
 /**
@@ -32,6 +33,11 @@ export default definePlugin({
       // The Designated Officer's results (#9): the same gate as the overview in assessment#42 (`assessment:start`,
       // which an analyst lacks), as every route must name its permission (alinha#209).
       { path: 'assessment/results', handle: { title: 'Resultados', resource: 'assessment', action: 'start' }, Component: ResultsPage },
+      {
+        path: 'assessment/:assessmentId/sections/:sectionId',
+        handle: { title: 'Avaliação', resource: 'assessment', action: 'start' },
+        Component: SectionPage,
+      },
       {
         path: 'assessment/:assessmentId/questions/:questionId',
         handle: { title: 'Avaliação' },
