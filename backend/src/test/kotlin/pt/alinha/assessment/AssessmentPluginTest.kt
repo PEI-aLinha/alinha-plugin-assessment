@@ -28,7 +28,8 @@ class AssessmentPluginTest {
     }
 
     @Test
-    fun `publishes the submit and evaluation events`() {
-        assertThat(AssessmentPlugin().manifest.publishes).containsExactlyInAnyOrder("AssessmentSubmitted", "AssessmentEvaluated")
+    fun `publishes the submit, evaluation and validation events`() {
+        assertThat(AssessmentPlugin().manifest.publishes)
+            .containsExactlyInAnyOrder("AssessmentSubmitted", "AssessmentEvaluated", "RoadmapValidated")
     }
 }
