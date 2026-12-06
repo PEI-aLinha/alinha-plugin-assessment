@@ -276,9 +276,17 @@ class AssessmentService(
      * [AnswerChangedException] (as#38); null skips the check (older clients).
      */
     @Transactional
-    fun saveAnswer(id: UUID, questionId: String, answer: Answer, seenVersion: Int? = null): SavedAnswer {
+    fun saveAnswer(
+        id: UUID,
+        questionId: String,
+        answer: Answer,
+        seenVersion: Int? = null,
+        /** Runs once the row lock is held, before anything is read or written: a caller's last authorization check. */
+        whileLocked: () -> Unit = {},
+    ): SavedAnswer {
         // The row lock makes answers (and, later, the submit) of one assessment run one at a time.
         val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
+        whileLocked()
         if (!assessment.status.acceptsAnswers) throw AssessmentNotEditableException(assessment.status)
         val questionnaire = questionnaire(assessment)
         val question = questionnaire.question(questionId) ?: throw QuestionNotInAssessmentException(questionId)
@@ -328,19 +336,7 @@ class AssessmentService(
                     questionnaire.catalogue.levels[questionnaire.catalogue.levelIndex(control.level)],
                 ),
                 technical = control.technical,
-                questions = control.questions.map { question ->
-                    val answer = saved[question.id]
-                    QuestionView(
-                        id = question.id,
-                        text = question.text,
-                        explanation = question.explanation,
-                        example = question.example,
-                        options = question.answers,
-                        answer = answer?.value,
-                        answeredAt = answer?.answeredAt,
-                        version = answer?.version ?: 0,
-                    )
-                },
+                questions = control.questions.map { question -> question.toView(saved[question.id]) },
             )
         }
         return AssessmentDetail(

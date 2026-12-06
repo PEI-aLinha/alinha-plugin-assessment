@@ -16,6 +16,7 @@ import pt.alinha.assessment.internal.CatalogueNotFoundException
 import pt.alinha.assessment.internal.FrameworkNotInScopeException
 import pt.alinha.assessment.internal.InvalidFrameworkException
 import pt.alinha.assessment.internal.InvalidPageException
+import pt.alinha.assessment.internal.QuestionNotAssignedException
 import pt.alinha.assessment.internal.QuestionNotInAssessmentException
 import pt.alinha.assessment.internal.ScopeNotAnsweredException
 import tools.jackson.core.JacksonException
@@ -82,6 +83,10 @@ class AssessmentProblems {
     @ExceptionHandler
     fun questionNotInAssessment(e: QuestionNotInAssessmentException) =
         problem(HttpStatus.NOT_FOUND, "QUESTION_NOT_IN_ASSESSMENT", "Esta pergunta não faz parte desta avaliação.")
+
+    @ExceptionHandler
+    fun questionNotAssigned(e: QuestionNotAssignedException) =
+        problem(HttpStatus.NOT_FOUND, "QUESTION_NOT_ASSIGNED", "Esta pergunta não lhe foi atribuída.")
 
     @ExceptionHandler
     fun answerNotOffered(e: AnswerNotOfferedException) =

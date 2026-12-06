@@ -305,12 +305,13 @@ class AnswerAndResumeTest {
     }
 
     @Test
-    fun `an analyst can answer but not start, a consultant can only read`() {
+    fun `an analyst can neither answer the whole assessment nor start one, a consultant can only read`() {
         val id = started()
         val analyst = "analyst.${UUID.randomUUID()}.$tenant"
         val consultant = "consultant.${UUID.randomUUID()}.$tenant"
 
-        answer(id, "CTRL-A-Q1", "yes", token = analyst).andExpect { status { isOk() } }
+        // Only the questions delegated to them, through assigned-questions (AssignedQuestionTest).
+        answer(id, "CTRL-A-Q1", "yes", token = analyst).andExpect { status { isForbidden() } }
         mvc.post(ASSESSMENTS) {
             header("Authorization", "Bearer $analyst")
             contentType = MediaType.APPLICATION_JSON
