@@ -1,46 +1,43 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
-import { errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
+import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, PageHeader, RadioGroup, SkeletonRows, useToast } from '@alinha/ui'
-import type { AnswerValue, AssessmentDetail } from '../api'
-import { useAssessmentDetail, useSaveAnswer } from '../assessmentQueries'
+import type { AnswerValue, AssessmentDetail, AssignedQuestion, QuestionnaireQuestion, SavedAnswer } from '../api'
+import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ProgressBar } from '../components/ProgressBar'
-import type { SectionReturn } from './SectionPage'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
-
-/** Where the page leads out to: the link at the top (`prefix` is read only by screen readers) and the one in text. */
-type Exit = { to: string; prefix: string; label: string; link: string }
-
-/** The link at the top of the page; `prefix` is read only by screen readers. */
-function BackLink({ to, prefix, label, state }: { to: string; prefix: string; label: string; state?: SectionReturn }) {
-  return (
-    <Link to={to} relative="path" state={state} className="-mb-4 inline-flex items-center gap-1.5 text-[0.8125rem] font-bold text-brand hover:underline">
-      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">{prefix}</span>{' '}{label}
-    </Link>
-  )
-}
+import type { SectionReturn } from './SectionPage'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
-const OVERVIEW: Exit = { to: '../../..', prefix: 'Voltar à', label: 'Avaliação', link: 'Voltar à avaliação' }
-/** The organization plugin's task list, where an analyst reaches a question from. */
-const TASKS: Exit = { to: '../../../../tasks', prefix: 'Voltar às', label: 'Tarefas', link: 'Voltar às tarefas' }
-
-/** The overview needs `assessment:start` (see index.ts): someone without it leaves to their tasks (alinha#209). */
-function useExit() {
-  return useHost().can('assessment', 'start') ? OVERVIEW : TASKS
-}
+const OVERVIEW = '../../..'
+/** The organization plugin's task list, where an analyst reaches a delegated question from. */
+const TASKS = '../../../../tasks'
 const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
 
 /**
  * One question of the assessment (FR09, US13): the answer options, and beside them what the question means with an
  * example. Choosing an option saves it at once; Anterior / Seguinte move through every question in order.
+ * An analyst cannot read the whole assessment: they get only the question delegated to them (assessment#37).
  */
 export function QuestionPage() {
+  const { can } = useHost()
+  return can('assessment', 'read') ? <AssessmentQuestion /> : <AssignedQuestionPage />
+}
+
+/** The link at the top of the page; `prefix` is read only by screen readers. */
+function BackLink({ to, prefix, label, state }: { to: string; prefix: string; label: string; state?: SectionReturn }) {
+  return (
+    <Link to={to} relative="path" state={state} className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">{prefix}</span>{' '}{label}
+    </Link>
+  )
+}
+
+function AssessmentQuestion() {
   const { assessmentId = '', questionId = '' } = useParams()
   const detail = useAssessmentDetail(assessmentId)
-  const exit = useExit()
-  const back = <BackLink to={exit.to} prefix={exit.prefix} label={exit.label} />
+  const back = <BackLink to={OVERVIEW} prefix="Voltar à" label="Avaliação" />
 
   if (detail.isError) return <>{back}<ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></>
   if (detail.isPending) return <SkeletonRows rows={4} label="A carregar a pergunta…" />
@@ -50,7 +47,7 @@ export function QuestionPage() {
   if (index < 0) {
     return (
       <EmptyState headingLevel={1} title="Pergunta não encontrada">
-        <Link to={exit.to} relative="path" className="font-bold text-brand hover:underline">{exit.link}</Link>
+        <Link to={OVERVIEW} relative="path" className="font-bold text-brand hover:underline">Voltar à avaliação</Link>
       </EmptyState>
     )
   }
@@ -63,30 +60,95 @@ export function QuestionPage() {
 
   return (
     <>
-      {/* The Designated Officer goes back to the section's list, which puts the focus on this question again. */}
-      {exit === OVERVIEW
-        ? <BackLink to={`../../sections/${encodeURIComponent(step.section.id)}`} prefix="Voltar a" label={step.section.name} state={{ fromQuestion: questionId } satisfies SectionReturn} />
-        : back}
+      {/* Back to the section's list, which puts the focus on this question again. */}
+      <BackLink to={`../../sections/${encodeURIComponent(step.section.id)}`} prefix="Voltar a" label={step.section.name} state={{ fromQuestion: questionId } satisfies SectionReturn} />
       <PageHeader title={`Pergunta ${position} de ${step.section.total}`} subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`} />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
-        <Explanation step={step} />
+        <Explanation question={step.question} />
       </div>
     </>
   )
 }
 
-function QuestionCard({ assessment, step, prev, next }: { assessment: AssessmentDetail; step: Step; prev?: string; next?: string }) {
+/**
+ * The question delegated to an analyst (assessment#37), alone: no progress, no other questions. They reach it from
+ * their task list and go back there.
+ */
+function AssignedQuestionPage() {
+  const { assessmentId = '', questionId = '' } = useParams()
+  const assigned = useAssignedQuestion(assessmentId, questionId)
+  const back = (
+    <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+      <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar a</span>{' '}As minhas tarefas
+    </Link>
+  )
+
+  if (assigned.isError) {
+    // 404: no open task gives them this question (QUESTION_NOT_ASSIGNED), or it is not part of the assessment.
+    if (assigned.error instanceof ApiError && assigned.error.status === 404) {
+      return <>{back}<EmptyState headingLevel={1} title="Pergunta não encontrada">{errorMessage(assigned.error)}</EmptyState></>
+    }
+    return <>{back}<ErrorState error={assigned.error} onRetry={() => void assigned.refetch()} /></>
+  }
+  if (assigned.isPending) return <SkeletonRows rows={4} label="A carregar a pergunta…" />
+
+  return (
+    <>
+      {back}
+      <PageHeader title="Pergunta atribuída" subtitle={`${assigned.data.control.title} · ${assigned.data.catalogueTitle}`} />
+      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <AssignedQuestionCard key={assigned.data.question.id} assigned={assigned.data} />
+        <Explanation question={assigned.data.question} />
+      </div>
+    </>
+  )
+}
+
+function AssignedQuestionCard({ assigned }: { assigned: AssignedQuestion }) {
+  const { can } = useHost()
   const navigate = useNavigate()
-  const exit = useExit()
+  const { question, control } = assigned
+  const editable = assigned.status === 'draft' && can('assessment', 'answer-assigned')
+  const save = useSaveAssignedAnswer(assigned.assessmentId, question.id)
+  const [saveState, setSaveState] = useState<SaveState>('idle')
+  const saving = saveState === 'saving'
+  useHoldWhileSaving(saveState)
+  useAnswerKeys({ enabled: !saving, onEnter: () => void navigate(TASKS, { relative: 'path' }) })
+
+  return (
+    <Card className="flex flex-col gap-5 px-7 py-6 max-md:px-5">
+      <div className="flex flex-col gap-2.5">
+        <p className="flex flex-wrap items-center gap-2">
+          {control.technical && <Badge tone="dark">Pergunta técnica</Badge>}
+          <span className="text-[0.8125rem] font-semibold text-ink-soft">{control.title}</span>
+        </p>
+        <h2 className="text-[1.25rem] font-extrabold leading-snug">{question.text}</h2>
+      </div>
+
+      {editable
+        ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ answer, version })} saving={saving} onSaveStateChange={setSaveState} />
+        : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
+
+      <div className="flex justify-end">
+        <Button disabled={saving} onClick={() => void navigate(TASKS, { relative: 'path' })}>Voltar às tarefas</Button>
+      </div>
+    </Card>
+  )
+}
+
+function QuestionCard({ assessment, step, prev, next }: { assessment: AssessmentDetail; step: Step; prev?: string; next?: string }) {
+  const { can } = useHost()
+  const navigate = useNavigate()
   const { question, control } = step
-  const editable = assessment.status === 'draft'
+  const editable = assessment.status === 'draft' && can('assessment', 'answer')
+  const save = useSaveAnswer(assessment.id)
   // Leaving the page while a save is on its way would drop a choice still waiting to be sent: wait for it.
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const saving = saveState === 'saving'
   const go = (to: string) => void navigate(to, { relative: 'path' })
-  const forward = next ? sibling(next) : exit.to
+  const forward = next ? sibling(next) : OVERVIEW
   useHoldWhileSaving(saveState)
   // Enter is "Seguinte" (or "Terminar"), except on a focused button or link, while typing or in a dialog.
   useAnswerKeys({ enabled: !saving, onEnter: () => go(forward) })
@@ -101,12 +163,14 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
         <h2 className="text-[1.25rem] font-extrabold leading-snug">{question.text}</h2>
       </div>
 
-      {editable ? <AnswerOptions assessmentId={assessment.id} step={step} saving={saving} onSaveStateChange={setSaveState} /> : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
+      {editable
+        ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ questionId: question.id, answer, version })} saving={saving} onSaveStateChange={setSaveState} />
+        : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>
         <div className="flex flex-wrap justify-end gap-2">
-          {editable && <Button variant="secondary" disabled={saving} onClick={() => go(exit.to)}>Guardar e continuar depois</Button>}
+          {editable && <Button variant="secondary" disabled={saving} onClick={() => go(OVERVIEW)}>Guardar e continuar depois</Button>}
           {/* After the last question, out the same way as the other exits. */}
           <Button disabled={saving} onClick={() => go(forward)}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
         </div>
@@ -125,15 +189,13 @@ type SaveState = 'idle' | 'saving' | 'failed'
  * Each save sends the version of the answer it replaces; when the assessment is reloaded (the tab gets focus again,
  * or a save was refused because the answer changed elsewhere) the options follow the answer the server has (as#38).
  */
-function AnswerOptions({ assessmentId, step, saving, onSaveStateChange: setSaveState }: {
-  assessmentId: string
-  step: Step
+function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState }: {
+  question: QuestionnaireQuestion
+  save: (answer: AnswerValue, version: number) => Promise<SavedAnswer>
   saving: boolean
   onSaveStateChange: (state: SaveState) => void
 }) {
   const toast = useToast()
-  const save = useSaveAnswer(assessmentId)
-  const { question } = step
   const [choice, setChoice] = useState<AnswerValue | null>(question.answer)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const wanted = useRef<AnswerValue | null>(question.answer)
@@ -155,7 +217,7 @@ function AnswerOptions({ assessmentId, step, saving, onSaveStateChange: setSaveS
     inFlight.current = true
     setSaveState('saving')
     let failed = false
-    save.mutateAsync({ questionId: question.id, answer, version: serverVersion.current })
+    save(answer, serverVersion.current)
       .then((saved) => {
         serverAnswer.current = saved.answer
         serverVersion.current = saved.version
@@ -273,14 +335,14 @@ function ReadOnlyAnswer({ answer, answeredAt }: { answer: AnswerValue | null; an
 }
 
 /** US33: what the question means, with an example. Written by the team in the catalogue, not generated by AI. */
-function Explanation({ step }: { step: Step }) {
+function Explanation({ question }: { question: QuestionnaireQuestion }) {
   return (
     <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
       <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
-      <p className="text-[0.875rem] leading-relaxed text-brand-soft">{step.question.explanation}</p>
+      <p className="text-[0.875rem] leading-relaxed text-brand-soft">{question.explanation}</p>
       <div className="rounded-[12px] bg-brand px-4 py-3.5">
         <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
-        <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{step.question.example}</p>
+        <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{question.example}</p>
       </div>
     </section>
   )

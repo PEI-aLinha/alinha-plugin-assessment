@@ -10,12 +10,15 @@ import pt.alinha.assessment.internal.AnswerNotOfferedException
 import pt.alinha.assessment.internal.AssessmentAlreadyOpenException
 import pt.alinha.assessment.internal.AssessmentIncompleteException
 import pt.alinha.assessment.internal.ResultsNotAvailableException
+import pt.alinha.assessment.internal.InvalidProposalException
+import pt.alinha.assessment.internal.RoadmapNotFoundException
 import pt.alinha.assessment.internal.AssessmentNotEditableException
 import pt.alinha.assessment.internal.AssessmentNotFoundException
 import pt.alinha.assessment.internal.CatalogueNotFoundException
 import pt.alinha.assessment.internal.FrameworkNotInScopeException
 import pt.alinha.assessment.internal.InvalidFrameworkException
 import pt.alinha.assessment.internal.InvalidPageException
+import pt.alinha.assessment.internal.QuestionNotAssignedException
 import pt.alinha.assessment.internal.QuestionNotInAssessmentException
 import pt.alinha.assessment.internal.ScopeNotAnsweredException
 import tools.jackson.core.JacksonException
@@ -84,6 +87,10 @@ class AssessmentProblems {
         problem(HttpStatus.NOT_FOUND, "QUESTION_NOT_IN_ASSESSMENT", "Esta pergunta não faz parte desta avaliação.")
 
     @ExceptionHandler
+    fun questionNotAssigned(e: QuestionNotAssignedException) =
+        problem(HttpStatus.NOT_FOUND, "QUESTION_NOT_ASSIGNED", "Esta pergunta não lhe foi atribuída.")
+
+    @ExceptionHandler
     fun answerNotOffered(e: AnswerNotOfferedException) =
         problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA).apply {
             setProperty("errors", listOf(error("answer", "Esta resposta não é uma das opções desta pergunta.")))
@@ -117,6 +124,18 @@ class AssessmentProblems {
     fun resultsNotAvailable(e: ResultsNotAvailableException) = problem(
         HttpStatus.CONFLICT, "RESULTS_NOT_AVAILABLE", "Esta avaliação ainda não tem resultados.",
     )
+
+    /** `404` when reading; `409` when proposing an action, since the request itself is fine. */
+    @ExceptionHandler
+    fun noRoadmap(e: RoadmapNotFoundException) = problem(
+        if (e.onWrite) HttpStatus.CONFLICT else HttpStatus.NOT_FOUND, "ROADMAP_NOT_FOUND",
+        "Ainda não há roadmap: a avaliação tem de ser submetida primeiro.",
+    )
+
+    @ExceptionHandler
+    fun invalidProposal(e: InvalidProposalException) =
+        problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA)
+            .apply { setProperty("errors", listOf(error("title", "Descreva a ação em poucas palavras."))) }
 
     private fun problem(status: HttpStatus, code: String, detail: String) =
         ProblemDetail.forStatusAndDetail(status, detail).apply { setProperty("code", code) }
