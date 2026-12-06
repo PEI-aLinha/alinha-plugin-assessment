@@ -28,7 +28,7 @@ function AssessmentQuestion() {
   const { assessmentId = '', questionId = '' } = useParams()
   const detail = useAssessmentDetail(assessmentId)
   const back = (
-    <Link to={OVERVIEW} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+    <Link to={OVERVIEW} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
       <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar à</span>{' '}Avaliação
     </Link>
   )
@@ -70,7 +70,7 @@ function AssignedQuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const assigned = useAssignedQuestion(assessmentId, questionId)
   const back = (
-    <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+    <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
       <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar a</span>{' '}As minhas tarefas
     </Link>
   )
@@ -329,7 +329,7 @@ function Explanation({ question }: { question: QuestionnaireQuestion }) {
   return (
     <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
       <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
-      <p className="text-[0.875rem] leading-relaxed text-brand-soft">{question.explanation}</p>
+      <p className="text-[0.9375rem] leading-relaxed text-brand-soft">{question.explanation}</p>
       <div className="rounded-[12px] bg-brand px-4 py-3.5">
         <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
         <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{question.example}</p>
