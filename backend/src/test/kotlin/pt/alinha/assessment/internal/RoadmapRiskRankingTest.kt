@@ -425,6 +425,36 @@ class RoadmapRiskRankingTest {
         assertThat(none).isNull()
     }
 
+    /** Validation itself comes with assessment#8: until then the status is set directly. */
+    private fun validate(tenant: UUID) {
+        jdbc.update("update assessment.assessment set status = 'VALIDATED' where tenant_id = ?", tenant)
+    }
+
+    private fun isValidated(tenant: UUID): Boolean {
+        RequestContextHolder.resetRequestAttributes()
+        return tenants.runAs(TenantId(tenant)) { roadmapActions.isValidated() }
+    }
+
+    @Test
+    fun `the roadmap counts as validated only for its organization, and only while the latest one is (alinha#240)`() {
+        assertThat(isValidated(tenant)).isFalse()
+        val other = UUID.randomUUID()
+        submitted()
+        submitted(other)
+
+        validate(other)
+        assertThat(isValidated(tenant)).isFalse()
+        assertThat(isValidated(other)).isTrue()
+
+        validate(tenant)
+        assertThat(isValidated(tenant)).isTrue()
+
+        // A newer submission plans a newer roadmap, still a draft: the older validated one no longer counts.
+        submitted()
+        assertThat(isValidated(tenant)).isFalse()
+        assertThat(isValidated(other)).isTrue()
+    }
+
     @ParameterizedTest
     @CsvSource("responsible", "analyst")
     fun `the core contract refuses a caller without roadmap edit, and nothing is saved or audited`(role: String) {

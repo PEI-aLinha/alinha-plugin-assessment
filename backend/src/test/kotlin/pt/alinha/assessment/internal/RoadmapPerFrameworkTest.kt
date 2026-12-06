@@ -203,6 +203,39 @@ class RoadmapPerFrameworkTest {
         assertThat(requireNotNull(ref).roadmapId.toString()).isEqualTo(otherRoadmap)
     }
 
+    private fun validate(framework: String) {
+        jdbc.update(
+            "update assessment.assessment set status = 'VALIDATED' where tenant_id = ? and framework = ?", tenant, framework,
+        )
+    }
+
+    private fun isValidated(): Boolean {
+        RequestContextHolder.resetRequestAttributes()
+        return tenants.runAs(TenantId(tenant)) { roadmapActions.isValidated() }
+    }
+
+    @Test
+    fun `a newer submit of another framework never hides the validated register (ADR 0007)`() {
+        submitted(NIS2)
+        validate(NIS2)
+        assertThat(isValidated()).isTrue()
+
+        // The other framework's roadmap is newer and still a draft: the register follows the NIS2/QNRCS roadmap.
+        submitted(OTHER)
+        assertThat(isValidated()).isTrue()
+    }
+
+    @Test
+    fun `another framework's validated roadmap does not open the register while the NIS2 one is a draft`() {
+        submitted(OTHER)
+        validate(OTHER)
+        // Without NIS2/QNRCS, the newest roadmap gates the register, as GET /roadmap shows it.
+        assertThat(isValidated()).isTrue()
+
+        submitted(NIS2)
+        assertThat(isValidated()).isFalse()
+    }
+
     @Test
     fun `another organization's roadmaps are not listed`() {
         submitted(NIS2)

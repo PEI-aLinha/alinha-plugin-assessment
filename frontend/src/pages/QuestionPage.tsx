@@ -13,6 +13,8 @@ import type { SectionReturn } from './SectionPage'
 const OVERVIEW = '../../..'
 /** The organization plugin's task list, where an analyst reaches a delegated question from. */
 const TASKS = '../../../../tasks'
+/** Said when someone moves on from a question they left unanswered (assessment#29). */
+const SKIPPED = 'Pergunta deixada por responder. Pode voltar a ela na Avaliação.'
 const sibling = (questionId: string) => `../${encodeURIComponent(questionId)}`
 
 /**
@@ -28,7 +30,7 @@ export function QuestionPage() {
 /** The link at the top of the page; `prefix` is read only by screen readers. */
 function BackLink({ to, prefix, label, state }: { to: string; prefix: string; label: string; state?: SectionReturn }) {
   return (
-    <Link to={to} relative="path" state={state} className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+    <Link to={to} relative="path" state={state} className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
       <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">{prefix}</span>{' '}{label}
     </Link>
   )
@@ -80,7 +82,7 @@ function AssignedQuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const assigned = useAssignedQuestion(assessmentId, questionId)
   const back = (
-    <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.875rem] font-bold text-brand hover:underline">
+    <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
       <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar a</span>{' '}As minhas tarefas
     </Link>
   )
@@ -141,6 +143,7 @@ function AssignedQuestionCard({ assigned }: { assigned: AssignedQuestion }) {
 function QuestionCard({ assessment, step, prev, next }: { assessment: AssessmentDetail; step: Step; prev?: string; next?: string }) {
   const { can } = useHost()
   const navigate = useNavigate()
+  const toast = useToast()
   const { question, control } = step
   const editable = assessment.status === 'draft' && can('assessment', 'answer')
   const save = useSaveAnswer(assessment.id)
@@ -149,9 +152,15 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
   const saving = saveState === 'saving'
   const go = (to: string) => void navigate(to, { relative: 'path' })
   const forward = next ? sibling(next) : OVERVIEW
+  // Moving on is never blocked by a missing answer, but it is said, so a skipped question is not forgotten (as#29).
+  // The cached assessment already has a saved choice: moving on waits for the save.
+  const goForward = () => {
+    if (editable && question.answer === null) toast.show(SKIPPED, 'info')
+    go(forward)
+  }
   useHoldWhileSaving(saveState)
   // Enter is "Seguinte" (or "Terminar"), except on a focused button or link, while typing or in a dialog.
-  useAnswerKeys({ enabled: !saving, onEnter: () => go(forward) })
+  useAnswerKeys({ enabled: !saving, onEnter: goForward })
 
   return (
     <Card className="flex flex-col gap-5 px-7 py-6 max-md:px-5">
@@ -172,7 +181,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
         <div className="flex flex-wrap justify-end gap-2">
           {editable && <Button variant="secondary" disabled={saving} onClick={() => go(OVERVIEW)}>Guardar e continuar depois</Button>}
           {/* After the last question, out the same way as the other exits. */}
-          <Button disabled={saving} onClick={() => go(forward)}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
+          <Button disabled={saving} onClick={goForward}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
         </div>
       </div>
     </Card>
@@ -339,7 +348,7 @@ function Explanation({ question }: { question: QuestionnaireQuestion }) {
   return (
     <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
       <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
-      <p className="text-[0.875rem] leading-relaxed text-brand-soft">{question.explanation}</p>
+      <p className="text-[0.9375rem] leading-relaxed text-brand-soft">{question.explanation}</p>
       <div className="rounded-[12px] bg-brand px-4 py-3.5">
         <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
         <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{question.example}</p>
