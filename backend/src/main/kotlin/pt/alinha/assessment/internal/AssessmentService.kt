@@ -65,6 +65,7 @@ class AssessmentService(
     private val tenants: TenantContext,
     private val correlation: CorrelationContext,
     private val events: ApplicationEventPublisher,
+    private val roadmaps: RoadmapService,
     transactionManager: PlatformTransactionManager,
 ) {
     private val log = LoggerFactory.getLogger(AssessmentService::class.java)
@@ -166,8 +167,9 @@ class AssessmentService(
 
     /**
      * Freezes the answers and has the Compliance Engine compute the results (assessment#5, FR10): draft -> submitted
-     * -> evaluated in this one transaction, each step audited (RNF04) and published as an event. The row lock makes
-     * a concurrent answer or second submit wait, and then fail on the status.
+     * -> evaluated in this one transaction, each step audited (RNF04) and published as an event. The remediation
+     * roadmap is planned in the same transaction (assessment#6). The row lock makes a concurrent answer or second
+     * submit wait, and then fail on the status.
      */
     @Transactional
     fun submit(id: UUID): AssessmentSummary {
@@ -217,6 +219,7 @@ class AssessmentService(
                 "coverage" to evaluation.coverage,
             ),
         )
+        roadmaps.plan(id, questionnaire.catalogue, evaluation, now)
         events.publishEvent(
             AssessmentEvaluated(
                 tenant, correlation.current(), id, assessment.framework, assessment.catalogueVersion, now,

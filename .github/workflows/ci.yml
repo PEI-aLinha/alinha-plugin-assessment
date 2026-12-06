@@ -14,13 +14,11 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@fix/risks-after-validation
     with:
       plugin-path: plugins/feature/assessment
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
-      # Coordinated change with the main repo's chore/remove-plugin-pings (docs/rbac.md without the ping): back to main before merging.
-      main-ref: chore/remove-plugin-pings
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
