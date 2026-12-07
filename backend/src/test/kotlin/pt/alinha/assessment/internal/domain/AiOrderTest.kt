@@ -27,6 +27,11 @@ class AiOrderTest {
     }
 
     @Test
+    fun `accepted actions with the same rank keep their deterministic order`() {
+        assertThat(AiOrder.apply(listOf(a, b, c, d), mapOf(a to 2, b to 1, d to 2))).containsExactly(b, a, c, d)
+    }
+
+    @Test
     fun `an id not in the roadmap is ignored`() {
         assertThat(AiOrder.apply(listOf(a, b), mapOf(UUID.randomUUID() to 1, b to 2))).containsExactly(a, b)
     }
