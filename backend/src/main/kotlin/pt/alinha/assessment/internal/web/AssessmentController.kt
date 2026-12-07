@@ -1,5 +1,6 @@
 package pt.alinha.assessment.internal.web
 
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -18,6 +19,7 @@ import pt.alinha.assessment.internal.AssessmentSummary
 import pt.alinha.assessment.internal.AssignedQuestion
 import pt.alinha.assessment.internal.AssignedQuestionService
 import pt.alinha.assessment.internal.SavedAnswer
+import pt.alinha.core.access.Permissions
 import pt.alinha.core.access.RequiresPermission
 import pt.alinha.core.compliance.Answer
 import java.security.Principal
@@ -41,6 +43,7 @@ data class SaveAnswerRequest(val answer: Answer, val version: Int? = null)
 class AssessmentController(
     private val assessments: AssessmentService,
     private val assigned: AssignedQuestionService,
+    private val permissions: Permissions,
 ) {
 
     @RequiresPermission("assessment", "start")
@@ -93,8 +96,18 @@ class AssessmentController(
     @PostMapping("/assessments/{assessmentId}/submit")
     fun submit(@PathVariable("assessmentId") assessmentId: UUID): AssessmentSummary = assessments.submit(assessmentId)
 
-    /** Consultant only until assessment#8 lets the client see validated results. */
+    /** The consultant validates the results and the roadmap; the client is told through RoadmapValidated (#8). */
     @RequiresPermission("assessment", "review")
+    @PostMapping("/assessments/{assessmentId}/validate")
+    fun validate(@PathVariable("assessmentId") assessmentId: UUID, request: HttpServletRequest): AssessmentSummary =
+        assessments.validate(assessmentId, validatedBy = request.userPrincipal.name)
+
+    /**
+     * Everyone who reads assessments; the client's people only once the results are validated (assessment#8). A
+     * reviewer is whoever holds `assessment:review`, in the registered role mapping.
+     */
+    @RequiresPermission("assessment", "read")
     @GetMapping("/assessments/{assessmentId}/results")
-    fun results(@PathVariable("assessmentId") assessmentId: UUID): AssessmentResults = assessments.results(assessmentId)
+    fun results(@PathVariable("assessmentId") assessmentId: UUID): AssessmentResults =
+        assessments.results(assessmentId, reviewer = permissions.has("assessment", "review"))
 }

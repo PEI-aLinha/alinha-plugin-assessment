@@ -98,6 +98,9 @@ object AssessmentDatabase {
         registry.add("spring.datasource.url", postgres::getJdbcUrl)
         registry.add("spring.datasource.username", postgres::getUsername)
         registry.add("spring.datasource.password", postgres::getPassword)
+        // Each test class registers these properties itself, so each gets its own context and connection pool, all on
+        // this one container (max_connections 100): a small pool keeps every class under that limit.
+        registry.add("spring.datasource.hikari.maximum-pool-size") { "4" }
         registry.add("spring.jpa.hibernate.ddl-auto") { "validate" }
         // As in the application: a session opened before the tenant is known would keep "no tenant".
         registry.add("spring.jpa.open-in-view") { "false" }

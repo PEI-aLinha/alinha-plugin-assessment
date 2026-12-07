@@ -53,10 +53,22 @@ class RoadmapService(
                 ),
             )
         }
+        // No action count: it is the number of controls not compliant, and the Designated Officer reads the audit
+        // history (audit:read) before the consultant validates the results (assessment#8).
         audit.record(
             "roadmap.generate", "roadmap", roadmap.id.toString(),
-            mapOf("assessmentId" to assessmentId.toString(), "rulesVersion" to RoadmapRules.VERSION, "actions" to planned.size),
+            mapOf("assessmentId" to assessmentId.toString(), "rulesVersion" to RoadmapRules.VERSION),
         )
         return roadmap
     }
+
+    /**
+     * The roadmap planned for [assessmentId], or null when it was evaluated before roadmaps existed. HQL, so Hibernate
+     * adds the tenant restriction (`@TenantId`) as it does to derived queries. Runs in the caller's transaction (the
+     * validation's, with the assessment row locked).
+     */
+    fun plannedFor(assessmentId: UUID): RoadmapEntity? =
+        entities.createQuery("select r from RoadmapEntity r where r.assessmentId = :id", RoadmapEntity::class.java)
+            .setParameter("id", assessmentId)
+            .resultList.firstOrNull()
 }

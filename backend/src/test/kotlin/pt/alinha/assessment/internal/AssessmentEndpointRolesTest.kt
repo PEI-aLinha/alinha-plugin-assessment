@@ -48,7 +48,8 @@ class AssessmentEndpointRolesTest {
             endpoint(HttpMethod.GET, "$ASSESSMENTS/{id}/assigned-questions/CTRL-A-Q1", null, "analyst"),
             endpoint(HttpMethod.PUT, "$ASSESSMENTS/{id}/assigned-questions/CTRL-A-Q1/answer", ANSWER, "analyst"),
             endpoint(HttpMethod.POST, "$ASSESSMENTS/{id}/submit", null, "responsible"),
-            endpoint(HttpMethod.GET, "$ASSESSMENTS/{id}/results", null, "consultant"),
+            endpoint(HttpMethod.GET, "$ASSESSMENTS/{id}/results", null, "responsible", "consultant"),
+            endpoint(HttpMethod.POST, "$ASSESSMENTS/{id}/validate", null, "consultant"),
         ).flatMap { it }
 
         private fun endpoint(method: HttpMethod, path: String, body: String?, vararg allowed: String) =
