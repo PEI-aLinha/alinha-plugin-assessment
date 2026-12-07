@@ -36,6 +36,8 @@ class AssessmentPersistenceTest {
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var tx: TransactionTemplate
     @Autowired private lateinit var jdbc: JdbcTemplate
+    @Autowired private lateinit var suggestions: AiSuggestionRepository
+    @Autowired private lateinit var suggestionItems: AiSuggestionItemRepository
 
     // PostgreSQL keeps microseconds; a nanosecond Instant would not compare equal after a round trip.
     private val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
@@ -233,10 +235,42 @@ class AssessmentPersistenceTest {
     fun `a decided item needs who and when, a pending one has neither`() {
         val f = roadmapWithAction()
         val s = insertSuggestion(f)
-        assertThatThrownBy { insertItem(f, s, decision = "ACCEPTED", decidedBy = null, decidedAt = now) }
+        assertThatThrownBy { insertItem(f, s, decision = "ACCEPTED", decidedBy = null, decidedAt = null) }
             .isInstanceOf(DataIntegrityViolationException::class.java)
         assertThatThrownBy { insertItem(f, s, decision = "PENDING", decidedBy = "ana", decidedAt = now) }
             .isInstanceOf(DataIntegrityViolationException::class.java)
         insertItem(f, s, decision = "ACCEPTED", decidedBy = "ana", decidedAt = now)
+    }
+
+    @Test
+    fun `a suggestion and its items are saved and read back, and only the decision changes`() {
+        val f = roadmapWithAction()
+        val sid = UUID.randomUUID()
+        val iid = UUID.randomUUID()
+        asTenant(f.tenant) {
+            suggestions.saveAndFlush(AiSuggestionEntity(sid, f.roadmapId, "model-x", "p1", """["CTRL-A"]""", now, true, now))
+            suggestionItems.saveAndFlush(AiSuggestionItemEntity(iid, sid, f.actionId, 1, "Because", """["CTRL-A"]"""))
+        }
+
+        asTenant(f.tenant) {
+            val s = suggestions.findOneByRoadmapId(f.roadmapId)!!
+            assertThat(s.id).isEqualTo(sid)
+            assertThat(s.aiGenerated).isTrue()
+            assertThat(s.generatedAt).isEqualTo(now)
+            val item = suggestionItems.findOneByIdAndSuggestionId(iid, sid)!!
+            assertThat(item.decision).isEqualTo(SuggestionDecision.PENDING)
+            item.decision = SuggestionDecision.ACCEPTED
+            item.decidedBy = "ana"
+            item.decidedAt = now
+            suggestionItems.saveAndFlush(item)
+        }
+
+        asTenant(f.tenant) {
+            val items = suggestionItems.findAllBySuggestionId(sid)
+            assertThat(items).hasSize(1)
+            assertThat(items[0].decision).isEqualTo(SuggestionDecision.ACCEPTED)
+            assertThat(items[0].decidedBy).isEqualTo("ana")
+        }
+        asTenant(newTenant()) { assertThat(suggestions.findOneByRoadmapId(f.roadmapId)).isNull() }
     }
 }
