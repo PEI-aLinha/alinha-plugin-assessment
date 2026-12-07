@@ -86,6 +86,16 @@ describe('AssessmentPage with an assessment', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/questions/ID.GA-1-B-Q1`))
   })
 
+  it('lists all the questions of a section on their own page (as#34)', async () => {
+    const { router } = renderAt(BASE, { host: { api: api() } })
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Identificar/ }))
+    fireEvent.click(screen.getByRole('link', { name: 'Ver todas as perguntas de Identificar' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/sections/ID`))
+  })
+
   it('says when the assessment was submitted and only offers to see the answers', async () => {
     const submitted = fakeApi({
       [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
@@ -95,6 +105,37 @@ describe('AssessmentPage with an assessment', () => {
 
     expect(await screen.findByText('A avaliação já foi submetida. As respostas já não podem ser alteradas.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver respostas' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['submitted', 'Ver o estado dos resultados'],
+    ['validated', 'Ver resultados'],
+  ] as const)('once %s, links to the results page', async (status, name) => {
+    const { router } = renderAt(BASE, {
+      host: {
+        api: fakeApi({
+          [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+          [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail({ status }),
+        }),
+      },
+    })
+
+    fireEvent.click(await screen.findByRole('link', { name }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/results`))
+  })
+
+  it('a draft has no link to the results yet', async () => {
+    renderAt(BASE, {
+      host: {
+        api: fakeApi({
+          [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+          [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail(),
+        }),
+      },
+    })
+
+    expect(await screen.findByText(/de 5 perguntas respondidas/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /resultados/ })).not.toBeInTheDocument()
   })
 
   it('shows an error with a retry when the list fails', async () => {

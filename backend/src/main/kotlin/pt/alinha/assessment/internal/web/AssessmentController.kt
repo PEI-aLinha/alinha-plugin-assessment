@@ -1,5 +1,6 @@
 package pt.alinha.assessment.internal.web
 
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -15,9 +16,13 @@ import pt.alinha.assessment.internal.AssessmentPage
 import pt.alinha.assessment.internal.AssessmentResults
 import pt.alinha.assessment.internal.AssessmentService
 import pt.alinha.assessment.internal.AssessmentSummary
+import pt.alinha.assessment.internal.AssignedQuestion
+import pt.alinha.assessment.internal.AssignedQuestionService
 import pt.alinha.assessment.internal.SavedAnswer
+import pt.alinha.core.access.Permissions
 import pt.alinha.core.access.RequiresPermission
 import pt.alinha.core.compliance.Answer
+import java.security.Principal
 import java.util.UUID
 
 /**
@@ -27,19 +32,19 @@ import java.util.UUID
 data class StartAssessmentRequest(val framework: String)
 
 /**
- * Body of `PUT /assessments/{id}/answers/{questionId}`. [version] is the answer's version the client last saw (0 when
- * it saw none); without it the save is not checked against changes made elsewhere (as#38).
+ * Body of `PUT /assessments/{id}/answers/{questionId}` and of `PUT .../assigned-questions/{questionId}/answer`.
+ * [version] is the answer's version the client last saw (0 when it saw none); without it the save is not checked
+ * against changes made elsewhere (as#38).
  */
 data class SaveAnswerRequest(val answer: Answer, val version: Int? = null)
 
 @RestController
 @RequestMapping("/api/assessment")
-class AssessmentController(private val assessments: AssessmentService) {
-
-    /** Walking skeleton: proves the plugin is wired end to end. Every role may call it (`plugins:read`). */
-    @RequiresPermission("plugins")
-    @GetMapping("/ping")
-    fun ping() = mapOf("plugin" to "assessment", "status" to "ok")
+class AssessmentController(
+    private val assessments: AssessmentService,
+    private val assigned: AssignedQuestionService,
+    private val permissions: Permissions,
+) {
 
     @RequiresPermission("assessment", "start")
     @PostMapping("/assessments")
@@ -65,12 +70,44 @@ class AssessmentController(private val assessments: AssessmentService) {
         @RequestBody body: SaveAnswerRequest,
     ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer, body.version)
 
+    /**
+     * One question delegated to the caller (assessment#37). The principal's name is the token's `sub`, the id tasks
+     * are assigned to. 404 `QUESTION_NOT_ASSIGNED` without an open task for it.
+     */
+    @RequiresPermission("assessment", "answer-assigned")
+    @GetMapping("/assessments/{assessmentId}/assigned-questions/{questionId}")
+    fun assignedQuestion(
+        @PathVariable("assessmentId") assessmentId: UUID,
+        @PathVariable("questionId") questionId: String,
+        principal: Principal,
+    ): AssignedQuestion = assigned.question(assessmentId, questionId, principal.name)
+
+    /** Saves the answer to a question delegated to the caller; same rules and audit as [answer]. */
+    @RequiresPermission("assessment", "answer-assigned")
+    @PutMapping("/assessments/{assessmentId}/assigned-questions/{questionId}/answer")
+    fun answerAssigned(
+        @PathVariable("assessmentId") assessmentId: UUID,
+        @PathVariable("questionId") questionId: String,
+        @RequestBody body: SaveAnswerRequest,
+        principal: Principal,
+    ): SavedAnswer = assigned.answer(assessmentId, questionId, body.answer, body.version, principal.name)
+
     @RequiresPermission("assessment", "submit")
     @PostMapping("/assessments/{assessmentId}/submit")
     fun submit(@PathVariable("assessmentId") assessmentId: UUID): AssessmentSummary = assessments.submit(assessmentId)
 
-    /** Consultant only until assessment#8 lets the client see validated results. */
+    /** The consultant validates the results and the roadmap; the client is told through RoadmapValidated (#8). */
     @RequiresPermission("assessment", "review")
+    @PostMapping("/assessments/{assessmentId}/validate")
+    fun validate(@PathVariable("assessmentId") assessmentId: UUID, request: HttpServletRequest): AssessmentSummary =
+        assessments.validate(assessmentId, validatedBy = request.userPrincipal.name)
+
+    /**
+     * Everyone who reads assessments; the client's people only once the results are validated (assessment#8). A
+     * reviewer is whoever holds `assessment:review`, in the registered role mapping.
+     */
+    @RequiresPermission("assessment", "read")
     @GetMapping("/assessments/{assessmentId}/results")
-    fun results(@PathVariable("assessmentId") assessmentId: UUID): AssessmentResults = assessments.results(assessmentId)
+    fun results(@PathVariable("assessmentId") assessmentId: UUID): AssessmentResults =
+        assessments.results(assessmentId, reviewer = permissions.has("assessment", "review"))
 }
