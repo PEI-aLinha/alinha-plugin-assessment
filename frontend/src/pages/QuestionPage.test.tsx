@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
-import { answerPath, assessmentPath, type AnswerValue, type SavedAnswer } from '../api'
+import { answerPath, assessmentPath, versionOf, type AnswerValue, type SavedAnswer } from '../api'
 import { ASSESSMENT_ID, assessmentDetail } from '../test/fixtures'
 import { BASE, questionUrl, renderAt } from '../test/renderWithHost'
 
@@ -29,7 +29,7 @@ const changedElsewhere = (questionId: string, answer: AnswerValue) => {
     ...detail,
     controls: detail.controls.map((c) => ({
       ...c,
-      questions: c.questions.map((q) => (q.id === questionId ? { ...q, answer, version: q.version + 1 } : q)),
+      questions: c.questions.map((q) => (q.id === questionId ? { ...q, answer, version: versionOf(q) + 1 } : q)),
     })),
   }
 }

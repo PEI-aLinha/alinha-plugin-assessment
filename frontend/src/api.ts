@@ -4,11 +4,9 @@ import type { components } from '@alinha/api-client'
 type Schemas = components['schemas']
 
 /**
- * `T` with the contract's own type for `K`, made required. `K extends keyof T`: if the contract drops `K`, this stops
- * typechecking instead of quietly keeping a field the server no longer sends.
+ * `T` with field `K` narrowed to `V`, one of the contract's own types. `K extends keyof T`: if the contract drops `K`,
+ * this stops typechecking instead of quietly keeping a field the server no longer sends.
  */
-type RequireKey<T, K extends keyof T> = Omit<T, K> & Required<Pick<T, K>>
-/** `T` with field `K` narrowed to `V`. `K extends keyof T` for the same reason as above. */
 type Narrow<T, K extends keyof T, V extends T[K]> = Omit<T, K> & { [P in K]: V }
 
 export type AnswerValue = Schemas['AnswerValue']
@@ -18,13 +16,18 @@ export type AssessmentStatus = Schemas['AssessmentStatus']
 export type Nis2Classification = Schemas['Nis2Classification']
 export type Progress = Schemas['Progress']
 export type AssessmentSummary = Schemas['AssessmentSummary']
-/** The contract lists `version` as optional, but the server always sends it (`0` while unanswered, as#38). */
-export type QuestionnaireQuestion = RequireKey<Schemas['QuestionnaireQuestion'], 'version'>
+/**
+ * `version` is optional here because the contract lists it as optional, although the server always sends it (`0` while
+ * unanswered, as#38). Making it required belongs in the contract (`alinha.yaml`), not in this file.
+ */
+export type QuestionnaireQuestion = Schemas['QuestionnaireQuestion']
 export type QuestionnaireControl = Narrow<Schemas['QuestionnaireControl'], 'questions', QuestionnaireQuestion[]>
 export type AssessmentDetail = Narrow<Schemas['AssessmentDetail'], 'controls', QuestionnaireControl[]>
 export type AssessmentPage = Schemas['AssessmentPage']
 export type StartAssessmentRequest = Schemas['StartAssessmentRequest']
-export type SavedAnswer = RequireKey<Schemas['SavedAnswer'], 'version'>
+export type SavedAnswer = Schemas['SavedAnswer']
+/** A question's or a saved answer's `version`: `0` when absent, which is what the server sends while unanswered. */
+export const versionOf = (x: { version?: number }) => x.version ?? 0
 /**
  * One question delegated to the analyst as a task (assessment#37): `GET …/assigned-questions/{questionId}`. Nothing
  * else of the assessment (other questions, answers, progress).
