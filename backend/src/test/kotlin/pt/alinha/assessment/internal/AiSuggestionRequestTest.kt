@@ -75,6 +75,7 @@ class AiSuggestionRequestTest {
             arguments("no rank", { d: AiDraft -> d.copy(items = d.items.map { it.copy(rank = null) }) }),
             arguments("repeated ranks", { d: AiDraft -> d.copy(items = d.items.map { it.copy(rank = 1) }) }),
             arguments("empty rationale", { d: AiDraft -> d.copy(items = d.items.map { it.copy(rationale = "") }) }),
+            arguments("blank rationale", { d: AiDraft -> d.copy(items = d.items.map { it.copy(rationale = "   ") }) }),
             arguments("rationale over 4000 characters", { d: AiDraft ->
                 d.copy(items = d.items.map { it.copy(rationale = "x".repeat(4001)) })
             }),
@@ -420,6 +421,65 @@ class AiSuggestionRequestTest {
 
         assertThat(gateway.requests).isEmpty()
         unavailableOrder(id)
+    }
+
+    @Test
+    fun `more rule-planned actions than the AI accepts keeps the deterministic order, the AI is not called`() {
+        val id = evaluated()
+        val roadmap = roadmapId(id)
+        (100..200).forEach { position ->
+            jdbc.update(
+                """insert into assessment.roadmap_action (id, tenant_id, roadmap_id, position, control_id, title, priority,
+                   owner, due_on, legal_references, evidence)
+                   values (?, ?, ?, ?, ?, 'Extra', 'LOW', 'TECHNICAL', current_date, '[]'::jsonb, '[]'::jsonb)""",
+                UUID.randomUUID(), tenant, roadmap, position, "EXTRA-$position",
+            )
+        }
+        assertThat(roadmapActionCount(id)).isGreaterThan(100)
+
+        request(id).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("unavailable") }
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.order") { value(deterministicOrder(id)) }
+        }
+
+        assertThat(gateway.requests).isEmpty()
+        unavailableOrder(id)
+    }
+
+    @Test
+    fun `item positions are 1-based places in the deterministic order`() {
+        val id = evaluated()
+
+        val body = request(id).andExpect { status { isOk() } }.andReturn().response.contentAsString
+        val order = JsonPath.read<List<String>>(body, "$.order")
+        val items = JsonPath.read<List<Map<String, Any>>>(body, "$.items")
+        assertThat(items.map { it["position"] }).containsExactlyInAnyOrderElementsOf((1..order.size).toList())
+        items.forEach { assertThat(it["position"]).isEqualTo(order.indexOf(it["actionId"]) + 1) }
+    }
+
+    @Test
+    fun `a suggestion stored meanwhile by another request wins, this draft is discarded and there is one audit entry`() {
+        val id = evaluated()
+        var nested: String? = null
+        var first = true
+        gateway.answer = { request ->
+            if (first) {
+                first = false
+                nested = request(id).andExpect { status { isOk() } }.andReturn().response.contentAsString
+            }
+            defaultDraft(request)
+        }
+
+        val outer = request(id).andExpect { status { isOk() } }.andReturn().response.contentAsString
+
+        assertThat(gateway.requests).hasSize(2)
+        assertThat(JsonPath.read<Any>(outer, "$.items")).isEqualTo(JsonPath.read<Any>(nested!!, "$.items"))
+        assertThat(suggestionCount(id)).isEqualTo(1)
+        assertThat(itemCount(id)).isEqualTo(roadmapActionCount(id))
+        assertThat(audit("roadmap.ai_suggestion.create")).hasSize(1)
+        assertThat(audit("ai.draft")).hasSize(1)
     }
 
     @Test

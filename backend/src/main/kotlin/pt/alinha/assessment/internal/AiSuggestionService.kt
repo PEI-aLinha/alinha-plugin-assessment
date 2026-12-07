@@ -34,6 +34,9 @@ import java.util.UUID
 
 private const val MAX_RATIONALE = 4000
 
+/** Mirrors the limit of core.aigateway (internal there): more actions than this and the gateway refuses the request. */
+private const val AI_MAX_ACTIONS = 100
+
 /**
  * The AI's suggested order of a roadmap (FR21, FR22). The Compliance Engine's order stays the source of truth (RNF05):
  * the AI only ranks the actions and says why, the consultant accepts or rejects each one, and only accepted items move
@@ -109,7 +112,10 @@ class AiSuggestionService(
         val view = viewOf(suggestion)
         if (reviewer) return@execute view
         val accepted = view.items.filter { it.decision == "accepted" }
-        if (accepted.isEmpty()) none(actions.findAllByRoadmapIdOrderByPosition(roadmap.id)) else view.copy(items = accepted)
+        if (accepted.isEmpty()) none(actions.findAllByRoadmapIdOrderByPosition(roadmap.id)) else view.copy(
+            items = accepted,
+            sources = accepted.flatMap { it.sources }.distinct(),
+        )
     }
 
     /**
@@ -143,10 +149,15 @@ class AiSuggestionService(
         val roadmap = roadmaps.plannedFor(assessmentId) ?: throw RoadmapNotPlannedException()
         suggestions.findOneByRoadmapId(roadmap.id)?.let { return Prepared.Done(viewOf(it)) }
         val stored = actions.findAllByRoadmapIdOrderByPosition(roadmap.id)
+        val planned = stored.count { it.controlId != null }
+        if (planned == 0) return Prepared.Done(unavailable(stored))
+        if (planned > AI_MAX_ACTIONS) {
+            log.info("AI suggestions skipped: {} actions, more than the {} the AI accepts", planned, AI_MAX_ACTIONS)
+            return Prepared.Done(unavailable(stored))
+        }
+        val evaluation = storedEvaluation(assessmentId) ?: return Prepared.Done(unavailable(stored))
         val catalogue = catalogues.get(assessment.framework, assessment.catalogueVersion)
             ?: error("Catalogue ${assessment.framework} v${assessment.catalogueVersion} is missing")
-        if (stored.none { it.controlId != null }) return Prepared.Done(unavailable(stored))
-        val evaluation = storedEvaluation(assessmentId) ?: return Prepared.Done(unavailable(stored))
         return Prepared.Ask(roadmap.id, stored, catalogue, evaluation)
     }
 
@@ -163,14 +174,14 @@ class AiSuggestionService(
 
     /**
      * The draft ranks exactly the roadmap's catalogue actions: each control once (`actionId` is the control id), ranks
-     * 1..n, and a rationale of 1..4000 characters. Anything else is not trusted, whatever the gateway checked.
+     * 1..n, and a non-blank rationale of at most 4000 characters. Anything else is not trusted, whatever the gateway checked.
      */
     private fun matches(draft: AiDraft, actions: List<RoadmapActionEntity>): Boolean {
         val controls = actions.mapNotNull { it.controlId }.toSet()
         val ids = draft.items.map { it.actionId }
         return ids.size == controls.size && ids.toSet() == controls &&
             draft.items.map { it.rank }.sortedBy { it ?: 0 } == (1..controls.size).toList() &&
-            draft.items.all { it.rationale.length in 1..MAX_RATIONALE }
+            draft.items.all { it.rationale.isNotBlank() && it.rationale.length <= MAX_RATIONALE }
     }
 
     /** The deterministic order stays: no suggestion is stored and nothing is audited. */
@@ -228,6 +239,8 @@ class AiSuggestionService(
     private fun viewOf(suggestion: AiSuggestionEntity): AiSuggestionsView {
         val stored = actions.findAllByRoadmapIdOrderByPosition(suggestion.roadmapId)
         val byId = stored.associateBy { it.id }
+        // 1-based place in the deterministic order (the contract), not the 0-based roadmap_action.position.
+        val places = stored.withIndex().associate { (index, action) -> action.id to index + 1 }
         val itemViews = items.findAllBySuggestionId(suggestion.id).sortedBy { it.suggestedRank }.map {
             val action = byId.getValue(it.actionId)
             AiSuggestionItemView(
@@ -235,7 +248,7 @@ class AiSuggestionService(
                 actionId = action.id,
                 controlId = action.controlId!!,
                 title = action.title,
-                position = action.position,
+                position = places.getValue(action.id),
                 suggestedRank = it.suggestedRank,
                 rationale = it.rationale,
                 sources = json.readValue(it.sources, STRINGS),

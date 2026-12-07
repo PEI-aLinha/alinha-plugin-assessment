@@ -189,6 +189,37 @@ class AiSuggestionReviewTest {
     }
 
     @Test
+    fun `the client's sources are only those of the accepted items`() {
+        val id = evaluated()
+        gateway.answer = { request ->
+            val draft = defaultDraft(request)
+            draft.copy(
+                sources = listOf("Ref 1") + draft.items.map { "Ref ${it.actionId}" },
+                items = draft.items.map { it.copy(sources = listOf("Ref ${it.actionId}")) },
+            )
+        }
+        mvc.post("$ASSESSMENTS/$id/ai-suggestions") {
+            header("Authorization", "Bearer $consultant")
+            header("X-Alinha-Tenant", tenant.toString())
+        }.andExpect { status { isOk() } }
+        val (first, second) = itemIds(id)
+        decide(id, first, "accepted").andExpect { status { isOk() } }
+        decide(id, second, "rejected").andExpect { status { isOk() } }
+        validate(id)
+
+        val body = read(id, responsible).andExpect {
+            status { isOk() }
+            jsonPath("$.items.length()") { value(1) }
+        }.andReturn().response.contentAsString
+        val rejected = jdbc.queryForObject(
+            "select sources::text from assessment.ai_suggestion_item where id = ?", String::class.java, second,
+        )!!.trim('[', ']', '"')
+        val acceptedSources = JsonPath.read<List<String>>(body, "$.items[0].sources")
+        assertThat(rejected).isNotIn(acceptedSources)
+        assertThat(JsonPath.read<List<String>>(body, "$.sources")).isEqualTo(acceptedSources)
+    }
+
+    @Test
     fun `after validation a client with nothing accepted gets status none and no items`() {
         val id = withSuggestion()
         val (first, second) = itemIds(id)
