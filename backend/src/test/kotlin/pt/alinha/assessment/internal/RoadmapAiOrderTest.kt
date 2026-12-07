@@ -289,4 +289,75 @@ class RoadmapAiOrderTest {
         asConsultant().andExpect { jsonPath("$.aiOrder.status") { value("unavailable") } }
     }
 
+    private fun ranked(vararg items: Pair<String, Int>) = AiDraft(
+        text = "", model = "test-model", promptVersion = "roadmap.v3", sources = emptyList(), generatedAt = GENERATED_AT,
+        items = items.map { (control, rank) -> AiDraftItem(control, rank, "Porque sim.", emptyList()) },
+    )
+
+    private fun assertRejected(roadmap: UUID) {
+        assertThat(aiRanks(roadmap).values).containsOnlyNulls()
+        assertThat(audited(roadmap, "roadmap.ai-order.fail")).isEqualTo(1)
+        assertThat(audited(roadmap, "roadmap.ai-order.ready")).isZero()
+        assertThat(ai.provenance.none { it.entityId == roadmap.toString() }).isTrue()
+        asConsultant().andExpect {
+            jsonPath("$.aiOrder.status") { value("failed") }
+            jsonPath("$.actions[0].controlId") { value("CTRL-A") }
+            jsonPath("$.actions[1].controlId") { value("CTRL-B") }
+        }
+    }
+
+    @Test
+    fun `a draft with duplicate ranks is rejected and the catalogue order kept`() {
+        val roadmap = submitted()
+        aiAnswers(roadmap, ranked("CTRL-A" to 1, "CTRL-B" to 1))
+        assertRejected(roadmap)
+    }
+
+    @Test
+    fun `a draft with a zero or negative rank is rejected`() {
+        val roadmap = submitted()
+        aiAnswers(roadmap, ranked("CTRL-A" to 0, "CTRL-B" to -1))
+        assertRejected(roadmap)
+    }
+
+    @Test
+    fun `a draft with a gap in its ranks is rejected`() {
+        val roadmap = submitted()
+        aiAnswers(roadmap, ranked("CTRL-A" to 1, "CTRL-B" to 3))
+        assertRejected(roadmap)
+    }
+
+    @Test
+    fun `a draft missing one of the roadmap's actions is rejected`() {
+        val roadmap = submitted()
+        aiAnswers(roadmap, ranked("CTRL-B" to 1))
+        assertRejected(roadmap)
+    }
+
+    @Test
+    fun `a draft naming an action the roadmap does not have is rejected`() {
+        val roadmap = submitted()
+        aiAnswers(roadmap, ranked("CTRL-A" to 1, "CTRL-B" to 2, "CTRL-X" to 3))
+        assertRejected(roadmap)
+    }
+
+    @Test
+    fun `a draft naming the same action twice is rejected`() {
+        val roadmap = submitted()
+        aiAnswers(roadmap, ranked("CTRL-A" to 1, "CTRL-A" to 2))
+        assertRejected(roadmap)
+    }
+
+    @Test
+    fun `a draft arriving after validation leaves the validated order and status unchanged`() {
+        val roadmap = submitted()
+        validate(roadmap)
+
+        aiAnswers(roadmap, draft(*bThenA))
+
+        assertThat(aiRanks(roadmap).values).containsOnlyNulls()
+        assertThat(audited(roadmap, "roadmap.ai-order.ready")).isZero()
+        assertThat(jdbc.queryForObject("select ai_status from assessment.roadmap where id = ?", String::class.java, roadmap))
+            .isEqualTo("PENDING")
+    }
 }
