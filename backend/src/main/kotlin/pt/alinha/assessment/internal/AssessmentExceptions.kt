@@ -102,3 +102,11 @@ class InvalidProposalException : RuntimeException("Invalid proposed action")
  */
 class AiSuggestionsClosedException(val status: AssessmentStatus) :
     RuntimeException("Assessment is $status: AI suggestions cannot be requested")
+
+/** The item is not part of the suggestion of this assessment's roadmap (also for another assessment's item). */
+class AiSuggestionNotFoundException : RuntimeException("AI suggestion item not found")
+
+/** The consultant's decision is neither `accepted` nor `rejected`. */
+class InvalidSuggestionDecisionException(
+    val value: String?,
+) : RuntimeException("Not a valid AI suggestion decision")

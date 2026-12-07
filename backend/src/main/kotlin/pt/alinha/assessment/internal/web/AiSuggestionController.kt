@@ -1,13 +1,21 @@
 package pt.alinha.assessment.internal.web
 
+import jakarta.servlet.http.HttpServletRequest
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import pt.alinha.assessment.internal.AiSuggestionService
 import pt.alinha.assessment.internal.AiSuggestionsView
+import pt.alinha.assessment.internal.InvalidSuggestionDecisionException
+import pt.alinha.assessment.internal.persistence.SuggestionDecision
 import pt.alinha.core.access.RequiresPermission
 import java.util.UUID
+
+/** Body of `PUT .../ai-suggestions/items/{itemId}`: `accepted` or `rejected`. Nullable so a missing value is a 400, not unreadable. */
+data class AiSuggestionDecisionRequest(val decision: String? = null)
 
 /** The AI's suggested order of an assessment's roadmap (FR21, FR22): the consultant's tool. */
 @RestController
@@ -18,4 +26,21 @@ class AiSuggestionController(private val suggestions: AiSuggestionService) {
     @RequiresPermission("assessment", "review")
     @PostMapping("/assessments/{assessmentId}/ai-suggestions")
     fun request(@PathVariable assessmentId: UUID): AiSuggestionsView = suggestions.request(assessmentId)
+
+    /** Accepts or rejects one item; it can change until the assessment is validated. */
+    @RequiresPermission("assessment", "review")
+    @PutMapping("/assessments/{assessmentId}/ai-suggestions/items/{itemId}")
+    fun decide(
+        @PathVariable assessmentId: UUID,
+        @PathVariable itemId: UUID,
+        @RequestBody body: AiSuggestionDecisionRequest,
+        request: HttpServletRequest,
+    ): AiSuggestionsView {
+        val decision = when (body.decision) {
+            "accepted" -> SuggestionDecision.ACCEPTED
+            "rejected" -> SuggestionDecision.REJECTED
+            else -> throw InvalidSuggestionDecisionException(body.decision)
+        }
+        return suggestions.decide(assessmentId, itemId, decision, decidedBy = request.userPrincipal.name)
+    }
 }

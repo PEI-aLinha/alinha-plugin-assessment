@@ -96,6 +96,31 @@ class AiSuggestionService(
         return writing.execute { store(assessmentId, ask, draft) }!!
     }
 
+    /**
+     * The consultant's decision on one item, until the roadmap is validated. The assessment row is locked first, so a
+     * decision and the validation run one at a time. The same decision again changes and audits nothing. Returns the
+     * consultant's view.
+     */
+    fun decide(assessmentId: UUID, itemId: UUID, decision: SuggestionDecision, decidedBy: String): AiSuggestionsView =
+        writing.execute {
+            val assessment = assessments.findForUpdateById(assessmentId) ?: throw AssessmentNotFoundException()
+            if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
+            val roadmap = roadmaps.plannedFor(assessmentId) ?: throw AiSuggestionNotFoundException()
+            val suggestion = suggestions.findOneByRoadmapId(roadmap.id) ?: throw AiSuggestionNotFoundException()
+            val item = items.findOneByIdAndSuggestionId(itemId, suggestion.id) ?: throw AiSuggestionNotFoundException()
+            if (item.decision != decision) {
+                item.decision = decision
+                item.decidedBy = decidedBy
+                item.decidedAt = Instant.now()
+                audit.record(
+                    "roadmap.ai_suggestion.${decision.name.lowercase()}", "ai_suggestion_item", item.id.toString(),
+                    mapOf("suggestionId" to suggestion.id.toString(), "actionId" to item.actionId.toString(), "fields" to listOf("decision")),
+                )
+                entities.flush()
+            }
+            viewOf(suggestion)
+        }
+
     private fun prepare(assessmentId: UUID): Prepared {
         val assessment = assessments.findOneById(assessmentId) ?: throw AssessmentNotFoundException()
         if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
