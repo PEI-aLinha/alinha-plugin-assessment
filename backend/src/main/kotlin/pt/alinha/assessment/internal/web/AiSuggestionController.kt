@@ -1,6 +1,7 @@
 package pt.alinha.assessment.internal.web
 
 import jakarta.servlet.http.HttpServletRequest
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
@@ -11,6 +12,7 @@ import pt.alinha.assessment.internal.AiSuggestionService
 import pt.alinha.assessment.internal.AiSuggestionsView
 import pt.alinha.assessment.internal.InvalidSuggestionDecisionException
 import pt.alinha.assessment.internal.persistence.SuggestionDecision
+import pt.alinha.core.access.Permissions
 import pt.alinha.core.access.RequiresPermission
 import java.util.UUID
 
@@ -20,12 +22,24 @@ data class AiSuggestionDecisionRequest(val decision: String? = null)
 /** The AI's suggested order of an assessment's roadmap (FR21, FR22): the consultant's tool. */
 @RestController
 @RequestMapping("/api/assessment")
-class AiSuggestionController(private val suggestions: AiSuggestionService) {
+class AiSuggestionController(
+    private val suggestions: AiSuggestionService,
+    private val permissions: Permissions,
+) {
 
     /** Asks the AI Gateway once; asking again returns the stored suggestion. Never an error because the AI failed. */
     @RequiresPermission("assessment", "review")
     @PostMapping("/assessments/{assessmentId}/ai-suggestions")
     fun request(@PathVariable assessmentId: UUID): AiSuggestionsView = suggestions.request(assessmentId)
+
+    /**
+     * The consultant sees every item; the client's people nothing before the roadmap is validated and only accepted
+     * items after. A reviewer is whoever holds `assessment:review`, as for the results.
+     */
+    @RequiresPermission("assessment", "read")
+    @GetMapping("/assessments/{assessmentId}/ai-suggestions")
+    fun read(@PathVariable assessmentId: UUID): AiSuggestionsView =
+        suggestions.read(assessmentId, reviewer = permissions.has("assessment", "review"))
 
     /** Accepts or rejects one item; it can change until the assessment is validated. */
     @RequiresPermission("assessment", "review")

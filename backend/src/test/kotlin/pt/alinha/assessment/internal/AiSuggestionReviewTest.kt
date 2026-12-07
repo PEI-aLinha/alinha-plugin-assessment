@@ -16,8 +16,10 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import pt.alinha.assessment.internal.domain.AiOrder
 import java.util.UUID
 
 private const val ASSESSMENTS = "/api/assessment/assessments"
@@ -46,6 +48,7 @@ class AiSuggestionReviewTest {
 
     private lateinit var tenant: UUID
     private lateinit var responsible: String
+    private lateinit var analyst: String
     private lateinit var consultant: String
 
     @BeforeEach
@@ -53,6 +56,7 @@ class AiSuggestionReviewTest {
         gateway.reset()
         tenant = UUID.randomUUID()
         responsible = "responsible.${UUID.randomUUID()}.$tenant"
+        analyst = "analyst.${UUID.randomUUID()}.$tenant"
         consultant = "consultant.${UUID.randomUUID()}.$tenant"
         scopes.declare(tenant, IMPORTANT_SCOPE)
     }
@@ -98,6 +102,12 @@ class AiSuggestionReviewTest {
         }.andExpect { status { isOk() } }
     }
 
+    private fun read(id: String, token: String = consultant): ResultActionsDsl =
+        mvc.get("$ASSESSMENTS/$id/ai-suggestions") {
+            header("Authorization", "Bearer $token")
+            tenantHeader(token)?.let { header("X-Alinha-Tenant", it) }
+        }
+
     private fun decideRaw(id: String, item: UUID, body: String, token: String = consultant): ResultActionsDsl =
         mvc.put("$ASSESSMENTS/$id/ai-suggestions/items/$item") {
             header("Authorization", "Bearer $token")
@@ -132,6 +142,16 @@ class AiSuggestionReviewTest {
     private fun deciderOf(item: UUID): Map<String, Any?> =
         jdbc.queryForMap("select decided_by, decided_at from assessment.ai_suggestion_item where id = ?", item)
 
+    private fun deterministicOrder(id: String): List<UUID> = jdbc.queryForList(
+        "select id from assessment.roadmap_action where roadmap_id = ? order by position", UUID::class.java, roadmapId(id),
+    ).map { it!! }
+
+    private fun acceptedRanks(id: String): Map<UUID, Int> = jdbc.queryForList(
+        """select action_id, suggested_rank from assessment.ai_suggestion_item
+           where suggestion_id = ? and decision = 'ACCEPTED'""",
+        suggestionId(id),
+    ).associate { it["action_id"] as UUID to it["suggested_rank"] as Int }
+
     /** The audit entries about one item, oldest first (each decision is its own transaction). */
     private fun auditFor(item: UUID): List<Map<String, Any?>> = jdbc.queryForList(
         """select action, actor, details::text as details from audit.audit_event
@@ -141,6 +161,80 @@ class AiSuggestionReviewTest {
 
     private fun auditCount(forTenant: UUID): Int =
         jdbc.queryForObject("select count(*) from audit.audit_event where tenant_id = ?", Int::class.java, forTenant)!!
+
+    @Test
+    fun `the client never receives a suggestion before the roadmap is validated`() {
+        val id = withSuggestion()
+        itemIds(id).forEach { decide(id, it, "accepted").andExpect { status { isOk() } } }
+
+        read(id, responsible).andExpect { status { isConflict() }; jsonPath("$.code") { value("RESULTS_UNDER_REVIEW") } }
+    }
+
+    @Test
+    fun `after validation the client sees only accepted items, never rejected or pending ones`() {
+        val id = withSuggestion()
+        val (first, second) = itemIds(id)
+        decide(id, first, "accepted").andExpect { status { isOk() } }
+        decide(id, second, "rejected").andExpect { status { isOk() } }
+        validate(id)
+
+        read(id, responsible).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("ready") }
+            jsonPath("$.items.length()") { value(1) }
+            jsonPath("$.items[0].id") { value(first.toString()) }
+            jsonPath("$.items[0].decision") { value("accepted") }
+            jsonPath("$.items[0].aiGenerated") { value(true) }
+        }
+    }
+
+    @Test
+    fun `after validation a client with nothing accepted gets status none and no items`() {
+        val id = withSuggestion()
+        val (first, second) = itemIds(id)
+        decide(id, first, "rejected").andExpect { status { isOk() } }
+        decide(id, second, "rejected").andExpect { status { isOk() } }
+        validate(id)
+
+        read(id, responsible).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("none") }
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.order") { value(deterministicOrder(id).map { it.toString() }) }
+        }
+    }
+
+    @Test
+    fun `an assessment without a suggestion reads as none`() {
+        val id = evaluated()
+
+        read(id).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("none") }
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.order") { value(deterministicOrder(id).map { it.toString() }) }
+        }
+    }
+
+    @Test
+    fun `the consultant sees every item with its decision`() {
+        val id = withSuggestion()
+        val (first, second, third) = itemIds(id)
+        decide(id, first, "accepted").andExpect { status { isOk() } }
+        decide(id, second, "rejected").andExpect { status { isOk() } }
+
+        read(id).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("ready") }
+            jsonPath("$.items.length()") { value(3) }
+            jsonPath("$.items[?(@.id == '$first')].decision") { value(contains("accepted")) }
+            jsonPath("$.items[?(@.id == '$second')].decision") { value(contains("rejected")) }
+            jsonPath("$.items[?(@.id == '$third')].decision") { value(contains("pending")) }
+        }
+        // Still all of them once validated: the consultant's view does not depend on the status.
+        validate(id)
+        read(id).andExpect { status { isOk() }; jsonPath("$.items.length()") { value(3) } }
+    }
 
     @Test
     fun `accepting and rejecting are each audited with the consultant as actor, ids and field names only`() {
@@ -189,6 +283,25 @@ class AiSuggestionReviewTest {
 
         assertThat(auditFor(item)).hasSize(1)
         assertThat(deciderOf(item)["decided_at"]).isEqualTo(decidedAt)
+    }
+
+    @Test
+    fun `the final order uses only the accepted ranks`() {
+        val id = withSuggestion()
+        val ids = itemIds(id)
+        // The first and the third items are accepted, the second is rejected: only the first and last places move.
+        decide(id, ids[0], "accepted").andExpect { status { isOk() } }
+        decide(id, ids[1], "rejected").andExpect { status { isOk() } }
+        decide(id, ids[2], "accepted").andExpect { status { isOk() } }
+
+        val deterministic = deterministicOrder(id)
+        val expected = AiOrder.apply(deterministic, acceptedRanks(id))
+        assertThat(acceptedRanks(id)).hasSize(2)
+        // The fake ranks in reverse, so accepting the first and the last swaps them: the test is not trivially equal.
+        assertThat(expected).isNotEqualTo(deterministic)
+        assertThat(expected[1]).isEqualTo(deterministic[1])
+
+        read(id).andExpect { jsonPath("$.order") { value(expected.map { it.toString() }) } }
     }
 
     @Test

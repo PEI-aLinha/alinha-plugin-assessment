@@ -97,6 +97,22 @@ class AiSuggestionService(
     }
 
     /**
+     * What the consultant ([reviewer]) or the client sees. The consultant sees every item in any state. The client
+     * sees nothing before the roadmap is validated (checked before anything is read) and only accepted items after.
+     * Never "unavailable": that is only the answer to a request.
+     */
+    fun read(assessmentId: UUID, reviewer: Boolean): AiSuggestionsView = reading.execute {
+        val assessment = assessments.findOneById(assessmentId) ?: throw AssessmentNotFoundException()
+        if (!reviewer && assessment.status != AssessmentStatus.VALIDATED) throw ResultsUnderReviewException()
+        val roadmap = roadmaps.plannedFor(assessmentId) ?: return@execute none(emptyList())
+        val suggestion = suggestions.findOneByRoadmapId(roadmap.id) ?: return@execute none(actions.findAllByRoadmapIdOrderByPosition(roadmap.id))
+        val view = viewOf(suggestion)
+        if (reviewer) return@execute view
+        val accepted = view.items.filter { it.decision == "accepted" }
+        if (accepted.isEmpty()) none(actions.findAllByRoadmapIdOrderByPosition(roadmap.id)) else view.copy(items = accepted)
+    }
+
+    /**
      * The consultant's decision on one item, until the roadmap is validated. The assessment row is locked first, so a
      * decision and the validation run one at a time. The same decision again changes and audits nothing. Returns the
      * consultant's view.
@@ -160,6 +176,12 @@ class AiSuggestionService(
     /** The deterministic order stays: no suggestion is stored and nothing is audited. */
     private fun unavailable(stored: List<RoadmapActionEntity>) = AiSuggestionsView(
         status = "unavailable", aiGenerated = false, model = null, promptVersion = null, sources = emptyList(),
+        generatedAt = null, items = emptyList(), order = stored.map { it.id },
+    )
+
+    /** No suggestion to show: the deterministic order stays. */
+    private fun none(stored: List<RoadmapActionEntity>) = AiSuggestionsView(
+        status = "none", aiGenerated = false, model = null, promptVersion = null, sources = emptyList(),
         generatedAt = null, items = emptyList(), order = stored.map { it.id },
     )
 
