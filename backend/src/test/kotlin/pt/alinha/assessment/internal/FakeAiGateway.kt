@@ -23,7 +23,11 @@ class FakeAiGateway(private val audit: AuditTrail) : AiGateway {
 
     @Volatile var failProvenance = false
 
+    /** The drafts [draft] returned, by identity: like the real gateway, [recordProvenance] refuses a copy. */
+    private val issued: MutableSet<AiDraft> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
+
     fun reset() {
+        issued.clear()
         requests.clear()
         answer = ::defaultDraft
         failProvenance = false
@@ -31,10 +35,11 @@ class FakeAiGateway(private val audit: AuditTrail) : AiGateway {
 
     override fun draft(request: AiRequest): AiDraft {
         requests += request
-        return answer(request)
+        return answer(request).also { issued += it }
     }
 
     override fun recordProvenance(draft: AiDraft, task: AiTask, entityType: String, entityId: String) {
+        require(issued.any { it === draft }) { "provenance is recorded only for a draft draft() returned" }
         check(!failProvenance) { "provenance cannot be recorded" }
         audit.record("ai.draft", entityType, entityId, mapOf("task" to task.wireName), draft.provenance())
     }
