@@ -64,7 +64,7 @@ function AssessmentQuestion() {
   // version this assessment was made with, not of a newer one. The message is the backend's, in Portuguese.
   const ask = async (question: string): Promise<AssistantAnswer> => {
     try {
-      return await api<AssistantAnswer>('/api/ai/assistant/ask', {
+      return await api<AssistantAnswer>('/ai/assistant/ask', {
         method: 'POST',
         body: JSON.stringify({
           question,

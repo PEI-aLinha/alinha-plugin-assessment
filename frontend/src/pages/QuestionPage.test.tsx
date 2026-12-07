@@ -42,7 +42,7 @@ const putBodies = (fn: ReturnType<typeof vi.fn>) =>
       const { answer, version } = JSON.parse((init as RequestInit).body as string) as { answer: AnswerValue; version: number }
       return { answer, version }
     })
-const ASSISTANT_PATH = '/api/ai/assistant/ask'
+const ASSISTANT_PATH = '/ai/assistant/ask'
 
 /** What the legal assistant answers: FR21's answer shape, cited and labelled. */
 const assistantAnswer = (): AssistantAnswer => ({
