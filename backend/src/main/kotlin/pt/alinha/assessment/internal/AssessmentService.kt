@@ -243,7 +243,7 @@ class AssessmentService(
 
         val now = now()
         assessment.moveTo(AssessmentStatus.VALIDATED, now)
-        audit.record("assessment.validated", ENTITY_TYPE, id.toString(), mapOf("roadmapId" to roadmap.id.toString()))
+        audit.record("assessment.validate", ENTITY_TYPE, id.toString(), mapOf("roadmapId" to roadmap.id.toString()))
         events.publishEvent(RoadmapValidated(tenants.current(), correlation.current(), id, roadmap.id, validatedBy, now))
         val questionnaire = questionnaire(assessment)
         return toSummary(assessment, progress(answers.findAllByAssessmentId(id).map { it.questionId }, questionnaire))

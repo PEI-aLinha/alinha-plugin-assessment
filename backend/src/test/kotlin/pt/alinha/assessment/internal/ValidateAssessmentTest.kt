@@ -102,7 +102,7 @@ class ValidateAssessmentTest {
 
     private fun validations(id: String): List<Map<String, Any?>> = jdbc.queryForList(
         """select actor, tenant_id, details::text as details, details->>'roadmapId' as roadmap
-           from audit.audit_event where entity_id = ? and action = 'assessment.validated'""",
+           from audit.audit_event where entity_id = ? and action = 'assessment.validate'""",
         id,
     )
 
