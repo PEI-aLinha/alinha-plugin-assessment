@@ -5,6 +5,7 @@ import org.springframework.http.ProblemDetail
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import pt.alinha.assessment.internal.AiSuggestionsClosedException
 import pt.alinha.assessment.internal.AnswerChangedException
 import pt.alinha.assessment.internal.AnswerNotOfferedException
 import pt.alinha.assessment.internal.AssessmentAlreadyOpenException
@@ -150,6 +151,16 @@ class AssessmentProblems {
     fun roadmapNotPlanned(e: RoadmapNotPlannedException) = problem(
         HttpStatus.CONFLICT, "ROADMAP_NOT_PLANNED",
         "Esta avaliação foi feita antes de haver plano de ação e ainda não tem ações para aprovar.",
+    )
+
+    @ExceptionHandler
+    fun aiSuggestionsClosed(e: AiSuggestionsClosedException) = problem(
+        HttpStatus.CONFLICT, "AI_SUGGESTIONS_CLOSED",
+        if (e.status == AssessmentStatus.VALIDATED) {
+            "As sugestões da IA já não podem mudar: a avaliação já foi validada."
+        } else {
+            "As sugestões da IA só podem ser pedidas depois de os resultados estarem calculados."
+        },
     )
 
     /** `404` when reading; `409` when proposing an action, since the request itself is fine. */

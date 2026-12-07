@@ -1,0 +1,170 @@
+package pt.alinha.assessment.internal
+
+import jakarta.persistence.EntityManager
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import pt.alinha.assessment.internal.domain.AiOrder
+import pt.alinha.assessment.internal.domain.AssessmentStatus
+import pt.alinha.assessment.internal.persistence.AiSuggestionEntity
+import pt.alinha.assessment.internal.persistence.AiSuggestionItemEntity
+import pt.alinha.assessment.internal.persistence.AiSuggestionItemRepository
+import pt.alinha.assessment.internal.persistence.AiSuggestionRepository
+import pt.alinha.assessment.internal.persistence.AssessmentRepository
+import pt.alinha.assessment.internal.persistence.ResultRepository
+import pt.alinha.assessment.internal.persistence.RoadmapActionEntity
+import pt.alinha.assessment.internal.persistence.RoadmapActionRepository
+import pt.alinha.assessment.internal.persistence.SuggestionDecision
+import pt.alinha.core.aigateway.AiDraft
+import pt.alinha.core.aigateway.AiGateway
+import pt.alinha.core.aigateway.AiRequest
+import pt.alinha.core.aigateway.AiTask
+import pt.alinha.core.audit.AuditTrail
+import pt.alinha.core.compliance.Catalogue
+import pt.alinha.core.compliance.CatalogueRegistry
+import pt.alinha.core.compliance.Evaluation
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.json.JsonMapper
+import java.time.Instant
+import java.util.UUID
+
+private const val MAX_RATIONALE = 4000
+
+/**
+ * The AI's suggested order of a roadmap (FR21, FR22). The Compliance Engine's order stays the source of truth (RNF05):
+ * the AI only ranks the actions and says why, the consultant accepts or rejects each one, and only accepted items move
+ * an action. Only the AI Gateway talks to the AI Service (RNF11), and it is called outside any transaction.
+ */
+@Service
+class AiSuggestionService(
+    private val assessments: AssessmentRepository,
+    private val results: ResultRepository,
+    private val actions: RoadmapActionRepository,
+    private val suggestions: AiSuggestionRepository,
+    private val items: AiSuggestionItemRepository,
+    private val roadmaps: RoadmapService,
+    private val catalogues: CatalogueRegistry,
+    private val gateway: AiGateway,
+    private val audit: AuditTrail,
+    private val entities: EntityManager,
+    private val json: JsonMapper,
+    transactionManager: PlatformTransactionManager,
+) {
+    private val reading = TransactionTemplate(transactionManager).apply { isReadOnly = true }
+    private val writing = TransactionTemplate(transactionManager)
+
+    /** What the read step found: the stored suggestion, or what the AI needs. */
+    private sealed interface Prepared {
+        data class Stored(val view: AiSuggestionsView) : Prepared
+
+        data class Ask(
+            val roadmapId: UUID,
+            val actions: List<RoadmapActionEntity>,
+            val catalogue: Catalogue,
+            val evaluation: Evaluation,
+        ) : Prepared
+    }
+
+    /**
+     * Asks the AI for the order, once per roadmap: a stored suggestion is returned as it is, with no AI call and no
+     * audit entry. Not transactional: the AI call must not hold a connection, so the read and the write are two short
+     * transactions of their own.
+     */
+    fun request(assessmentId: UUID): AiSuggestionsView {
+        val ask = when (val prepared = reading.execute { prepare(assessmentId) }!!) {
+            is Prepared.Stored -> return prepared.view
+            is Prepared.Ask -> prepared
+        }
+        val draft = gateway.draft(AiRequest(AiTask.ROADMAP, ask.catalogue, ask.evaluation))
+        return writing.execute { store(assessmentId, ask, draft) }!!
+    }
+
+    private fun prepare(assessmentId: UUID): Prepared {
+        val assessment = assessments.findOneById(assessmentId) ?: throw AssessmentNotFoundException()
+        if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
+        val roadmap = roadmaps.plannedFor(assessmentId) ?: throw RoadmapNotPlannedException()
+        suggestions.findOneByRoadmapId(roadmap.id)?.let { return Prepared.Stored(viewOf(it)) }
+        val stored = actions.findAllByRoadmapIdOrderByPosition(roadmap.id)
+        val catalogue = catalogues.get(assessment.framework, assessment.catalogueVersion)
+            ?: error("Catalogue ${assessment.framework} v${assessment.catalogueVersion} is missing")
+        val evaluation = json.readValue(results.findOneByAssessmentId(assessmentId)!!.evaluation!!, Evaluation::class.java)
+        return Prepared.Ask(roadmap.id, stored, catalogue, evaluation)
+    }
+
+    /** One transaction: the row lock, the re-check, the suggestion, its audit entry and the draft's provenance (RNF04). */
+    private fun store(assessmentId: UUID, ask: Prepared.Ask, draft: AiDraft): AiSuggestionsView {
+        val assessment = assessments.findForUpdateById(assessmentId) ?: throw AssessmentNotFoundException()
+        if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
+        suggestions.findOneByRoadmapId(ask.roadmapId)?.let { return viewOf(it) }
+
+        val byControl = ask.actions.filter { it.controlId != null }.associateBy { it.controlId!! }
+        val suggestion = AiSuggestionEntity(
+            id = UUID.randomUUID(),
+            roadmapId = ask.roadmapId,
+            model = draft.model,
+            promptVersion = draft.promptVersion,
+            sources = json.writeValueAsString(draft.sources),
+            generatedAt = draft.generatedAt,
+            aiGenerated = draft.aiGenerated,
+            createdAt = Instant.now(),
+        )
+        entities.persist(suggestion)
+        draft.items.forEach {
+            entities.persist(
+                AiSuggestionItemEntity(
+                    id = UUID.randomUUID(),
+                    suggestionId = suggestion.id,
+                    actionId = byControl.getValue(it.actionId).id,
+                    suggestedRank = it.rank!!,
+                    rationale = it.rationale,
+                    sources = json.writeValueAsString(it.sources),
+                ),
+            )
+        }
+        audit.record(
+            "roadmap.ai_suggestion.create", "ai_suggestion", suggestion.id.toString(),
+            mapOf("roadmapId" to ask.roadmapId.toString(), "assessmentId" to assessmentId.toString(), "items" to draft.items.size),
+        )
+        gateway.recordProvenance(draft, AiTask.ROADMAP, "ai_suggestion", suggestion.id.toString())
+        entities.flush()
+        return viewOf(suggestion)
+    }
+
+    /** The suggestion with its items, and the final order: the deterministic one with only accepted items moved. */
+    private fun viewOf(suggestion: AiSuggestionEntity): AiSuggestionsView {
+        val stored = actions.findAllByRoadmapIdOrderByPosition(suggestion.roadmapId)
+        val byId = stored.associateBy { it.id }
+        val itemViews = items.findAllBySuggestionId(suggestion.id).sortedBy { it.suggestedRank }.map {
+            val action = byId.getValue(it.actionId)
+            AiSuggestionItemView(
+                id = it.id,
+                actionId = action.id,
+                controlId = action.controlId!!,
+                title = action.title,
+                position = action.position,
+                suggestedRank = it.suggestedRank,
+                rationale = it.rationale,
+                sources = json.readValue(it.sources, STRINGS),
+                decision = it.decision.name.lowercase(),
+            )
+        }
+        val accepted = items.findAllBySuggestionId(suggestion.id)
+            .filter { it.decision == SuggestionDecision.ACCEPTED }.associate { it.actionId to it.suggestedRank }
+        return AiSuggestionsView(
+            status = "ready",
+            aiGenerated = suggestion.aiGenerated,
+            model = suggestion.model,
+            promptVersion = suggestion.promptVersion,
+            sources = json.readValue(suggestion.sources, STRINGS),
+            generatedAt = suggestion.generatedAt,
+            items = itemViews,
+            order = AiOrder.apply(stored.map { it.id }, accepted),
+        )
+    }
+
+    private companion object {
+        val log = LoggerFactory.getLogger(AiSuggestionService::class.java)
+        val STRINGS = object : TypeReference<List<String>>() {}
+    }
+}

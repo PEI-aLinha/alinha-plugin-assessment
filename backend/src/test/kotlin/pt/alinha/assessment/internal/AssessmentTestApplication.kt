@@ -14,6 +14,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.transaction.annotation.Transactional
 import org.testcontainers.postgresql.PostgreSQLContainer
 import pt.alinha.assessment.AssessmentPlugin
+import pt.alinha.assessment.internal.web.AiSuggestionController
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.assessment.internal.web.AssessmentProblems
 import pt.alinha.assessment.internal.web.RoadmapController
@@ -64,6 +65,7 @@ import tools.jackson.databind.json.JsonMapper
     AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, RoadmapService::class,
     AssessmentController::class, AssessmentProblems::class, RoadmapReader::class, CurrentRoadmaps::class,
     RoadmapController::class, AssessmentEvaluationResults::class,
+    AiSuggestionService::class, AiSuggestionController::class,
 )
 class AssessmentTestApplication {
     @Bean
