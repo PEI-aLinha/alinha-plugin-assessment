@@ -133,23 +133,23 @@ class AssessmentProblems {
     @ExceptionHandler
     fun resultsUnderReview(e: ResultsUnderReviewException) = problem(
         HttpStatus.CONFLICT, "RESULTS_UNDER_REVIEW",
-        "Os resultados estão em revisão e aparecem aqui depois de serem validados.",
+        "Os resultados estão em revisão e aparecem aqui depois de serem aprovados.",
     )
 
     @ExceptionHandler
     fun notValidatable(e: AssessmentNotValidatableException) = problem(
         HttpStatus.CONFLICT, "ASSESSMENT_NOT_VALIDATABLE",
         if (e.status == AssessmentStatus.VALIDATED) {
-            "Esta avaliação já foi validada."
+            "Esta avaliação já foi aprovada."
         } else {
-            "Pode validar o roadmap quando o cliente submeter a avaliação."
+            "Pode aprovar o plano de ação quando o cliente submeter a avaliação."
         },
     ).apply { setProperty("assessmentStatus", e.status.apiValue()) } // `status` is the Problem's HTTP status
 
     @ExceptionHandler
     fun roadmapNotPlanned(e: RoadmapNotPlannedException) = problem(
         HttpStatus.CONFLICT, "ROADMAP_NOT_PLANNED",
-        "Esta avaliação foi feita antes de haver roadmap e ainda não tem ações para validar.",
+        "Esta avaliação foi feita antes de haver plano de ação e ainda não tem ações para aprovar.",
     )
 
     /** `404` when reading; `409` when proposing an action, since the request itself is fine. */
