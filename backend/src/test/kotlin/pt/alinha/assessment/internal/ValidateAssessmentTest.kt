@@ -187,6 +187,7 @@ class ValidateAssessmentTest {
         }
         assertThat(status(id)).isEqualTo("EVALUATED")
         assertThat(validations(id)).isEmpty()
+        assertThat(published(id)).isEmpty()
     }
 
     @Test
