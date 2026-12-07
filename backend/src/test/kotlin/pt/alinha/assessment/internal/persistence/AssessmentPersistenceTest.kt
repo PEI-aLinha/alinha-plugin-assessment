@@ -213,4 +213,30 @@ class AssessmentPersistenceTest {
         assertThatThrownBy { insertSuggestion(f, aiGenerated = false) }
             .isInstanceOf(DataIntegrityViolationException::class.java)
     }
+
+    private fun insertItem(
+        f: RoadmapFixture,
+        suggestionId: UUID = insertSuggestion(f),
+        decision: String = "PENDING",
+        decidedBy: String? = null,
+        decidedAt: Instant? = null,
+    ) {
+        jdbc.update(
+            """insert into assessment.ai_suggestion_item (id, tenant_id, suggestion_id, action_id, suggested_rank, rationale,
+                sources, decision, decided_by, decided_at) values (?, ?, ?, ?, 1, 'Because', '[]'::jsonb, ?, ?, ?)""",
+            UUID.randomUUID(), f.tenant.value, suggestionId, f.actionId, decision, decidedBy,
+            decidedAt?.let { java.sql.Timestamp.from(it) },
+        )
+    }
+
+    @Test
+    fun `a decided item needs who and when, a pending one has neither`() {
+        val f = roadmapWithAction()
+        val s = insertSuggestion(f)
+        assertThatThrownBy { insertItem(f, s, decision = "ACCEPTED", decidedBy = null, decidedAt = now) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy { insertItem(f, s, decision = "PENDING", decidedBy = "ana", decidedAt = now) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+        insertItem(f, s, decision = "ACCEPTED", decidedBy = "ana", decidedAt = now)
+    }
 }
