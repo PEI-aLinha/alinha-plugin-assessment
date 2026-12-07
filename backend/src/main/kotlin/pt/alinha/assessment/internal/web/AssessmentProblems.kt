@@ -17,6 +17,7 @@ import pt.alinha.assessment.internal.AssessmentNotFoundException
 import pt.alinha.assessment.internal.AssessmentNotValidatableException
 import pt.alinha.assessment.internal.ResultsUnderReviewException
 import pt.alinha.assessment.internal.RoadmapNotPlannedException
+import pt.alinha.assessment.internal.RoadmapUnderReviewException
 import pt.alinha.assessment.internal.apiValue
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.CatalogueNotFoundException
@@ -150,6 +151,13 @@ class AssessmentProblems {
     fun roadmapNotPlanned(e: RoadmapNotPlannedException) = problem(
         HttpStatus.CONFLICT, "ROADMAP_NOT_PLANNED",
         "Esta avaliação foi feita antes de haver plano de ação e ainda não tem ações para aprovar.",
+    )
+
+    /** `409`: the client's people read the roadmap only once the consultant validated it (RF22). */
+    @ExceptionHandler
+    fun roadmapUnderReview(e: RoadmapUnderReviewException) = problem(
+        HttpStatus.CONFLICT, "ROADMAP_UNDER_REVIEW",
+        "O roadmap está a ser revisto pela consultora. Aparece aqui depois de ser validado.",
     )
 
     /** `404` when reading; `409` when proposing an action, since the request itself is fine. */

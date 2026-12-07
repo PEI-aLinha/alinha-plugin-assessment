@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.assessment.internal.domain.ActionOwner
 import pt.alinha.assessment.internal.domain.ActionPriority
+import pt.alinha.assessment.internal.domain.AiOrderStatus
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.domain.RankableAction
 import pt.alinha.assessment.internal.domain.RoadmapRanking
@@ -75,11 +76,40 @@ class RoadmapReader(
      */
     fun current(framework: String? = null): RoadmapView {
         val stored = snapshot.execute { stored(framework) } ?: throw RoadmapNotFoundException()
+        if (!stored.validated && !isReviewer()) throw RoadmapUnderReviewException()
         return stored.ranked(riskSignals())
     }
 
-    /** The current roadmap of every framework that has one, default framework first (`GET /roadmaps`). */
-    fun summaries(): List<RoadmapSummaryView> = snapshot.execute { current.all().map { it.toSummary() } }.orEmpty()
+    /**
+     * The current roadmap of [framework] (the default without one) as [current] ranks it, for a caller whose
+     * permissions are given rather than read from the request (the assistant's context). Null when there is none, or
+     * when it is not validated and [reviewer] is false: nothing reaches the client before the consultant approves it.
+     */
+    fun visibleTo(reviewer: Boolean, framework: String? = null): RoadmapView? {
+        val stored = snapshot.execute { stored(framework) } ?: return null
+        if (!stored.validated && !reviewer) return null
+        return stored.ranked(riskSignals())
+    }
+
+    /** Whether the roadmap of [framework] (the default without one) exists and is validated; null when there is none. */
+    fun validated(framework: String? = null): Boolean? = snapshot.execute { current.of(framework)?.let {
+        it.assessment.status == AssessmentStatus.VALIDATED
+    } }
+
+    /**
+     * The current roadmap of every framework that has one, default framework first (`GET /roadmaps`). The client's
+     * people get only the validated ones: nothing reaches them before the consultant approves it (RNF12, RF22).
+     */
+    fun summaries(): List<RoadmapSummaryView> {
+        val all = snapshot.execute { current.all().map { it.toSummary() } }.orEmpty()
+        return if (isReviewer()) all else all.filter { it.validated }
+    }
+
+    /** Whoever edits the roadmap (the consultant) reads it before validation; anyone else only after. */
+    private fun isReviewer(): Boolean {
+        val (resource, action) = AssessmentPlugin.ROADMAP_EDIT.split(':')
+        return permissions.has(resource, action)
+    }
 
     /**
      * Adds [title] at the end of the current roadmap of [framework] (the default without one), low priority and
@@ -187,7 +217,17 @@ class RoadmapReader(
      * framework's proposals stay on that framework's roadmap.
      */
     private fun actionsOf(of: CurrentRoadmap): List<RoadmapActionEntity> =
-        actions.findAllByRoadmapIdAndProposedFalseOrderByPosition(of.roadmap.id) + proposals(of.ofFramework)
+        aiOrdered(of.roadmap, actions.findAllByRoadmapIdAndProposedFalseOrderByPosition(of.roadmap.id)) +
+            proposals(of.ofFramework)
+
+    /**
+     * The planned actions in the AI's proposed order once it is READY (RF22), an action the AI left out after the
+     * others in planned order; else the planned (catalogue) order. Validation freezes it: a draft that arrives later
+     * is ignored ([RoadmapAiOrders]).
+     */
+    private fun aiOrdered(roadmap: RoadmapEntity, planned: List<RoadmapActionEntity>): List<RoadmapActionEntity> =
+        if (roadmap.aiStatus != AiOrderStatus.READY) planned
+        else planned.sortedWith(compareBy(nullsLast()) { it.aiRank })
 
     /** Proposals made on [roadmaps], by the date of the roadmap they were made on. */
     private fun proposals(roadmaps: List<RoadmapEntity>): List<RoadmapActionEntity> {
@@ -198,12 +238,15 @@ class RoadmapReader(
 
     /** The current roadmap of [framework] and its actions in base order, or null when there is none yet. */
     private fun stored(framework: String?): StoredRoadmap? =
-        current.of(framework)?.let { StoredRoadmap(it.framework, it.roadmap, actionsOf(it)) }
+        current.of(framework)?.let {
+            StoredRoadmap(it.framework, it.roadmap, actionsOf(it), it.assessment.status == AssessmentStatus.VALIDATED)
+        }
 
     private data class StoredRoadmap(
         val framework: String,
         val roadmap: RoadmapEntity,
         val actions: List<RoadmapActionEntity>,
+        val validated: Boolean,
     )
 
     private fun CurrentRoadmap.toSummary() = RoadmapSummaryView(
@@ -226,6 +269,8 @@ class RoadmapReader(
             generatedAt = roadmap.generatedAt,
             rankingVersion = signals.rankingVersion,
             rankingApplied = signals.rankingVersion == RoadmapRanking.VERSION,
+            validated = validated,
+            aiOrder = roadmap.aiOrderView(),
             actions = ranked.map { byId.getValue(it.id).toView(it.baseRank, it.rank, it.linkedRisks) },
         )
     }
@@ -261,6 +306,15 @@ class RoadmapReader(
         rank = rank,
         proposed = proposed,
         linkedRisks = linked.map { LinkedRiskView(it.riskId, it.level.name.lowercase(), it.title, it.plainLanguage) },
+        aiRank = aiRank,
+        aiRationale = aiRationale,
+    )
+
+    private fun RoadmapEntity.aiOrderView() = AiOrderView(
+        status = aiStatus?.name?.lowercase() ?: AI_ORDER_UNAVAILABLE,
+        model = aiModel,
+        promptVersion = aiPromptVersion,
+        generatedAt = aiGeneratedAt,
     )
 
     private companion object {
@@ -281,7 +335,26 @@ data class RoadmapView(
     /** False when the risk register could not be read (or is absent), so the actions keep their planned order. */
     val rankingApplied: Boolean,
     val actions: List<RoadmapActionView>,
+    /** The roadmap's assessment is validated: its order is the one the consultant approved (RF22). */
+    val validated: Boolean = false,
+    /** The AI's proposed order (RF22). When `ready`, `baseRank` is the AI's order instead of the catalogue's. */
+    val aiOrder: AiOrderView = AiOrderView(AI_ORDER_UNAVAILABLE),
 )
+
+/** No AI order: planned before RF22, or an empty roadmap. */
+const val AI_ORDER_UNAVAILABLE = "unavailable"
+
+/** `AiOrder` in the contract: the AI's proposed order of a roadmap and its provenance (RNF14). */
+data class AiOrderView(
+    /** pending | ready | failed | unavailable. */
+    val status: String,
+    val model: String? = null,
+    val promptVersion: String? = null,
+    val generatedAt: Instant? = null,
+) {
+    /** Mandatory label (AI Act): the order and rationales are AI-generated. */
+    val aiGenerated: Boolean = true
+}
 
 /** `RoadmapAction` in the contract. */
 data class RoadmapActionView(
@@ -297,6 +370,10 @@ data class RoadmapActionView(
     val rank: Int,
     val proposed: Boolean,
     val linkedRisks: List<LinkedRiskView>,
+    /** The AI's proposed position (1 first) once `aiOrder.status` is `ready`; null for a proposal. */
+    val aiRank: Int? = null,
+    /** Why the AI put it there; AI-generated (label it). */
+    val aiRationale: String? = null,
 )
 
 /** `LinkedRisk` in the contract. */

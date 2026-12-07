@@ -95,3 +95,6 @@ class RoadmapNotFoundException(val onWrite: Boolean = false) : RuntimeException(
 
 /** A proposed action's title is missing or not 5..1000 characters. */
 class InvalidProposalException : RuntimeException("Invalid proposed action")
+
+/** The client's people asked for a roadmap the consultant has not validated yet (RF22, RNF12). */
+class RoadmapUnderReviewException : RuntimeException("Roadmap is under review by the consultant")
