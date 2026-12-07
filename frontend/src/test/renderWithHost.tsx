@@ -9,9 +9,11 @@ import { AssessmentPage } from '../pages/AssessmentPage'
 import { QuestionPage } from '../pages/QuestionPage'
 import { SectionPage } from '../pages/SectionPage'
 import { ResultsPage } from '../pages/ResultsPage'
+import { ReviewPage } from '../pages/ReviewPage'
 
 export const BASE = '/org/comp-agueda/assessment'
 export const TASKS = '/org/comp-agueda/tasks'
+export const REVIEW_URL = '/portfolio/comp-agueda/assessment/review'
 export const RESULTS_URL = `${BASE}/results`
 export const questionUrl = (assessmentId: string, questionId: string) => `${BASE}/${assessmentId}/questions/${questionId}`
 export const sectionUrl = (assessmentId: string, sectionId: string) => `${BASE}/${assessmentId}/sections/${sectionId}`
@@ -37,6 +39,7 @@ export function renderAt(url: string, { host = {} }: { host?: Partial<PluginHost
       // The organization plugin's task list, where an analyst comes from.
       { path: '/org/:org/tasks', element: <h1>As minhas tarefas</h1> },
       { path: '/org/:org/assessment/results', element: page(<ResultsPage />) },
+      { path: '/portfolio/:org/assessment/review', element: page(<ReviewPage />) },
       { path: '/org/:org/assessment/:assessmentId/questions/:questionId', element: page(<QuestionPage />) },
       { path: '/org/:org/assessment/:assessmentId/sections/:sectionId', element: page(<SectionPage />) },
     ],

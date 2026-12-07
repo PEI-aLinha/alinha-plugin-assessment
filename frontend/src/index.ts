@@ -1,9 +1,10 @@
 import { definePlugin } from '@alinha/plugin-sdk'
-import { ClipboardCheck } from 'lucide-react'
+import { ClipboardCheck, ClipboardList } from 'lucide-react'
 import { AssessmentPage } from './pages/AssessmentPage'
 import { QuestionPage } from './pages/QuestionPage'
 import { SectionPage } from './pages/SectionPage'
 import { ResultsPage } from './pages/ResultsPage'
+import { ReviewPage } from './pages/ReviewPage'
 
 /**
  * The plugin's frontend entry point. The shell reads this object and mounts
@@ -44,10 +45,15 @@ export default definePlugin({
         Component: QuestionPage,
       },
     ],
+    consultant: [
+      // The consultant's review of one client's assessment: the AI's roadmap suggestions for now (FR21, FR22).
+      { path: 'assessment/review', handle: { title: 'Revisão', resource: 'assessment', action: 'review' }, Component: ReviewPage },
+    ],
   },
   nav: [
     // Gated on `start`, which only the Designated Officer holds (already so on main): the analyst answers the questions
     // of a task, not the assessment (alinha#209).
     { label: 'Avaliação', path: 'assessment', area: 'client', icon: ClipboardCheck, resource: 'assessment', action: 'start', order: 30, mobileOrder: 20 },
+    { label: 'Revisão', path: 'assessment/review', area: 'consultant', icon: ClipboardList, resource: 'assessment', action: 'review', order: 30 },
   ],
 })
