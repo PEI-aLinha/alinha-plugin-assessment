@@ -66,6 +66,7 @@ function AssessmentQuestion() {
     try {
       return await api<AssistantAnswer>('/ai/assistant/ask', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question,
           framework: detail.data.framework,
