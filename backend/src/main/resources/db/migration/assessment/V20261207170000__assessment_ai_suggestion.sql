@@ -27,6 +27,7 @@ create table assessment.ai_suggestion_item (
     decided_at     timestamptz,
     constraint ai_suggestion_item_action_uq unique (suggestion_id, action_id),
     constraint ai_suggestion_item_rank_uq unique (suggestion_id, suggested_rank),
-    constraint ai_suggestion_item_decided check ((decision = 'PENDING') = (decided_by is null and decided_at is null))
+    constraint ai_suggestion_item_decided check ((decision = 'PENDING' and decided_by is null and decided_at is null)
+                                                  or (decision <> 'PENDING' and decided_by is not null and decided_at is not null))
 );
 create index ai_suggestion_item_tenant_idx on assessment.ai_suggestion_item (tenant_id);

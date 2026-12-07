@@ -237,6 +237,10 @@ class AssessmentPersistenceTest {
         val s = insertSuggestion(f)
         assertThatThrownBy { insertItem(f, s, decision = "ACCEPTED", decidedBy = null, decidedAt = null) }
             .isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy { insertItem(f, s, decision = "ACCEPTED", decidedBy = "ana", decidedAt = null) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy { insertItem(f, s, decision = "REJECTED", decidedBy = null, decidedAt = now) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
         assertThatThrownBy { insertItem(f, s, decision = "PENDING", decidedBy = "ana", decidedAt = now) }
             .isInstanceOf(DataIntegrityViolationException::class.java)
         insertItem(f, s, decision = "ACCEPTED", decidedBy = "ana", decidedAt = now)
