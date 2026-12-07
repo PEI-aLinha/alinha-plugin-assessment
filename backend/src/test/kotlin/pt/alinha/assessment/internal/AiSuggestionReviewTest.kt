@@ -370,4 +370,36 @@ class AiSuggestionReviewTest {
         assertThat(decisionOf(item)).isEqualTo("PENDING")
         assertThat(auditFor(item)).isEmpty()
     }
+
+    @Test
+    fun `each role without the permission gets 403`() {
+        val id = withSuggestion()
+        val item = itemIds(id).first()
+
+        decide(id, item, "accepted", responsible).andExpect { status { isForbidden() } }
+        decide(id, item, "accepted", analyst).andExpect { status { isForbidden() } }
+        read(id, analyst).andExpect { status { isForbidden() } }
+        read(id, "registrant.${UUID.randomUUID()}.$tenant").andExpect { status { isForbidden() } }
+
+        assertThat(decisionOf(item)).isEqualTo("PENDING")
+        assertThat(auditFor(item)).isEmpty()
+    }
+
+    @Test
+    fun `another organization's ids are a 404, nothing read, written or audited`() {
+        val id = withSuggestion()
+        val item = itemIds(id).first()
+        val otherTenant = UUID.randomUUID()
+        val other = "consultant.${UUID.randomUUID()}.$otherTenant"
+
+        read(id, other).andExpect { status { isNotFound() }; jsonPath("$.code") { value("ASSESSMENT_NOT_FOUND") } }
+        decide(id, item, "accepted", other).andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("ASSESSMENT_NOT_FOUND") }
+        }
+
+        assertThat(decisionOf(item)).isEqualTo("PENDING")
+        assertThat(auditFor(item)).isEmpty()
+        assertThat(auditCount(otherTenant)).isZero()
+    }
 }
