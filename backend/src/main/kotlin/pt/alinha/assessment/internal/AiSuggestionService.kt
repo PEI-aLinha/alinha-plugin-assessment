@@ -17,6 +17,8 @@ import pt.alinha.assessment.internal.persistence.RoadmapActionEntity
 import pt.alinha.assessment.internal.persistence.RoadmapActionRepository
 import pt.alinha.assessment.internal.persistence.SuggestionDecision
 import pt.alinha.core.aigateway.AiDraft
+import pt.alinha.core.aigateway.AiDraftRejectedException
+import pt.alinha.core.aigateway.AiServiceUnavailableException
 import pt.alinha.core.aigateway.AiGateway
 import pt.alinha.core.aigateway.AiRequest
 import pt.alinha.core.aigateway.AiTask
@@ -24,6 +26,7 @@ import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.Catalogue
 import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.compliance.Evaluation
+import tools.jackson.core.JacksonException
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
@@ -54,9 +57,9 @@ class AiSuggestionService(
     private val reading = TransactionTemplate(transactionManager).apply { isReadOnly = true }
     private val writing = TransactionTemplate(transactionManager)
 
-    /** What the read step found: the stored suggestion, or what the AI needs. */
+    /** What the read step found: an answer already (stored, or "unavailable"), or what the AI needs. */
     private sealed interface Prepared {
-        data class Stored(val view: AiSuggestionsView) : Prepared
+        data class Done(val view: AiSuggestionsView) : Prepared
 
         data class Ask(
             val roadmapId: UUID,
@@ -73,10 +76,23 @@ class AiSuggestionService(
      */
     fun request(assessmentId: UUID): AiSuggestionsView {
         val ask = when (val prepared = reading.execute { prepare(assessmentId) }!!) {
-            is Prepared.Stored -> return prepared.view
+            is Prepared.Done -> return prepared.view
             is Prepared.Ask -> prepared
         }
-        val draft = gateway.draft(AiRequest(AiTask.ROADMAP, ask.catalogue, ask.evaluation))
+        // Only the catalogue and the stored evaluation leave: no client data, no personal data (RNF13).
+        val draft = try {
+            gateway.draft(AiRequest(AiTask.ROADMAP, ask.catalogue, ask.evaluation))
+        } catch (e: AiServiceUnavailableException) {
+            log.warn("AI suggestions unavailable (code={})", e.code)
+            return unavailable(ask.actions)
+        } catch (e: AiDraftRejectedException) {
+            log.warn("AI suggestions rejected (reason={})", e.reason)
+            return unavailable(ask.actions)
+        }
+        if (!matches(draft, ask.actions)) {
+            log.warn("AI suggestions do not match the roadmap, thrown away")
+            return unavailable(ask.actions)
+        }
         return writing.execute { store(assessmentId, ask, draft) }!!
     }
 
@@ -84,13 +100,43 @@ class AiSuggestionService(
         val assessment = assessments.findOneById(assessmentId) ?: throw AssessmentNotFoundException()
         if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
         val roadmap = roadmaps.plannedFor(assessmentId) ?: throw RoadmapNotPlannedException()
-        suggestions.findOneByRoadmapId(roadmap.id)?.let { return Prepared.Stored(viewOf(it)) }
+        suggestions.findOneByRoadmapId(roadmap.id)?.let { return Prepared.Done(viewOf(it)) }
         val stored = actions.findAllByRoadmapIdOrderByPosition(roadmap.id)
         val catalogue = catalogues.get(assessment.framework, assessment.catalogueVersion)
             ?: error("Catalogue ${assessment.framework} v${assessment.catalogueVersion} is missing")
-        val evaluation = json.readValue(results.findOneByAssessmentId(assessmentId)!!.evaluation!!, Evaluation::class.java)
+        if (stored.none { it.controlId != null }) return Prepared.Done(unavailable(stored))
+        val evaluation = storedEvaluation(assessmentId) ?: return Prepared.Done(unavailable(stored))
         return Prepared.Ask(roadmap.id, stored, catalogue, evaluation)
     }
+
+    /** The evaluation saved with the result, or null when it was not kept or can no longer be read. */
+    private fun storedEvaluation(assessmentId: UUID): Evaluation? {
+        val stored = results.findOneByAssessmentId(assessmentId)?.evaluation ?: return null
+        return try {
+            json.readValue(stored, Evaluation::class.java)
+        } catch (e: JacksonException) {
+            log.error("The stored evaluation of assessment {} cannot be read", assessmentId, e)
+            null
+        }
+    }
+
+    /**
+     * The draft ranks exactly the roadmap's catalogue actions: each control once (`actionId` is the control id), ranks
+     * 1..n, and a rationale of 1..4000 characters. Anything else is not trusted, whatever the gateway checked.
+     */
+    private fun matches(draft: AiDraft, actions: List<RoadmapActionEntity>): Boolean {
+        val controls = actions.mapNotNull { it.controlId }.toSet()
+        val ids = draft.items.map { it.actionId }
+        return ids.size == controls.size && ids.toSet() == controls &&
+            draft.items.map { it.rank }.sortedBy { it ?: 0 } == (1..controls.size).toList() &&
+            draft.items.all { it.rationale.length in 1..MAX_RATIONALE }
+    }
+
+    /** The deterministic order stays: no suggestion is stored and nothing is audited. */
+    private fun unavailable(stored: List<RoadmapActionEntity>) = AiSuggestionsView(
+        status = "unavailable", aiGenerated = false, model = null, promptVersion = null, sources = emptyList(),
+        generatedAt = null, items = emptyList(), order = stored.map { it.id },
+    )
 
     /** One transaction: the row lock, the re-check, the suggestion, its audit entry and the draft's provenance (RNF04). */
     private fun store(assessmentId: UUID, ask: Prepared.Ask, draft: AiDraft): AiSuggestionsView {

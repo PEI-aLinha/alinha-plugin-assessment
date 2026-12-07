@@ -2,10 +2,22 @@ package pt.alinha.assessment.internal
 
 import com.jayway.jsonpath.JsonPath
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.everyItem
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
+import org.junit.jupiter.params.provider.Arguments.arguments
+import pt.alinha.core.aigateway.AiDraft
+import pt.alinha.core.aigateway.AiDraftRejectedException
+import pt.alinha.core.aigateway.AiDraftRejection
+import pt.alinha.core.aigateway.AiRequest
+import pt.alinha.core.aigateway.AiServiceUnavailableException
+import java.util.stream.Stream
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -39,6 +51,34 @@ class AiSuggestionRequestTest {
         @DynamicPropertySource
         @JvmStatic
         fun properties(registry: DynamicPropertyRegistry) = AssessmentDatabase.register(registry)
+
+        private fun unavailable(status: Int?, code: String) = AiServiceUnavailableException(status, code)
+
+        @JvmStatic
+        fun aiFailures(): Stream<Arguments> = Stream.of(
+            arguments("not configured", unavailable(null, AiServiceUnavailableException.NOT_CONFIGURED)),
+            arguments("circuit open", unavailable(null, AiServiceUnavailableException.CIRCUIT_OPEN)),
+            arguments("unreachable", unavailable(null, AiServiceUnavailableException.UNREACHABLE)),
+            arguments("invalid body", unavailable(200, AiServiceUnavailableException.INVALID_BODY)),
+            arguments("tenant rate limited", unavailable(null, AiServiceUnavailableException.TENANT_RATE_LIMITED)),
+            arguments("AI Service timeout", unavailable(504, "provider_timeout")),
+            arguments("draft rejected", AiDraftRejectedException(AiDraftRejection.UNKNOWN_SOURCE)),
+        )
+
+        /** Drafts the gateway would accept as well-formed, but that do not match the roadmap's actions. */
+        @JvmStatic
+        fun mismatchedDrafts(): Stream<Arguments> = Stream.of(
+            arguments("unknown control", { d: AiDraft -> d.copy(items = d.items.map { it.copy(actionId = "NOT-A-CONTROL") }) }),
+            arguments("missing action", { d: AiDraft -> d.copy(items = d.items.dropLast(1)) }),
+            arguments("action twice", { d: AiDraft -> d.copy(items = d.items + d.items.first()) }),
+            arguments("ranks not 1..n", { d: AiDraft -> d.copy(items = d.items.map { it.copy(rank = it.rank!! + 1) }) }),
+            arguments("no rank", { d: AiDraft -> d.copy(items = d.items.map { it.copy(rank = null) }) }),
+            arguments("repeated ranks", { d: AiDraft -> d.copy(items = d.items.map { it.copy(rank = 1) }) }),
+            arguments("empty rationale", { d: AiDraft -> d.copy(items = d.items.map { it.copy(rationale = "") }) }),
+            arguments("rationale over 4000 characters", { d: AiDraft ->
+                d.copy(items = d.items.map { it.copy(rationale = "x".repeat(4001)) })
+            }),
+        )
     }
 
     @Autowired private lateinit var mvc: MockMvc
@@ -72,7 +112,7 @@ class AiSuggestionRequestTest {
     }
 
     private fun evaluated(): String = started().also { id ->
-        listOf("CTRL-A-Q1" to "yes", "CTRL-B-Q1" to "partial", "CTRL-D-Q1" to "yes").forEach { (question, value) ->
+        listOf("CTRL-A-Q1" to "yes", "CTRL-B-Q1" to "partial", "CTRL-D-Q1" to "no").forEach { (question, value) ->
             mvc.put("$ASSESSMENTS/$id/answers/$question") {
                 header("Authorization", "Bearer $responsible")
                 contentType = MediaType.APPLICATION_JSON
@@ -157,7 +197,7 @@ class AiSuggestionRequestTest {
         assertThat(row["prompt_version"]).isEqualTo("roadmap.v3")
         assertThat(row["sources"]).isEqualTo("""["Ref 1"]""")
         assertThat(row["ai_generated"]).isEqualTo(true)
-        assertThat(itemCount(id)).isEqualTo(roadmapActionCount(id)).isPositive()
+        assertThat(itemCount(id)).isEqualTo(roadmapActionCount(id)).isGreaterThan(1)
         // Reverse of the engine's gap order, by control.
         val gaps = storedEvaluation(id).gaps.map { it.controlId }
         val ranks = jdbc.queryForList(
@@ -277,5 +317,119 @@ class AiSuggestionRequestTest {
 
         request(id).andExpect { status { isConflict() }; jsonPath("$.code") { value("ROADMAP_NOT_PLANNED") } }
         assertThat(gateway.requests).isEmpty()
+    }
+
+    private fun unavailableOrder(id: String, expectedOrder: List<String> = deterministicOrder(id)) {
+        assertThat(suggestionCount(id)).isZero()
+        assertThat(itemCountAll()).isZero()
+        assertThat(audit("roadmap.ai_suggestion.create")).isEmpty()
+        assertThat(audit("ai.draft")).isEmpty()
+        assertThat(expectedOrder).isEqualTo(deterministicOrder(id))
+    }
+
+    private fun itemCountAll(): Int = jdbc.queryForObject(
+        """select count(*) from assessment.ai_suggestion_item i join assessment.ai_suggestion s on s.id = i.suggestion_id
+           join assessment.roadmap r on r.id = s.roadmap_id join assessment.assessment a on a.id = r.assessment_id
+           where a.tenant_id = ?""",
+        Int::class.java, tenant,
+    )!!
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("aiFailures")
+    fun `when the AI fails the deterministic order stays, no error, nothing stored or audited`(
+        name: String,
+        failure: RuntimeException,
+    ) {
+        val id = evaluated()
+        gateway.answer = { throw failure }
+
+        request(id).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("unavailable") }
+            jsonPath("$.aiGenerated") { value(false) }
+            jsonPath("$.model") { value(null) }
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.order") { value(deterministicOrder(id)) }
+        }
+
+        assertThat(gateway.requests).hasSize(1)
+        unavailableOrder(id)
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("mismatchedDrafts")
+    fun `a draft that does not match the roadmap is thrown away`(name: String, change: (AiDraft) -> AiDraft) {
+        val id = evaluated()
+        gateway.answer = { change(defaultDraft(it)) }
+
+        request(id).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("unavailable") }
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.order") { value(deterministicOrder(id)) }
+        }
+
+        unavailableOrder(id)
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = ["no actions", "no stored evaluation", "unreadable stored evaluation"])
+    fun `a roadmap without actions, or a result without the stored evaluation, never calls the AI`(case: String) {
+        val id = evaluated()
+        when (case) {
+            "no actions" -> jdbc.update("delete from assessment.roadmap_action where roadmap_id = ?", roadmapId(id))
+            "no stored evaluation" ->
+                jdbc.update("update assessment.result set evaluation = null where assessment_id = ?::uuid", id)
+            else -> jdbc.update(
+                "update assessment.result set evaluation = '{\"engineVersion\": 1}'::jsonb where assessment_id = ?::uuid", id,
+            )
+        }
+
+        request(id).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("unavailable") }
+            jsonPath("$.aiGenerated") { value(false) }
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.order") { value(deterministicOrder(id)) }
+        }
+
+        assertThat(gateway.requests).isEmpty()
+        unavailableOrder(id)
+    }
+
+    @Test
+    fun `if recording the provenance fails, nothing is half-stored`() {
+        val id = evaluated()
+        gateway.failProvenance = true
+
+        assertThatThrownBy { request(id) }.hasRootCauseInstanceOf(IllegalStateException::class.java)
+
+        assertThat(gateway.requests).hasSize(1)
+        unavailableOrder(id)
+    }
+
+    @Test
+    fun `any other failure is a bug and propagates, nothing stored`() {
+        val id = evaluated()
+        gateway.answer = { throw IllegalStateException("bug") }
+
+        assertThatThrownBy { request(id) }.hasRootCauseInstanceOf(IllegalStateException::class.java)
+
+        unavailableOrder(id)
+    }
+
+    @Test
+    fun `the AI is called outside any transaction`() {
+        val id = evaluated()
+        var inTransaction: Boolean? = null
+        gateway.answer = { request: AiRequest ->
+            inTransaction = org.springframework.transaction.support.TransactionSynchronizationManager
+                .isActualTransactionActive()
+            defaultDraft(request)
+        }
+
+        request(id).andExpect { status { isOk() } }
+
+        assertThat(inTransaction).isFalse()
     }
 }
