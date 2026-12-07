@@ -174,4 +174,43 @@ class AssessmentPersistenceTest {
         assertThat(ans.value).isEqualTo(Answer.NO)
         assertThat(ans.answeredAt).isEqualTo(later)
     }
+
+    /** A roadmap with one action, inserted directly, for the AI suggestion tables to point at. */
+    private class RoadmapFixture(val tenant: TenantId, val roadmapId: UUID, val actionId: UUID)
+
+    private fun roadmapWithAction(): RoadmapFixture {
+        val t = newTenant()
+        val a = assessment()
+        asTenant(t) { assessments.save(a) }
+        val roadmapId = UUID.randomUUID()
+        val actionId = UUID.randomUUID()
+        jdbc.update(
+            "insert into assessment.roadmap (id, tenant_id, assessment_id, rules_version, generated_at) values (?, ?, ?, 'r1', ?)",
+            roadmapId, t.value, a.id, java.sql.Timestamp.from(now),
+        )
+        jdbc.update(
+            """insert into assessment.roadmap_action (id, tenant_id, roadmap_id, position, control_id, title, priority, owner,
+                due_on, legal_references, evidence) values (?, ?, ?, 0, 'CTRL-A', 'Do it', 'HIGH', 'RESPONSIBLE',
+                current_date, '[]'::jsonb, '[]'::jsonb)""",
+            actionId, t.value, roadmapId,
+        )
+        return RoadmapFixture(t, roadmapId, actionId)
+    }
+
+    private fun insertSuggestion(f: RoadmapFixture, aiGenerated: Boolean = true): UUID {
+        val id = UUID.randomUUID()
+        jdbc.update(
+            """insert into assessment.ai_suggestion (id, tenant_id, roadmap_id, model, prompt_version, sources, generated_at,
+                ai_generated, created_at) values (?, ?, ?, 'model-x', 'p1', '[]'::jsonb, ?, ?, ?)""",
+            id, f.tenant.value, f.roadmapId, java.sql.Timestamp.from(now), aiGenerated, java.sql.Timestamp.from(now),
+        )
+        return id
+    }
+
+    @Test
+    fun `an AI suggestion must be labelled AI-generated`() {
+        val f = roadmapWithAction()
+        assertThatThrownBy { insertSuggestion(f, aiGenerated = false) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+    }
 }
