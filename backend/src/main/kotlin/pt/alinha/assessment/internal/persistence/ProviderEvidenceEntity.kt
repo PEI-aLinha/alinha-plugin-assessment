@@ -19,7 +19,7 @@ import java.util.UUID
  */
 @Entity
 @Table(schema = "assessment", name = "evidence")
-class EvidenceEntity(
+class ProviderEvidenceEntity(
     @Id val id: UUID,
     @Column(nullable = false, updatable = false) val provider: String,
     @Column(name = "evidence_id", nullable = false, updatable = false) val evidenceId: UUID,
@@ -30,13 +30,13 @@ class EvidenceEntity(
 ) : TenantOwnedEntity()
 
 /** Same rule as AssessmentRepository: derived queries only, always filtered by tenant. */
-interface EvidenceRepository : Repository<EvidenceEntity, UUID> {
-    fun save(entity: EvidenceEntity): EvidenceEntity
+interface ProviderEvidenceRepository : Repository<ProviderEvidenceEntity, UUID> {
+    fun save(entity: ProviderEvidenceEntity): ProviderEvidenceEntity
 
-    fun delete(entity: EvidenceEntity)
+    fun delete(entity: ProviderEvidenceEntity)
 
-    fun findAllByProviderAndControlId(provider: String, controlId: String): List<EvidenceEntity>
+    fun findAllByProviderAndControlId(provider: String, controlId: String): List<ProviderEvidenceEntity>
 
     /** The evidence of a questionnaire's controls, in one query. */
-    fun findAllByControlIdIn(controlIds: Collection<String>): List<EvidenceEntity>
+    fun findAllByControlIdIn(controlIds: Collection<String>): List<ProviderEvidenceEntity>
 }

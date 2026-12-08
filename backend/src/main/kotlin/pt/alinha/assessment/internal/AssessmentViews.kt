@@ -2,7 +2,7 @@ package pt.alinha.assessment.internal
 
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.persistence.AnswerEntity
-import pt.alinha.assessment.internal.persistence.EvidenceEntity
+import pt.alinha.assessment.internal.persistence.ProviderEvidenceEntity
 import pt.alinha.core.compliance.Answer
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Level
@@ -111,7 +111,7 @@ data class SavedAnswer(
 )
 
 /** A catalogue question with the answer saved for it, if any. */
-internal fun Question.toView(saved: AnswerEntity?, evidence: List<EvidenceEntity>? = null) = QuestionView(
+internal fun Question.toView(saved: AnswerEntity?, evidence: List<ProviderEvidenceEntity>? = null) = QuestionView(
     id = id,
     text = text,
     explanation = explanation,

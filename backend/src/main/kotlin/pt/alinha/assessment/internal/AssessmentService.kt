@@ -20,7 +20,7 @@ import pt.alinha.assessment.internal.persistence.AnswerEntity
 import pt.alinha.assessment.internal.persistence.AnswerRepository
 import pt.alinha.assessment.internal.persistence.AssessmentEntity
 import pt.alinha.assessment.internal.persistence.AssessmentRepository
-import pt.alinha.assessment.internal.persistence.EvidenceRepository
+import pt.alinha.assessment.internal.persistence.ProviderEvidenceRepository
 import pt.alinha.assessment.internal.persistence.ResultEntity
 import pt.alinha.assessment.internal.persistence.ResultRepository
 import pt.alinha.assessment.internal.persistence.StoredControl
@@ -68,7 +68,7 @@ class AssessmentService(
     private val correlation: CorrelationContext,
     private val events: ApplicationEventPublisher,
     private val roadmaps: RoadmapService,
-    private val evidence: EvidenceRepository,
+    private val evidence: ProviderEvidenceRepository,
     transactionManager: PlatformTransactionManager,
 ) {
     private val log = LoggerFactory.getLogger(AssessmentService::class.java)

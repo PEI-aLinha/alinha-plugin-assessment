@@ -5,8 +5,8 @@ import org.springframework.scheduling.annotation.Async
 import org.springframework.stereotype.Component
 import org.springframework.transaction.event.TransactionalEventListener
 import org.springframework.transaction.support.TransactionTemplate
-import pt.alinha.assessment.internal.persistence.EvidenceEntity
-import pt.alinha.assessment.internal.persistence.EvidenceRepository
+import pt.alinha.assessment.internal.persistence.ProviderEvidenceEntity
+import pt.alinha.assessment.internal.persistence.ProviderEvidenceRepository
 import pt.alinha.core.compliance.Answer
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.pluginapi.EvidenceCollected
@@ -37,7 +37,7 @@ private const val UNIQUE_VIOLATION = "23505"
 class ProviderEvidenceListener(
     private val tenants: TenantContext,
     private val tx: TransactionTemplate,
-    private val evidence: EvidenceRepository,
+    private val evidence: ProviderEvidenceRepository,
 ) {
     @Async
     @TransactionalEventListener(fallbackExecution = true)
@@ -52,7 +52,7 @@ class ProviderEvidenceListener(
             if (kept.any { it.collectedAt > event.occurredAt }) continue
             kept.filter { it.collectedAt < event.occurredAt }.forEach(evidence::delete)
             evidence.save(
-                EvidenceEntity(
+                ProviderEvidenceEntity(
                     UUID.randomUUID(), event.provider, event.evidenceId, controlId, event.outcome, event.strength,
                     event.occurredAt,
                 ),
@@ -89,7 +89,7 @@ data class EvidenceView(val provider: String, val outcome: String, val strength:
  */
 data class VerificationView(val status: String, val conflict: Boolean, val evidence: List<EvidenceView>)
 
-internal fun verificationOf(rows: List<EvidenceEntity>?, answer: Answer?): VerificationView? {
+internal fun verificationOf(rows: List<ProviderEvidenceEntity>?, answer: Answer?): VerificationView? {
     if (rows.isNullOrEmpty()) return null
     val failed = rows.any { it.outcome == EvidenceOutcome.NOT_SATISFIED }
     return VerificationView(
