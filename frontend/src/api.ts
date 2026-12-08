@@ -10,18 +10,21 @@ export type AssessmentStatus = Schemas['AssessmentStatus']
 export type Nis2Classification = Schemas['Nis2Classification']
 export type Progress = Schemas['Progress']
 export type AssessmentSummary = Schemas['AssessmentSummary']
-/**
- * `version` is optional here because the contract lists it as optional, although the server always sends it (`0` while
- * unanswered, as#38). Making it required belongs in the contract (`alinha.yaml`), not in this file.
- */
 export type QuestionnaireQuestion = Schemas['QuestionnaireQuestion']
 export type QuestionnaireControl = Schemas['QuestionnaireControl']
 export type AssessmentDetail = Schemas['AssessmentDetail']
 export type AssessmentPage = Schemas['AssessmentPage']
 export type StartAssessmentRequest = Schemas['StartAssessmentRequest']
 export type SavedAnswer = Schemas['SavedAnswer']
-/** A question's or a saved answer's `version`: `0` when absent, which is what the server sends while unanswered. */
-export const versionOf = (x: { version?: number }) => x.version ?? 0
+/**
+ * A question's or a saved answer's `version`. The contract lists it as optional, but the server always sends it
+ * (`AssessmentViews.kt`, `0` while unanswered, as#38). A missing one is a server bug, not an unanswered question, so this
+ * fails instead of reading `0`, which would turn the save into last-write-wins.
+ */
+export function versionOf(x: { version?: number }): number {
+  if (x.version === undefined) throw new Error('The server sent no version (as#38)')
+  return x.version
+}
 /**
  * One question delegated to the analyst as a task (assessment#37): `GET …/assigned-questions/{questionId}`. Nothing
  * else of the assessment (other questions, answers, progress).

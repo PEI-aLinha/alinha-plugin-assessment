@@ -8,6 +8,7 @@ import {
   assignedQuestionPath,
   KEYS,
   submitPath,
+  versionOf,
   type AnswerValue,
   type AssessmentDetail,
   type AssessmentPage,
@@ -89,7 +90,7 @@ export function useSaveAssignedAnswer(assessmentId: string, questionId: string) 
     path: assignedAnswerPath(assessmentId, questionId),
     onSuccess: (saved) => {
       queryClient.setQueryData<AssignedQuestion>(key, (old) =>
-        old && { ...old, question: { ...old.question, answer: saved.answer, answeredAt: saved.answeredAt, version: saved.version } })
+        old && { ...old, question: { ...old.question, answer: saved.answer, answeredAt: saved.answeredAt, version: versionOf(saved) } })
     },
     onError: (error) => {
       if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
@@ -126,7 +127,7 @@ export function applySavedAnswer(assessment: AssessmentDetail, saved: SavedAnswe
     controls: assessment.controls.map((control) => ({
       ...control,
       questions: control.questions.map((q) =>
-        q.id === saved.questionId ? { ...q, answer: saved.answer, answeredAt: saved.answeredAt, version: saved.version } : q),
+        q.id === saved.questionId ? { ...q, answer: saved.answer, answeredAt: saved.answeredAt, version: versionOf(saved) } : q),
     })),
   }
 }
