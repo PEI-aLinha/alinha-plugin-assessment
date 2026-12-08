@@ -15,7 +15,10 @@ import java.util.UUID
 /** What the consultant decided about one AI suggestion. Only [ACCEPTED] items ever reach the client. */
 enum class SuggestionDecision { PENDING, ACCEPTED, REJECTED }
 
-/** The AI's suggested order for a roadmap (FR21, FR22), with the provenance RNF14 asks. Never edited, only replaced. */
+/**
+ * The AI's suggested order for a roadmap (FR21, FR22), with the provenance RNF14 asks. Never edited: the consultant
+ * can only discard it (while none of its items is accepted) and ask for a new one. A discarded suggestion is kept.
+ */
 @Entity
 @Table(schema = "assessment", name = "ai_suggestion")
 class AiSuggestionEntity(
@@ -28,7 +31,10 @@ class AiSuggestionEntity(
     @Column(name = "generated_at", updatable = false) val generatedAt: Instant,
     @Column(name = "ai_generated", updatable = false) val aiGenerated: Boolean,
     @Column(name = "created_at", updatable = false) val createdAt: Instant,
-) : TenantOwnedEntity()
+) : TenantOwnedEntity() {
+    @Column(name = "discarded_at") var discardedAt: Instant? = null
+    @Column(name = "discarded_by") var discardedBy: String? = null
+}
 
 /** One suggested action of an [AiSuggestionEntity]; the decision is the only thing that changes. */
 @Entity

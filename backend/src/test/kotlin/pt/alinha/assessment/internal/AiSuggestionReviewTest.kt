@@ -16,6 +16,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
@@ -122,9 +123,22 @@ class AiSuggestionReviewTest {
     private fun roadmapId(id: String): UUID =
         jdbc.queryForObject("select id from assessment.roadmap where assessment_id = ?::uuid", UUID::class.java, id)!!
 
+    /** The live (not discarded) suggestion of the assessment's roadmap. */
     private fun suggestionId(id: String): UUID = jdbc.queryForObject(
-        "select id from assessment.ai_suggestion where roadmap_id = ?", UUID::class.java, roadmapId(id),
+        "select id from assessment.ai_suggestion where roadmap_id = ? and discarded_at is null", UUID::class.java, roadmapId(id),
     )!!
+
+    private fun discard(id: String, token: String = consultant): ResultActionsDsl =
+        mvc.delete("$ASSESSMENTS/$id/ai-suggestions") {
+            header("Authorization", "Bearer $token")
+            tenantHeader(token)?.let { header("X-Alinha-Tenant", it) }
+        }
+
+    private fun discardAudit(suggestion: UUID): List<Map<String, Any?>> = jdbc.queryForList(
+        """select actor, details::text as details from audit.audit_event
+           where action = 'roadmap.ai_suggestion.discard' and entity_id = ?""",
+        suggestion.toString(),
+    )
 
     /** The item ids in the deterministic order of their actions. */
     private fun itemIds(id: String): List<UUID> = jdbc.queryForList(
@@ -431,6 +445,87 @@ class AiSuggestionReviewTest {
 
         assertThat(decisionOf(item)).isEqualTo("PENDING")
         assertThat(auditFor(item)).isEmpty()
+        assertThat(auditCount(otherTenant)).isZero()
+    }
+
+    @Test
+    fun `the consultant discards a suggestion with nothing accepted and asks for a new one`() {
+        val id = withSuggestion()
+        val first = suggestionId(id)
+        decide(id, itemIds(id).first(), "rejected").andExpect { status { isOk() } }
+
+        discard(id).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("none") }
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.order") { value(deterministicOrder(id).map { it.toString() }) }
+        }
+
+        val row = jdbc.queryForMap("select discarded_at, discarded_by from assessment.ai_suggestion where id = ?", first)
+        assertThat(row["discarded_at"]).isNotNull()
+        assertThat(row["discarded_by"]).isEqualTo(consultantSub)
+        assertThat(discardAudit(first).map { it["actor"] }).containsExactly(consultantSub)
+        read(id).andExpect { jsonPath("$.status") { value("none") } }
+
+        mvc.post("$ASSESSMENTS/$id/ai-suggestions") {
+            header("Authorization", "Bearer $consultant")
+            header("X-Alinha-Tenant", tenant.toString())
+        }.andExpect { status { isOk() }; jsonPath("$.status") { value("ready") } }
+
+        assertThat(gateway.requests).hasSize(2)
+        assertThat(suggestionId(id)).isNotEqualTo(first)
+        assertThat(itemIds(id).map(::decisionOf)).containsOnly("PENDING")
+    }
+
+    @Test
+    fun `a suggestion with an accepted item cannot be discarded`() {
+        val id = withSuggestion()
+        val suggestion = suggestionId(id)
+        decide(id, itemIds(id).first(), "accepted").andExpect { status { isOk() } }
+
+        discard(id).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("AI_SUGGESTION_HAS_ACCEPTED_ITEMS") }
+        }
+
+        assertThat(suggestionId(id)).isEqualTo(suggestion)
+        assertThat(discardAudit(suggestion)).isEmpty()
+    }
+
+    @Test
+    fun `after validation a suggestion cannot be discarded`() {
+        val id = withSuggestion()
+        val suggestion = suggestionId(id)
+        validate(id)
+
+        discard(id).andExpect { status { isConflict() }; jsonPath("$.code") { value("AI_SUGGESTIONS_CLOSED") } }
+
+        assertThat(suggestionId(id)).isEqualTo(suggestion)
+        assertThat(discardAudit(suggestion)).isEmpty()
+    }
+
+    @Test
+    fun `discarding when there is no suggestion is a 404`() {
+        val id = evaluated()
+
+        discard(id).andExpect { status { isNotFound() }; jsonPath("$.code") { value("AI_SUGGESTION_NOT_FOUND") } }
+    }
+
+    @Test
+    fun `only the consultant of the organization discards`() {
+        val id = withSuggestion()
+        val suggestion = suggestionId(id)
+        val otherTenant = UUID.randomUUID()
+
+        discard(id, responsible).andExpect { status { isForbidden() } }
+        discard(id, analyst).andExpect { status { isForbidden() } }
+        discard(id, "consultant.${UUID.randomUUID()}.$otherTenant").andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("ASSESSMENT_NOT_FOUND") }
+        }
+
+        assertThat(suggestionId(id)).isEqualTo(suggestion)
+        assertThat(discardAudit(suggestion)).isEmpty()
         assertThat(auditCount(otherTenant)).isZero()
     }
 }

@@ -106,6 +106,9 @@ class AiSuggestionsClosedException(val status: AssessmentStatus) :
 /** The item is not part of the suggestion of this assessment's roadmap (also for another assessment's item). */
 class AiSuggestionNotFoundException : RuntimeException("AI suggestion item not found")
 
+/** The suggestion has accepted items: the consultant's decisions are kept, so it can no longer be discarded. */
+class AiSuggestionHasAcceptedItemsException : RuntimeException("AI suggestion has accepted items")
+
 /** The consultant's decision is neither `accepted` nor `rejected`. */
 class InvalidSuggestionDecisionException(
     val value: String?,

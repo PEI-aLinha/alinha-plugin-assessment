@@ -74,9 +74,9 @@ class AiSuggestionService(
 
     /**
      * Asks the AI for the order, once per roadmap: a stored suggestion is returned as it is, with no AI call and no
-     * audit entry. Not transactional: the AI call must not hold a connection, so the read and the write are two short
-     * transactions of their own. An AI that fails, or a request the gateway refuses to send, is `unavailable`, never an
-     * error.
+     * audit entry, until the consultant discards it ([discard]). Not transactional: the AI call must not hold a
+     * connection, so the read and the write are two short transactions of their own. An AI that fails, or a request
+     * the gateway refuses to send, is `unavailable`, never an error.
      */
     fun request(assessmentId: UUID): AiSuggestionsView {
         val ask = when (val prepared = reading.execute { prepare(assessmentId) }!!) {
@@ -114,7 +114,7 @@ class AiSuggestionService(
         val assessment = assessments.findOneById(assessmentId) ?: throw AssessmentNotFoundException()
         if (!reviewer && assessment.status != AssessmentStatus.VALIDATED) throw ResultsUnderReviewException()
         val roadmap = roadmaps.plannedFor(assessmentId) ?: return@execute none(emptyList())
-        val suggestion = suggestions.findOneByRoadmapId(roadmap.id) ?: return@execute none(actions.findAllByRoadmapIdOrderByPosition(roadmap.id))
+        val suggestion = suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(roadmap.id) ?: return@execute none(actions.findAllByRoadmapIdOrderByPosition(roadmap.id))
         val view = viewOf(suggestion)
         if (reviewer) return@execute view
         val accepted = view.items.filter { it.decision == "accepted" }
@@ -134,7 +134,7 @@ class AiSuggestionService(
             val assessment = assessments.findForUpdateById(assessmentId) ?: throw AssessmentNotFoundException()
             if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
             val roadmap = roadmaps.plannedFor(assessmentId) ?: throw AiSuggestionNotFoundException()
-            val suggestion = suggestions.findOneByRoadmapId(roadmap.id) ?: throw AiSuggestionNotFoundException()
+            val suggestion = suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(roadmap.id) ?: throw AiSuggestionNotFoundException()
             val item = items.findOneByIdAndSuggestionId(itemId, suggestion.id) ?: throw AiSuggestionNotFoundException()
             if (item.decision != decision) {
                 item.decision = decision
@@ -149,11 +149,36 @@ class AiSuggestionService(
             viewOf(suggestion)
         }
 
+    /**
+     * Discards the live suggestion so the consultant can ask for a new one (FR22), only while the assessment is
+     * `evaluated` and none of its items is accepted: accepted decisions are never thrown away. The suggestion is kept,
+     * marked with who discarded it and when, and audited. Returns the consultant's view: `none`, the deterministic order.
+     */
+    fun discard(assessmentId: UUID, discardedBy: String): AiSuggestionsView =
+        writing.execute {
+            val assessment = assessments.findForUpdateById(assessmentId) ?: throw AssessmentNotFoundException()
+            if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
+            val roadmap = roadmaps.plannedFor(assessmentId) ?: throw AiSuggestionNotFoundException()
+            val suggestion = suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(roadmap.id)
+                ?: throw AiSuggestionNotFoundException()
+            if (items.findAllBySuggestionId(suggestion.id).any { it.decision == SuggestionDecision.ACCEPTED }) {
+                throw AiSuggestionHasAcceptedItemsException()
+            }
+            suggestion.discardedAt = Instant.now()
+            suggestion.discardedBy = discardedBy
+            audit.record(
+                "roadmap.ai_suggestion.discard", "ai_suggestion", suggestion.id.toString(),
+                mapOf("roadmapId" to roadmap.id.toString(), "assessmentId" to assessmentId.toString(), "fields" to listOf("discardedAt")),
+            )
+            entities.flush()
+            none(actions.findAllByRoadmapIdOrderByPosition(roadmap.id))
+        }!!
+
     private fun prepare(assessmentId: UUID): Prepared {
         val assessment = assessments.findOneById(assessmentId) ?: throw AssessmentNotFoundException()
         if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
         val roadmap = roadmaps.plannedFor(assessmentId) ?: throw RoadmapNotPlannedException()
-        suggestions.findOneByRoadmapId(roadmap.id)?.let { return Prepared.Done(viewOf(it)) }
+        suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(roadmap.id)?.let { return Prepared.Done(viewOf(it)) }
         val stored = actions.findAllByRoadmapIdOrderByPosition(roadmap.id)
         val planned = stored.count { it.controlId != null }
         if (planned == 0) return Prepared.Done(unavailable(stored))
@@ -211,7 +236,7 @@ class AiSuggestionService(
     private fun store(assessmentId: UUID, ask: Prepared.Ask, draft: AiDraft): AiSuggestionsView {
         val assessment = assessments.findForUpdateById(assessmentId) ?: throw AssessmentNotFoundException()
         if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
-        suggestions.findOneByRoadmapId(ask.roadmapId)?.let { return viewOf(it) }
+        suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(ask.roadmapId)?.let { return viewOf(it) }
         val current = actions.findAllByRoadmapIdOrderByPosition(ask.roadmapId)
         if (roadmaps.plannedFor(assessmentId)?.id != ask.roadmapId || !matches(draft, current)) {
             log.warn("The roadmap changed while the AI answered, its suggestions are thrown away")

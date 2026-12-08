@@ -257,7 +257,7 @@ class AssessmentPersistenceTest {
         }
 
         asTenant(f.tenant) {
-            val s = suggestions.findOneByRoadmapId(f.roadmapId)!!
+            val s = suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(f.roadmapId)!!
             assertThat(s.id).isEqualTo(sid)
             assertThat(s.aiGenerated).isTrue()
             assertThat(s.generatedAt).isEqualTo(now)
@@ -275,6 +275,6 @@ class AssessmentPersistenceTest {
             assertThat(items[0].decision).isEqualTo(SuggestionDecision.ACCEPTED)
             assertThat(items[0].decidedBy).isEqualTo("ana")
         }
-        asTenant(newTenant()) { assertThat(suggestions.findOneByRoadmapId(f.roadmapId)).isNull() }
+        asTenant(newTenant()) { assertThat(suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(f.roadmapId)).isNull() }
     }
 }

@@ -1,6 +1,7 @@
 package pt.alinha.assessment.internal.web
 
 import jakarta.servlet.http.HttpServletRequest
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -27,7 +28,10 @@ class AiSuggestionController(
     private val permissions: Permissions,
 ) {
 
-    /** Asks the AI Gateway once; asking again returns the stored suggestion. Never an error because the AI failed. */
+    /**
+     * Asks the AI Gateway once; asking again returns the stored suggestion until it is discarded. Never an error because
+     * the AI failed; 409 when the assessment is not (or no longer, once the AI answers) `evaluated`.
+     */
     @RequiresPermission("assessment", "review")
     @PostMapping("/assessments/{assessmentId}/ai-suggestions")
     fun request(@PathVariable assessmentId: UUID): AiSuggestionsView = suggestions.request(assessmentId)
@@ -40,6 +44,12 @@ class AiSuggestionController(
     @GetMapping("/assessments/{assessmentId}/ai-suggestions")
     fun read(@PathVariable assessmentId: UUID): AiSuggestionsView =
         suggestions.read(assessmentId, reviewer = permissions.has("assessment", "review"))
+
+    /** Discards the suggestion while none of its items is accepted, so a new one can be asked for. */
+    @RequiresPermission("assessment", "review")
+    @DeleteMapping("/assessments/{assessmentId}/ai-suggestions")
+    fun discard(@PathVariable assessmentId: UUID, request: HttpServletRequest): AiSuggestionsView =
+        suggestions.discard(assessmentId, discardedBy = request.userPrincipal.name)
 
     /** Accepts or rejects one item; it can change until the assessment is validated. */
     @RequiresPermission("assessment", "review")
