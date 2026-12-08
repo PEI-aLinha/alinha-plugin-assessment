@@ -3,12 +3,6 @@ import type { components } from '@alinha/api-client'
 /** Types of the assessment endpoints, generated from the main repo's OpenAPI contract (`contracts/openapi`). */
 type Schemas = components['schemas']
 
-/**
- * `T` with field `K` narrowed to `V`, one of the contract's own types. `K extends keyof T`: if the contract drops `K`,
- * this stops typechecking instead of quietly keeping a field the server no longer sends.
- */
-type Narrow<T, K extends keyof T, V extends T[K]> = Omit<T, K> & { [P in K]: V }
-
 export type AnswerValue = Schemas['AnswerValue']
 /** One level of the catalogue's own level scale (ADR 0007): `substantial` "Substancial", `3` "Definido". */
 export type Level = Schemas['Level']
@@ -21,8 +15,8 @@ export type AssessmentSummary = Schemas['AssessmentSummary']
  * unanswered, as#38). Making it required belongs in the contract (`alinha.yaml`), not in this file.
  */
 export type QuestionnaireQuestion = Schemas['QuestionnaireQuestion']
-export type QuestionnaireControl = Narrow<Schemas['QuestionnaireControl'], 'questions', QuestionnaireQuestion[]>
-export type AssessmentDetail = Narrow<Schemas['AssessmentDetail'], 'controls', QuestionnaireControl[]>
+export type QuestionnaireControl = Schemas['QuestionnaireControl']
+export type AssessmentDetail = Schemas['AssessmentDetail']
 export type AssessmentPage = Schemas['AssessmentPage']
 export type StartAssessmentRequest = Schemas['StartAssessmentRequest']
 export type SavedAnswer = Schemas['SavedAnswer']
@@ -32,7 +26,7 @@ export const versionOf = (x: { version?: number }) => x.version ?? 0
  * One question delegated to the analyst as a task (assessment#37): `GET …/assigned-questions/{questionId}`. Nothing
  * else of the assessment (other questions, answers, progress).
  */
-export type AssignedQuestion = Narrow<Schemas['AssignedQuestion'], 'question', QuestionnaireQuestion>
+export type AssignedQuestion = Schemas['AssignedQuestion']
 
 /** The only framework this screen asks about for now. */
 export const FRAMEWORK = 'nis2-qnrcs'
