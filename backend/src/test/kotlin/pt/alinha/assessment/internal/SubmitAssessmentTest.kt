@@ -115,12 +115,15 @@ class SubmitAssessmentTest {
         assertThat(status(id)).isEqualTo("EVALUATED")
         assertThat(auditActions(id).takeLast(2)).containsExactly("assessment.submitted", "assessment.evaluated")
         val evaluated = jdbc.queryForMap(
-            """select details->>'engineVersion' as engine, details->>'currentLevel' as level
+            """select details->>'engineVersion' as engine, details::text as details
                from audit.audit_event where entity_id = ? and action = 'assessment.evaluated'""",
             id,
         )
         assertThat(evaluated["engine"]).isEqualTo(ControlRules.VERSION)
-        assertThat(evaluated["level"]).isEqualTo("basic")
+        // The Designated Officer reads the audit history (audit:read): the figures stay out of it until the
+        // consultant validates them (assessment#8). The results table keeps them.
+        assertThat(evaluated["details"] as String)
+            .doesNotContain("currentLevel", "targetLevel", "coverage")
         val submitted = jdbc.queryForMap(
             """select details->>'answered' as answered, details->>'questions' as questions
                from audit.audit_event where entity_id = ? and action = 'assessment.submitted'""",
@@ -161,12 +164,13 @@ class SubmitAssessmentTest {
         assertThat(action["due_on"]).isEqualTo(generatedOn.plusDays(180).toString())
 
         val audited = jdbc.queryForMap(
-            """select entity_type, details->>'assessmentId' as assessment, details->>'actions' as actions
+            """select entity_type, details::text as details
                from audit.audit_event where action = 'roadmap.generate' and details->>'assessmentId' = ?""",
             id,
         )
         assertThat(audited["entity_type"]).isEqualTo("roadmap")
-        assertThat(audited["actions"]).isEqualTo("1")
+        // The number of actions is the number of controls not compliant: kept out until validation (assessment#8).
+        assertThat(audited["details"] as String).doesNotContain("actions")
 
         val tenants = jdbc.queryForList(
             """select r.tenant_id from assessment.roadmap r where r.assessment_id = ?::uuid
@@ -369,7 +373,7 @@ class SubmitAssessmentTest {
     }
 
     @Test
-    fun `only the responsible person submits, only the consultant sees the results`() {
+    fun `only the responsible person submits, and the client reads the results only after validation`() {
         val id = answeredAll()
         val analyst = "analyst.${UUID.randomUUID()}.$tenant"
 
@@ -381,7 +385,9 @@ class SubmitAssessmentTest {
         assertThat(status(id)).isEqualTo("DRAFT")
 
         submit(id).andExpect { status { isOk() } }
-        results(id, token = responsible).andExpect { status { isForbidden() } }
+        // assessment#8: the Designated Officer reads results only once the consultant validates them; analysts
+        // never read the global results (docs/rbac.md, assessment#45).
+        results(id, token = responsible).andExpect { jsonPath("$.code") { value("RESULTS_UNDER_REVIEW") } }
         results(id, token = analyst).andExpect { status { isForbidden() } }
     }
 
