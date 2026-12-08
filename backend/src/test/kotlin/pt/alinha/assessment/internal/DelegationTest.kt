@@ -219,6 +219,22 @@ class DelegationTest {
     }
 
     @Test
+    fun `when the team cannot be read, the core's 503 reaches the client with its code and wait`() {
+        team.unavailable = true
+        try {
+            delegate("CTRL-A-Q1").andExpect {
+                status { isServiceUnavailable() }
+                jsonPath("$.code") { value("IDENTITY_UNAVAILABLE") }
+                header { string("Retry-After", "30") }
+            }
+        } finally {
+            team.unavailable = false
+        }
+        assertThat(questionTasks()).isEmpty()
+        assertThat(auditActions()).containsExactly("assessment.started")
+    }
+
+    @Test
     fun `a question that is not in this assessment cannot be delegated`() {
         delegate("CTRL-C-Q1").andExpect {
             status { isNotFound() }

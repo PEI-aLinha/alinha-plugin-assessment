@@ -40,6 +40,7 @@ import pt.alinha.core.tenant.internal.JwtTenantContext
 import pt.alinha.core.tenant.internal.ScopedCorrelationContext
 import pt.alinha.core.tenant.internal.TenantResolutionInterceptor
 import pt.alinha.core.tenant.internal.TenantWebConfig
+import pt.alinha.core.web.internal.ProblemWebConfig
 import tools.jackson.databind.json.JsonMapper
 
 /**
@@ -58,7 +59,7 @@ import tools.jackson.databind.json.JsonMapper
     RolePermissionRegistry::class, PluginRegistry::class,
     TenantWebConfig::class, TenantResolutionInterceptor::class, JwtTenantContext::class,
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class,
-    AuditActor::class, JpaAuditTrail::class,
+    AuditActor::class, JpaAuditTrail::class, ProblemWebConfig::class,
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, DelegationService::class, RoadmapService::class,
     AssessmentController::class, AssessmentProblems::class, RoadmapReader::class, CurrentRoadmaps::class,

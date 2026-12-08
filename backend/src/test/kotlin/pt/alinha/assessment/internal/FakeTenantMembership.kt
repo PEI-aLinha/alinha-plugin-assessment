@@ -1,5 +1,9 @@
 package pt.alinha.assessment.internal
 
+import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
+import org.springframework.http.ProblemDetail
+import org.springframework.web.ErrorResponseException
 import pt.alinha.core.tenant.IssuedInvitation
 import pt.alinha.core.tenant.PendingInvitation
 import pt.alinha.core.tenant.TenantContext
@@ -17,7 +21,20 @@ class FakeTenantMembership(private val tenants: TenantContext) : TenantMembershi
         byTenant.merge(TenantId(tenant), listOf(TenantMember(subject, null, null, role))) { a, b -> a + b }
     }
 
-    override fun members(): List<TenantMember> = byTenant[tenants.current()].orEmpty()
+    /** Makes [members] answer like the core when Keycloak does not: 503 `IDENTITY_UNAVAILABLE` with `Retry-After`. */
+    @Volatile var unavailable = false
+
+    override fun members(): List<TenantMember> {
+        if (unavailable) {
+            throw ErrorResponseException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Identity provider unavailable")
+                    .apply { setProperty("code", "IDENTITY_UNAVAILABLE") },
+                null,
+            ).apply { headers.set(HttpHeaders.RETRY_AFTER, "30") }
+        }
+        return byTenant[tenants.current()].orEmpty()
+    }
 
     override fun invite(email: String): IssuedInvitation = unused()
     override fun pendingInvitations(): List<PendingInvitation> = unused()

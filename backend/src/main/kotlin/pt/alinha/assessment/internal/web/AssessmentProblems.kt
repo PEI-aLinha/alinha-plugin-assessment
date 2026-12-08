@@ -2,9 +2,7 @@ package pt.alinha.assessment.internal.web
 
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
-import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
-import org.springframework.web.ErrorResponseException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import pt.alinha.assessment.internal.AnswerChangedException
@@ -103,19 +101,6 @@ class AssessmentProblems {
         problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA).apply {
             setProperty("errors", listOf(error("assigneeId", "Escolha um analista da sua equipa.")))
         }
-
-    /**
-     * Refusals of the core (TenantMembership, while checking an assignee) carry a `code` in their Problem Details body:
-     * return it with its headers (`Retry-After` on 503), with the message in Portuguese.
-     */
-    @ExceptionHandler
-    fun core(e: ErrorResponseException): ResponseEntity<ProblemDetail> {
-        val body = e.body
-        if (body.properties?.get("code") == "IDENTITY_UNAVAILABLE") {
-            body.detail = "Não foi possível confirmar a sua equipa agora. Tente de novo dentro de momentos."
-        }
-        return ResponseEntity.status(e.statusCode).headers(e.headers).body(body)
-    }
 
     @ExceptionHandler
     fun answerNotOffered(e: AnswerNotOfferedException) =
