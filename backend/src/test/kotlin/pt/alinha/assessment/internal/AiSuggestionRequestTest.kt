@@ -63,6 +63,8 @@ class AiSuggestionRequestTest {
             arguments("tenant rate limited", unavailable(null, AiServiceUnavailableException.TENANT_RATE_LIMITED)),
             arguments("AI Service timeout", unavailable(504, "provider_timeout")),
             arguments("draft rejected", AiDraftRejectedException(AiDraftRejection.UNKNOWN_SOURCE)),
+            // DefaultAiGateway refuses to send what it cannot (no gaps, a body over the AI Service's limit).
+            arguments("request refused by the gateway", IllegalArgumentException("nothing to draft: the evaluation has no gaps")),
         )
 
         /** Drafts the gateway would accept as well-formed, but that do not match the roadmap's actions. */

@@ -75,7 +75,8 @@ class AiSuggestionService(
     /**
      * Asks the AI for the order, once per roadmap: a stored suggestion is returned as it is, with no AI call and no
      * audit entry. Not transactional: the AI call must not hold a connection, so the read and the write are two short
-     * transactions of their own.
+     * transactions of their own. An AI that fails, or a request the gateway refuses to send, is `unavailable`, never an
+     * error.
      */
     fun request(assessmentId: UUID): AiSuggestionsView {
         val ask = when (val prepared = reading.execute { prepare(assessmentId) }!!) {
@@ -90,6 +91,11 @@ class AiSuggestionService(
             return unavailable(ask.actions)
         } catch (e: AiDraftRejectedException) {
             log.warn("AI suggestions rejected (reason={})", e.reason)
+            return unavailable(ask.actions)
+        } catch (e: IllegalArgumentException) {
+            // The gateway refuses to send a request it cannot (no gaps, over the AI Service's size limit): the same
+            // outcome for the consultant as an AI that did not answer. Its own limits stay the core's.
+            log.warn("AI suggestions not requested: {}", e.message)
             return unavailable(ask.actions)
         }
         if (!matches(draft, ask.actions)) {
