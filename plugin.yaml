@@ -15,6 +15,7 @@ permissions:      # RBAC resources; role mapping lives in AssessmentPlugin.kt
   - assessment:start    # responsible
   - assessment:answer   # responsible
   - assessment:answer-assigned   # analyst: only the questions delegated to them as tasks
+  - assessment:delegate # responsible: delegates questions to the organization's analysts
   - assessment:submit   # responsible
   - assessment:review   # consultant
   - roadmap:read        # consultant (the client after validation, assessment#8)

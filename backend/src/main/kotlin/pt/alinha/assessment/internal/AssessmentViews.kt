@@ -27,6 +27,8 @@ data class QuestionView(
     val options: List<Answer>,
     val answer: Answer?,
     val answeredAt: Instant?,
+    /** Who saved [answer] (a `sub`, named through `/api/users/names`); null when unanswered or saved before as#4. */
+    val answeredBy: String?,
     /** The version of [answer] to send back when saving it; 0 while unanswered (as#38). */
     val version: Int,
 )
@@ -116,6 +118,7 @@ internal fun Question.toView(saved: AnswerEntity?) = QuestionView(
     options = answers,
     answer = saved?.value,
     answeredAt = saved?.answeredAt,
+    answeredBy = saved?.answeredBy,
     version = saved?.version ?: 0,
 )
 

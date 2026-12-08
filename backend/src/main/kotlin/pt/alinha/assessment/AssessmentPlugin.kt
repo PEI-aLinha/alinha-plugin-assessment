@@ -15,9 +15,9 @@ class AssessmentPlugin : AlinhaPlugin {
         version = "0.1.0",
         publishes = setOf("AssessmentSubmitted", "AssessmentEvaluated", "RoadmapValidated"),
         consumes = setOf(),
-        permissions = setOf(READ, START, ANSWER, ANSWER_ASSIGNED, SUBMIT, REVIEW, ROADMAP_READ, ROADMAP_EDIT),
+        permissions = setOf(READ, START, ANSWER, ANSWER_ASSIGNED, DELEGATE, SUBMIT, REVIEW, ROADMAP_READ, ROADMAP_EDIT),
         rolePermissions = mapOf(
-            "responsible" to setOf(READ, START, ANSWER, SUBMIT),
+            "responsible" to setOf(READ, START, ANSWER, DELEGATE, SUBMIT),
             // Analysts never open the whole assessment: they read and answer only the questions the Designated
             // Officer delegated to them as tasks (assessment#37, PRODUCT.md "sees only the tasks assigned to him").
             "analyst" to setOf(ANSWER_ASSIGNED),
@@ -33,6 +33,8 @@ class AssessmentPlugin : AlinhaPlugin {
         const val ANSWER = "assessment:answer"
         /** Read and answer one question delegated to the caller (an open `assessment-question` task). */
         const val ANSWER_ASSIGNED = "assessment:answer-assigned"
+        /** Delegate questions to the organization's analysts and take them back (as#4). */
+        const val DELEGATE = "assessment:delegate"
         const val SUBMIT = "assessment:submit"
         const val REVIEW = "assessment:review"
         const val ROADMAP_READ = "roadmap:read"

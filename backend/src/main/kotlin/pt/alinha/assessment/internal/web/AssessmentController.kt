@@ -2,6 +2,7 @@ package pt.alinha.assessment.internal.web
 
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -18,11 +19,14 @@ import pt.alinha.assessment.internal.AssessmentService
 import pt.alinha.assessment.internal.AssessmentSummary
 import pt.alinha.assessment.internal.AssignedQuestion
 import pt.alinha.assessment.internal.AssignedQuestionService
+import pt.alinha.assessment.internal.DelegationService
+import pt.alinha.assessment.internal.QuestionDelegation
 import pt.alinha.assessment.internal.SavedAnswer
 import pt.alinha.core.access.Permissions
 import pt.alinha.core.access.RequiresPermission
 import pt.alinha.core.compliance.Answer
 import java.security.Principal
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -38,11 +42,15 @@ data class StartAssessmentRequest(val framework: String)
  */
 data class SaveAnswerRequest(val answer: Answer, val version: Int? = null)
 
+/** Body of `PUT /assessments/{id}/delegations/{questionId}`: the analyst's `sub` and an optional due date (as#4). */
+data class DelegateQuestionRequest(val assigneeId: String, val dueDate: LocalDate? = null)
+
 @RestController
 @RequestMapping("/api/assessment")
 class AssessmentController(
     private val assessments: AssessmentService,
     private val assigned: AssignedQuestionService,
+    private val delegations: DelegationService,
     private val permissions: Permissions,
 ) {
 
@@ -68,7 +76,8 @@ class AssessmentController(
         @PathVariable("assessmentId") assessmentId: UUID,
         @PathVariable("questionId") questionId: String,
         @RequestBody body: SaveAnswerRequest,
-    ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer, body.version)
+        principal: Principal,
+    ): SavedAnswer = assessments.saveAnswer(assessmentId, questionId, body.answer, body.version, principal.name)
 
     /**
      * One question delegated to the caller (assessment#37). The principal's name is the token's `sub`, the id tasks
@@ -91,6 +100,28 @@ class AssessmentController(
         @RequestBody body: SaveAnswerRequest,
         principal: Principal,
     ): SavedAnswer = assigned.answer(assessmentId, questionId, body.answer, body.version, principal.name)
+
+    /** The questions the Designated Officer delegated to analysts (as#4), open and done. */
+    @RequiresPermission("assessment", "delegate")
+    @GetMapping("/assessments/{assessmentId}/delegations")
+    fun delegations(@PathVariable("assessmentId") assessmentId: UUID): List<QuestionDelegation> =
+        delegations.delegations(assessmentId)
+
+    /** Delegates one question to an analyst of the organization, as a task of theirs (as#4). */
+    @RequiresPermission("assessment", "delegate")
+    @PutMapping("/assessments/{assessmentId}/delegations/{questionId}")
+    fun delegate(
+        @PathVariable("assessmentId") assessmentId: UUID,
+        @PathVariable("questionId") questionId: String,
+        @RequestBody body: DelegateQuestionRequest,
+    ): QuestionDelegation = delegations.delegate(assessmentId, questionId, body.assigneeId, body.dueDate)
+
+    /** Takes a delegated question back; its task is removed (as#4). */
+    @RequiresPermission("assessment", "delegate")
+    @DeleteMapping("/assessments/{assessmentId}/delegations/{questionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun undelegate(@PathVariable("assessmentId") assessmentId: UUID, @PathVariable("questionId") questionId: String) =
+        delegations.undelegate(assessmentId, questionId)
 
     @RequiresPermission("assessment", "submit")
     @PostMapping("/assessments/{assessmentId}/submit")

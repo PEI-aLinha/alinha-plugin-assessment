@@ -44,6 +44,12 @@ class QuestionNotAssignedException(
     val questionId: String,
 ) : RuntimeException("Question $questionId is not delegated to the caller")
 
+/**
+ * A question can be delegated only to an analyst of the current organization (as#4): not the Designated Officer, a
+ * consultant, someone of another organization or an unknown `sub`.
+ */
+class AssigneeNotAnalystException : RuntimeException("The assignee is not an analyst of this organization")
+
 /** A valid answer value that this question does not offer (e.g. `unknown` on a yes/no question). */
 class AnswerNotOfferedException(
     val questionId: String,
