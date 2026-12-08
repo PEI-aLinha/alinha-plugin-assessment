@@ -14,7 +14,7 @@ class AssessmentPlugin : AlinhaPlugin {
         kind = PluginKind.FEATURE,
         version = "0.1.0",
         publishes = setOf("AssessmentSubmitted", "AssessmentEvaluated", "RoadmapValidated"),
-        consumes = setOf(),
+        consumes = setOf("EvidenceCollected"),
         permissions = setOf(READ, START, ANSWER, ANSWER_ASSIGNED, SUBMIT, REVIEW, ROADMAP_READ, ROADMAP_EDIT),
         rolePermissions = mapOf(
             "responsible" to setOf(READ, START, ANSWER, SUBMIT),
