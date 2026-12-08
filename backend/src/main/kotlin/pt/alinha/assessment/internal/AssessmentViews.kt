@@ -152,5 +152,7 @@ data class AiSuggestionItemView(
     val rationale: String,
     val sources: List<String>,
     val decision: String,
-    val aiGenerated: Boolean = true,
-)
+) {
+    /** Mandatory AI Act label, `const: true` in the contract: a body property, so no caller can set it to false. */
+    val aiGenerated: Boolean get() = true
+}
