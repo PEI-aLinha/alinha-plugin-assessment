@@ -126,7 +126,7 @@ function Suggestion({ item, closed, busy, onDecide }: {
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="outline">{AI_LABEL}</Badge>
         <span className="text-[0.75rem] font-semibold text-ink-soft">
-          {`Posição sugerida: ${item.suggestedRank} (agora: ${item.position})`}
+          {`Posição sugerida: ${item.suggestedRank} (pelas regras: ${item.position})`}
         </span>
         <Badge tone={item.decision === 'accepted' ? 'signal' : item.decision === 'rejected' ? 'dark' : 'neutral'}>
           {DECISION_LABEL[item.decision]}

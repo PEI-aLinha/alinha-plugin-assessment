@@ -38,8 +38,8 @@ describe('AiSuggestionsPanel', () => {
 
   it('shows each suggestion with its ranks, title, rationale and sources, and the provenance footer', async () => {
     renderPanel(fakeApi(aiSuggestionsReady))
-    expect(await screen.findByText('Posição sugerida: 2 (agora: 1)')).toBeInTheDocument()
-    expect(screen.getByText('Posição sugerida: 1 (agora: 2)')).toBeInTheDocument()
+    expect(await screen.findByText('Posição sugerida: 2 (pelas regras: 1)')).toBeInTheDocument()
+    expect(screen.getByText('Posição sugerida: 1 (pelas regras: 2)')).toBeInTheDocument()
     expect(screen.getByText('Ativar autenticação multifator')).toBeInTheDocument()
     expect(screen.getByText('Sem inventário não se sabe o que proteger.')).toBeInTheDocument()
     expect(screen.getByText('Fontes: NIS2 art. 21')).toBeInTheDocument()
