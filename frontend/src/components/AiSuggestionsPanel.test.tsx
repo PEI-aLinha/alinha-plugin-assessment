@@ -105,7 +105,7 @@ describe('AiSuggestionsPanel', () => {
     renderPanel(api)
 
     fireEvent.click(await screen.findByRole('button', { name: 'Pedir sugestões à IA' }))
-    expect(await screen.findByText('A pedir sugestões à IA… pode demorar até um minuto.')).toBeInTheDocument()
+    expect(await screen.findByText('A pedir sugestões à IA… pode demorar até dois minutos.')).toBeInTheDocument()
     expect(writes(api)[0]).toEqual([aiSuggestionsPath(ASSESSMENT_ID), { method: 'POST' }])
 
     finish(aiSuggestionsReady)

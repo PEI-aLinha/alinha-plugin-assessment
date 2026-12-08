@@ -74,7 +74,7 @@ export function AiSuggestionsPanel({ assessmentId, validated = false }: { assess
         <p className="text-sm font-semibold">As sugestões ficaram fechadas quando o plano foi validado.</p>
       )}
 
-      {request.isPending && <p className="text-sm" role="status">A pedir sugestões à IA… pode demorar até um minuto.</p>}
+      {request.isPending && <p className="text-sm" role="status">A pedir sugestões à IA… pode demorar até dois minutos.</p>}
       {request.isError && <p role="alert" className="text-sm font-semibold">{errorMessage(request.error)}</p>}
 
       {!validated && suggestions.status === 'none' && !request.isPending && asking}
