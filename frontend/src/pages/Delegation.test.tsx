@@ -56,12 +56,18 @@ function backend({ detail = assessmentDetail(), delegations = [] as QuestionDele
   return { api: api as unknown as PluginHost['api'], calls }
 }
 
+/**
+ * The button shows once the assessment, the delegations and the members have loaded: on a busy CI runner (the main
+ * repo tests every workspace at once) that can take longer than the default second.
+ */
+const delegateButton = () => screen.findByRole('button', { name: 'Delegar a um analista' }, { timeout: 5000 })
+
 describe('Delegating a question (assessment#4)', () => {
   it('delegates a question to an analyst of the team, with a due date', async () => {
     const { api, calls } = backend()
     renderAt(questionUrl(ASSESSMENT_ID, QUESTION), { host: { api } })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Delegar a um analista' }))
+    fireEvent.click(await delegateButton())
     const dialog = await screen.findByRole('dialog', { name: 'Delegar a pergunta' })
     // Only analysts are offered: the Designated Officer answers in the questionnaire itself.
     fireEvent.click(await within(dialog).findByRole('combobox', { name: 'Analista' }))
@@ -80,7 +86,7 @@ describe('Delegating a question (assessment#4)', () => {
     const { api, calls } = backend()
     renderAt(questionUrl(ASSESSMENT_ID, QUESTION), { host: { api } })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Delegar a um analista' }))
+    fireEvent.click(await delegateButton())
     const dialog = await screen.findByRole('dialog', { name: 'Delegar a pergunta' })
     await within(dialog).findByRole('combobox', { name: 'Analista' })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delegar' }))
@@ -101,7 +107,7 @@ describe('Delegating a question (assessment#4)', () => {
     }) as unknown as PluginHost['api']
     renderAt(questionUrl(ASSESSMENT_ID, QUESTION), { host: { api } })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Delegar a um analista' }))
+    fireEvent.click(await delegateButton())
     const dialog = await screen.findByRole('dialog', { name: 'Delegar a pergunta' })
     fireEvent.click(await within(dialog).findByRole('combobox', { name: 'Analista' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Ana Costa' }))
@@ -114,7 +120,7 @@ describe('Delegating a question (assessment#4)', () => {
     const { api } = backend({ team: [members[0]] })
     renderAt(questionUrl(ASSESSMENT_ID, QUESTION), { host: { api } })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Delegar a um analista' }))
+    fireEvent.click(await delegateButton())
     const dialog = await screen.findByRole('dialog', { name: 'Delegar a pergunta' })
 
     expect(await within(dialog).findByRole('link', { name: 'Convidar alguém na Equipa' })).toHaveAttribute('href', '/org/comp-agueda/team')
@@ -130,7 +136,7 @@ describe('Delegating a question (assessment#4)', () => {
 
     expect(await screen.findByText('A pergunta deixou de estar delegada.')).toBeInTheDocument()
     expect(calls).toEqual([{ path: delegationPath(ASSESSMENT_ID, QUESTION), method: 'DELETE' }])
-    expect(await screen.findByRole('button', { name: 'Delegar a um analista' })).toBeInTheDocument()
+    expect(await delegateButton()).toBeInTheDocument()
   })
 
   it('offers no delegation once the assessment is submitted', async () => {
