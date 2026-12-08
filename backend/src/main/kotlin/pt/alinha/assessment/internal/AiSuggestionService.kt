@@ -108,7 +108,9 @@ class AiSuggestionService(
     /**
      * What the consultant ([reviewer]) or the client sees. The consultant sees every item in any state. The client
      * sees nothing before the roadmap is validated (checked before anything is read) and only accepted items after.
-     * Never "unavailable": that is only the answer to a request.
+     * "Validated" is the assessment's `VALIDATED` status: `validateAssessment` sets it and publishes `RoadmapValidated`
+     * in the same transaction, so the two are the same moment. Never "unavailable": that is only the answer to a
+     * request.
      */
     fun read(assessmentId: UUID, reviewer: Boolean): AiSuggestionsView = reading.execute {
         val assessment = assessments.findOneById(assessmentId) ?: throw AssessmentNotFoundException()
