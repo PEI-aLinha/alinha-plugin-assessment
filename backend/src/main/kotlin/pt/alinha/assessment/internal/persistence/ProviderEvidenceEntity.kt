@@ -35,7 +35,8 @@ interface ProviderEvidenceRepository : Repository<ProviderEvidenceEntity, UUID> 
 
     fun delete(entity: ProviderEvidenceEntity)
 
-    fun findAllByProviderAndControlId(provider: String, controlId: String): List<ProviderEvidenceEntity>
+    /** Every control's rows of one provider, so a newer run can replace all of them. */
+    fun findAllByProviderOrderByIdAsc(provider: String): List<ProviderEvidenceEntity>
 
     /** The evidence of a questionnaire's controls, in one query. */
     fun findAllByControlIdIn(controlIds: Collection<String>): List<ProviderEvidenceEntity>
