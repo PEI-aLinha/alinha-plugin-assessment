@@ -16,6 +16,8 @@ export interface Section {
   id: string
   name: string
   answered: number
+  /** Unanswered and delegated to an analyst, who has not answered yet (as#4): not "por responder" for the manager. */
+  waiting: number
   total: number
 }
 
@@ -24,6 +26,8 @@ export interface Step {
   question: QuestionnaireQuestion
   control: QuestionnaireControl
   section: Section
+  /** Unanswered and delegated to an analyst (as#4). */
+  waiting: boolean
 }
 
 export interface Questionnaire {
@@ -37,20 +41,29 @@ const sectionOf = (controlId: string) => SECTIONS.find((s) => controlId.startsWi
 
 /**
  * Groups the questions by section, in the QNRCS order (Governação first), keeping the catalogue order inside each
- * section. Sections with no questions are left out.
+ * section. Sections with no questions are left out. `delegated`: the ids of the questions an analyst has open (as#4);
+ * the unanswered ones among them are counted as `waiting`, not as missing.
  */
-export function buildQuestionnaire(assessment: Pick<AssessmentDetail, 'controls'>): Questionnaire {
+export function buildQuestionnaire(
+  assessment: Pick<AssessmentDetail, 'controls'>,
+  delegated: ReadonlySet<string> = new Set(),
+): Questionnaire {
   const order = [...SECTIONS, OTHER_SECTION]
   const sections: Section[] = []
   const steps: Step[] = []
   for (const def of order) {
     const controls = assessment.controls.filter((c) => sectionOf(c.id).id === def.id)
-    const questions = controls.flatMap((control) => control.questions.map((question) => ({ question, control })))
+    const questions = controls.flatMap((control) => control.questions.map((question) => ({
+      question,
+      control,
+      waiting: question.answer === null && delegated.has(question.id),
+    })))
     if (questions.length === 0) continue
     const section: Section = {
       id: def.id,
       name: def.name,
       answered: questions.filter(({ question }) => question.answer !== null).length,
+      waiting: questions.filter(({ waiting }) => waiting).length,
       total: questions.length,
     }
     sections.push(section)
@@ -60,10 +73,18 @@ export function buildQuestionnaire(assessment: Pick<AssessmentDetail, 'controls'
   return { sections, steps, answered, total: steps.length }
 }
 
-/** Where "Continuar" goes: the first unanswered question (of a section, when given), else the first question. */
+/**
+ * Where "Continuar" goes: the first unanswered question (of a section, when given) that no analyst is answering, then
+ * the first unanswered one, else the first question.
+ */
 export function resumeStep(questionnaire: Questionnaire, sectionId?: string): Step | undefined {
   const steps = sectionId ? questionnaire.steps.filter((s) => s.section.id === sectionId) : questionnaire.steps
-  return steps.find((s) => s.question.answer === null) ?? steps[0]
+  return steps.find((s) => s.question.answer === null && !s.waiting) ?? steps.find((s) => s.question.answer === null) ?? steps[0]
+}
+
+/** The ids of the questions delegated and still open (as#4). */
+export function openDelegations(delegations: readonly { questionId: string; status: string }[] | undefined): Set<string> {
+  return new Set((delegations ?? []).filter((d) => d.status === 'open').map((d) => d.questionId))
 }
 
 export const ANSWER_LABEL: Record<AnswerValue, string> = {

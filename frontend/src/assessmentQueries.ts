@@ -1,22 +1,30 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, useApiMutation, useApiQuery } from '@alinha/plugin-sdk'
+import type { components } from '@alinha/api-client'
 import {
   answerPath,
   assessmentPath,
   ASSESSMENTS_PATH,
   assignedAnswerPath,
   assignedQuestionPath,
+  delegationPath,
+  delegationsPath,
   KEYS,
+  MEMBERS_PATH,
   submitPath,
   type AnswerValue,
   type AssessmentDetail,
   type AssessmentPage,
   type AssessmentSummary,
   type AssignedQuestion,
+  type DelegateQuestionRequest,
+  type QuestionDelegation,
   type SavedAnswer,
   type StartAssessmentRequest,
 } from './api'
 import { RESULTS_KEY, resultsPath, type AssessmentResults } from './results'
+
+type Member = components['schemas']['Member']
 
 export function useAssessmentList() {
   return useApiQuery<AssessmentPage>(KEYS.list, ASSESSMENTS_PATH)
@@ -96,6 +104,39 @@ export function useSaveAssignedAnswer(assessmentId: string, questionId: string) 
         void queryClient.invalidateQueries({ queryKey: KEYS.assigned(assessmentId, questionId) })
       }
     },
+  })
+}
+
+/**
+ * The questions delegated to analysts (as#4). Only the Designated Officer may read them (`assessment:delegate`):
+ * pass `enabled` false for anyone else, who gets an empty list.
+ */
+export function useDelegations(assessmentId: string | undefined, enabled: boolean) {
+  return useApiQuery<QuestionDelegation[]>(KEYS.delegations(assessmentId ?? ''), delegationsPath(assessmentId ?? ''), {
+    enabled: !!assessmentId && enabled,
+  })
+}
+
+/** The organization's team, for the analyst to delegate to (the organization plugin's endpoint, `member:read`). */
+export function useMembers(enabled: boolean) {
+  return useApiQuery<Member[]>(KEYS.members, MEMBERS_PATH, { enabled })
+}
+
+/** Delegates one question to an analyst, or gives it to another one (as#4). */
+export function useDelegateQuestion(assessmentId: string, questionId: string) {
+  return useApiMutation<DelegateQuestionRequest, QuestionDelegation>({
+    method: 'PUT',
+    path: delegationPath(assessmentId, questionId),
+    invalidates: [KEYS.delegations(assessmentId)],
+  })
+}
+
+/** Takes a delegated question back; the analyst can no longer open it (as#4). */
+export function useUndelegateQuestion(assessmentId: string, questionId: string) {
+  return useApiMutation<void, void>({
+    method: 'DELETE',
+    path: delegationPath(assessmentId, questionId),
+    invalidates: [KEYS.delegations(assessmentId)],
   })
 }
 

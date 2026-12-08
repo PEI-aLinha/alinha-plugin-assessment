@@ -38,6 +38,8 @@ export interface QuestionnaireQuestion {
   answeredAt: string | null
   /** Version of `answer` to send back when saving it; 0 while unanswered (as#38). */
   version: number
+  /** Who saved `answer` (a `sub`, named with `useUserNames`); null when unanswered or saved before as#4. */
+  answeredBy?: string | null
 }
 
 export interface QuestionnaireControl {
@@ -75,6 +77,23 @@ export interface AssignedQuestion {
   question: QuestionnaireQuestion
 }
 
+/** A question the Designated Officer delegated to an analyst (as#4): `GET …/delegations`. */
+export interface QuestionDelegation {
+  questionId: string
+  /** The analyst's `sub`, named with `useUserNames`. */
+  assigneeId: string
+  dueDate: string | null
+  /** `done` once the analyst marked the task as done. */
+  status: 'open' | 'done'
+  assignedAt: string
+  completedAt: string | null
+}
+
+export interface DelegateQuestionRequest {
+  assigneeId: string
+  dueDate: string | null
+}
+
 export interface AssessmentPage {
   items: AssessmentSummary[]
   page: number
@@ -106,6 +125,11 @@ export const assignedQuestionPath = (assessmentId: string, questionId: string) =
   `${assessmentPath(assessmentId)}/assigned-questions/${encodeURIComponent(questionId)}`
 export const assignedAnswerPath = (assessmentId: string, questionId: string) =>
   `${assignedQuestionPath(assessmentId, questionId)}/answer`
+export const delegationsPath = (assessmentId: string) => `${assessmentPath(assessmentId)}/delegations`
+export const delegationPath = (assessmentId: string, questionId: string) =>
+  `${delegationsPath(assessmentId)}/${encodeURIComponent(questionId)}`
+/** The organization plugin's team: the analysts a question can be delegated to. */
+export const MEMBERS_PATH = '/organization/members'
 
 /** Query keys start with the plugin id, so plugins never share a cache entry. */
 export const KEYS = {
@@ -113,4 +137,6 @@ export const KEYS = {
   list: ['assessment', 'list'] as const,
   detail: (id: string) => ['assessment', 'detail', id] as const,
   assigned: (id: string, questionId: string) => ['assessment', 'assigned', id, questionId] as const,
+  delegations: (id: string) => ['assessment', 'delegations', id] as const,
+  members: ['assessment', 'members'] as const,
 }
