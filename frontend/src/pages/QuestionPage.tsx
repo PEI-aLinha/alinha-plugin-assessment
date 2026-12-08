@@ -3,7 +3,7 @@ import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
-import { versionOf, type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
+import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 import type { SectionReturn } from './SectionPage'
@@ -235,14 +235,14 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
   const wanted = useRef<AnswerValue | null>(question.answer)
   const inFlight = useRef(false)
   const serverAnswer = useRef<AnswerValue | null>(question.answer)
-  const serverVersion = useRef(versionOf(question))
+  const serverVersion = useRef(question.version)
 
   // A reloaded assessment with a newer answer: show it. While a save of this page is on its way it waits, and the
   // check runs again when the save ends (`saving`). Versions only grow, so an older one is a cache still catching up.
   useEffect(() => {
-    if (inFlight.current || versionOf(question) <= serverVersion.current) return
+    if (inFlight.current || question.version <= serverVersion.current) return
     serverAnswer.current = question.answer
-    serverVersion.current = versionOf(question)
+    serverVersion.current = question.version
     wanted.current = question.answer
     setChoice(question.answer)
   }, [question.answer, question.version, saving])
@@ -254,7 +254,8 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
     save(answer, serverVersion.current)
       .then((saved) => {
         serverAnswer.current = saved.answer
-        serverVersion.current = versionOf(saved)
+        // Stored. Without its new version the query reloads (assessmentQueries.ts) and the effect above takes it.
+        if (saved.version !== undefined) serverVersion.current = saved.version
         setSavedAt(saved.answeredAt)
       })
       .catch((error: unknown) => {

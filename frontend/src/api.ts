@@ -10,26 +10,43 @@ export type AssessmentStatus = Schemas['AssessmentStatus']
 export type Nis2Classification = Schemas['Nis2Classification']
 export type Progress = Schemas['Progress']
 export type AssessmentSummary = Schemas['AssessmentSummary']
-export type QuestionnaireQuestion = Schemas['QuestionnaireQuestion']
-export type QuestionnaireControl = Schemas['QuestionnaireControl']
-export type AssessmentDetail = Schemas['AssessmentDetail']
+/**
+ * A question as the pages use it: `version` present. The contract lists it as optional, but the server always sends
+ * it (`AssessmentViews.kt`, `0` while unanswered, as#38); [checkDetail] and [checkAssigned] check it when the data
+ * arrives, so nothing after that needs to.
+ */
+export type QuestionnaireQuestion = Omit<Schemas['QuestionnaireQuestion'], 'version'> & { version: number }
+export type QuestionnaireControl = Omit<Schemas['QuestionnaireControl'], 'questions'> & { questions: QuestionnaireQuestion[] }
+export type AssessmentDetail = Omit<Schemas['AssessmentDetail'], 'controls'> & { controls: QuestionnaireControl[] }
 export type AssessmentPage = Schemas['AssessmentPage']
 export type StartAssessmentRequest = Schemas['StartAssessmentRequest']
 export type SavedAnswer = Schemas['SavedAnswer']
 /**
- * A question's or a saved answer's `version`. The contract lists it as optional, but the server always sends it
- * (`AssessmentViews.kt`, `0` while unanswered, as#38). A missing one is a server bug, not an unanswered question, so this
- * fails instead of reading `0`, which would turn the save into last-write-wins.
- */
-export function versionOf(x: { version?: number }): number {
-  if (x.version === undefined) throw new Error('The server sent no version (as#38)')
-  return x.version
-}
-/**
  * One question delegated to the analyst as a task (assessment#37): `GET …/assigned-questions/{questionId}`. Nothing
  * else of the assessment (other questions, answers, progress).
  */
-export type AssignedQuestion = Schemas['AssignedQuestion']
+export type AssignedQuestion = Omit<Schemas['AssignedQuestion'], 'question'> & { question: QuestionnaireQuestion }
+
+/**
+ * Checks, when the data arrives, that every question has its `version`. A missing one is a server bug, not an
+ * unanswered question: reading `0` would turn the next save into last-write-wins, so the query fails instead and the
+ * page shows its load error, before the user does anything (as#38).
+ */
+export function checkDetail(detail: AssessmentDetail): AssessmentDetail {
+  detail.controls.forEach((control) => control.questions.forEach(checkVersion))
+  return detail
+}
+
+/** [checkDetail] for the one question delegated to an analyst. */
+export function checkAssigned(assigned: AssignedQuestion): AssignedQuestion {
+  checkVersion(assigned.question)
+  return assigned
+}
+
+function checkVersion(question: QuestionnaireQuestion) {
+  // The type says number; the check is for a server that does not keep to it.
+  if (typeof question.version !== 'number') throw new Error(`The server sent no version for question ${question.id} (as#38)`)
+}
 
 /** The only framework this screen asks about for now. */
 export const FRAMEWORK = 'nis2-qnrcs'
