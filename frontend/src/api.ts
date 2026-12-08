@@ -4,7 +4,7 @@ import type { components } from '@alinha/api-client'
 type Schemas = components['schemas']
 
 export type AnswerValue = Schemas['AnswerValue']
-/** One level of the catalogue's own level scale (ADR 0007): `substantial` "Substancial", `3` "Definido". */
+/** One level of the catalogue's own level scale (ADR 0015): `substantial` "Substancial", `3` "Definido". */
 export type Level = Schemas['Level']
 export type AssessmentStatus = Schemas['AssessmentStatus']
 export type Nis2Classification = Schemas['Nis2Classification']
