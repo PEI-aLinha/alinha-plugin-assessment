@@ -72,6 +72,22 @@ only one. The endpoints enforce the permissions.
 Delegation (assessment#4) must create the tasks with exactly this type and reference (`QuestionTask` in
 `internal/AssignedQuestionService.kt`).
 
+## Provider evidence (assessment#10)
+
+The plugin consumes `EvidenceCollected` (`internal/ProviderEvidence.kt`): `@Async @TransactionalEventListener`, then
+`TenantContext.runAs(event)`, then its own transaction (docs/tenancy.md rule 4). Each event is kept as one row per
+control in `assessment.evidence`.
+
+- The event has no check id, and a provider gives each run new evidence ids. A tenant has one connection per provider and
+  every event of a run has the same `occurredAt`, so per provider and control the latest run is the current state: a
+  newer run removes the older rows, and an event older than what is kept is ignored.
+- The same event twice writes nothing (unique `tenant_id, provider, evidence_id, control_id`).
+- Each question of the assessment's questionnaire gets `verification`: `verified` when every kept result of its control
+  passed, `not-satisfied` when one failed, and `conflict` when the answer is "yes" but a result failed. A control that
+  is not in this assessment's questionnaire (another catalogue version, above its level) is never shown.
+- Evidence sets no answer and no control status (RNF05). It is a copy of what the provider stored and audited, so it is
+  not audited again. Passing it to the Compliance Engine on submit (`EVIDENCE_FAILED`, `WEAK_EVIDENCE`) is a follow-up.
+
 ## Definition of Done
 
 - [ ] Endpoints have `@RequiresPermission`

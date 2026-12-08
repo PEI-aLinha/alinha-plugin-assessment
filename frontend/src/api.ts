@@ -38,6 +38,23 @@ export interface QuestionnaireQuestion {
   answeredAt: string | null
   /** Version of `answer` to send back when saving it; 0 while unanswered (as#38). */
   version: number
+  /** What the evidence providers say about the question's control (as#10); absent without evidence. */
+  verification?: QuestionVerification | null
+}
+
+/** A provider result shown with a question (as#10). */
+export interface QuestionEvidence {
+  provider: string
+  outcome: 'satisfied' | 'not-satisfied'
+  strength: 'self-reported' | 'document-verified' | 'technically-verified' | 'continuously-verified'
+  collectedAt: string
+}
+
+/** `conflict`: the answer is "yes" but a provider says otherwise. Never a control status (RNF05). */
+export interface QuestionVerification {
+  status: 'verified' | 'not-satisfied'
+  conflict: boolean
+  evidence: QuestionEvidence[]
 }
 
 export interface QuestionnaireControl {

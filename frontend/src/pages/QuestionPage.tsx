@@ -7,6 +7,7 @@ import type { AnswerValue, AssessmentDetail, AssignedQuestion, QuestionnaireQues
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 import type { SectionReturn } from './SectionPage'
+import { VerificationNote } from './Verification'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
 const OVERVIEW = '../../..'
@@ -200,6 +201,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
       {editable
         ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ questionId: question.id, answer, version })} saving={saving} onSaveStateChange={setSaveState} />
         : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
+      <VerificationNote verification={question.verification} answer={question.answer} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>
