@@ -3,16 +3,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { ASSESSMENTS_PATH, assessmentPath, type AssessmentStatus } from '../api'
 import { resultsPath } from '../results'
-import { ASSESSMENT_ID, assessmentDetail, assessmentPage, assessmentResults } from '../test/fixtures'
+import { aiSuggestionsPath, type AiSuggestions } from '../aiSuggestions'
+import { ASSESSMENT_ID, aiSuggestionsNone, aiSuggestionsReady, assessmentDetail, assessmentPage, assessmentResults } from '../test/fixtures'
 import { BASE, RESULTS_URL, renderAt } from '../test/renderWithHost'
 
-/** A fake `api` that answers by path, like the backend; [results] answers the results endpoint. */
-function fakeApi(status: AssessmentStatus, results: () => unknown = () => assessmentResults()) {
+/**
+ * A fake `api` that answers by path, like the backend; [results] answers the results endpoint and [suggestions] the
+ * AI suggestions (the client's view: only accepted items).
+ */
+function fakeApi(
+  status: AssessmentStatus,
+  results: () => unknown = () => assessmentResults(),
+  suggestions: () => AiSuggestions = () => aiSuggestionsNone,
+) {
   const detail = assessmentDetail({ status })
   return vi.fn(async (path: string) => {
     if (path === ASSESSMENTS_PATH) return assessmentPage([detail])
     if (path === assessmentPath(ASSESSMENT_ID)) return detail
     if (path === resultsPath(ASSESSMENT_ID)) return results()
+    if (path === aiSuggestionsPath(ASSESSMENT_ID)) return suggestions()
     throw new Error(`unexpected API call: ${path}`)
   }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
 }
@@ -131,5 +140,36 @@ describe('ResultsPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Não conseguimos carregar estes dados' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+  })
+
+  it('after validation it shows the AI suggestions the consultant accepted, labelled, in their order', async () => {
+    const accepted = aiSuggestionsReady.items.slice(0, 2).map((item) => ({ ...item, decision: 'accepted' as const }))
+    renderAt(RESULTS_URL, { host: { api: fakeApi('validated', undefined, () => ({ ...aiSuggestionsReady, items: accepted })) } })
+
+    expect(await screen.findByRole('heading', { name: 'Por onde começar' })).toBeInTheDocument()
+    expect(screen.getByText('Gerado por IA · aprovado pelo consultor')).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Ações por onde começar' })
+    expect(within(list).getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)).toEqual(
+      accepted.map((item, index) => `${index + 1}. ${item.title}`),
+    )
+    expect(within(list).getByText(accepted[0].rationale)).toBeInTheDocument()
+  })
+
+  it('without accepted suggestions, or when they cannot be read, the results show without that section', async () => {
+    renderAt(RESULTS_URL, { host: { api: fakeApi('validated') } })
+    expect(await screen.findByText('Nenhum nível atingido')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Por onde começar' })).not.toBeInTheDocument()
+
+    renderAt(RESULTS_URL, { host: { api: fakeApi('validated', undefined, () => { throw new ApiError(500, aiSuggestionsPath(ASSESSMENT_ID)) }) } })
+    expect((await screen.findAllByText('Nenhum nível atingido')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('heading', { name: 'Por onde começar' })).not.toBeInTheDocument()
+  })
+
+  it('before validation the AI suggestions are never asked for', async () => {
+    const api = fakeApi('evaluated')
+    renderAt(RESULTS_URL, { host: { api } })
+
+    expect(await screen.findByRole('heading', { name: 'Em revisão' })).toBeInTheDocument()
+    expect(asked(api, aiSuggestionsPath(ASSESSMENT_ID))).toBe(false)
   })
 })
