@@ -297,6 +297,47 @@ class AiSuggestionRequestTest {
     }
 
     @Test
+    fun `an assessment validated while the AI answers is a 409, and nothing is stored or audited`() {
+        val id = evaluated()
+        gateway.answer = { request ->
+            validate(id)
+            defaultDraft(request)
+        }
+
+        request(id).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("AI_SUGGESTIONS_CLOSED") }
+        }
+
+        assertThat(gateway.requests).hasSize(1)
+        unavailableOrder(id)
+    }
+
+    @Test
+    fun `a roadmap that changed while the AI answered keeps the deterministic order, nothing stored or audited`() {
+        val id = evaluated()
+        gateway.answer = { request ->
+            jdbc.update(
+                """insert into assessment.roadmap_action (id, tenant_id, roadmap_id, position, control_id, title, priority,
+                   owner, due_on, legal_references, evidence)
+                   values (?, ?, ?, 99, 'CTRL-NEW', 'Nova', 'LOW', 'TECHNICAL', current_date, '[]'::jsonb, '[]'::jsonb)""",
+                UUID.randomUUID(), tenant, roadmapId(id),
+            )
+            defaultDraft(request)
+        }
+
+        request(id).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("unavailable") }
+            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.order") { value(deterministicOrder(id)) }
+        }
+
+        assertThat(gateway.requests).hasSize(1)
+        unavailableOrder(id)
+    }
+
+    @Test
     fun `before the results are calculated no suggestions are asked for`() {
         val id = started()
 

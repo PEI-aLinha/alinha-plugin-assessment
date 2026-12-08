@@ -202,13 +202,23 @@ class AiSuggestionService(
         generatedAt = null, items = emptyList(), order = stored.map { it.id },
     )
 
-    /** One transaction: the row lock, the re-check, the suggestion, its audit entry and the draft's provenance (RNF04). */
+    /**
+     * One transaction: the row lock, the re-check, the suggestion, its audit entry and the draft's provenance (RNF04).
+     * Everything read before the AI call is read again under the lock: the assessment may have been validated (409), a
+     * suggestion stored by another request (returned as it is), or the roadmap changed (the draft no longer matches its
+     * actions: `unavailable`, nothing stored).
+     */
     private fun store(assessmentId: UUID, ask: Prepared.Ask, draft: AiDraft): AiSuggestionsView {
         val assessment = assessments.findForUpdateById(assessmentId) ?: throw AssessmentNotFoundException()
         if (assessment.status != AssessmentStatus.EVALUATED) throw AiSuggestionsClosedException(assessment.status)
         suggestions.findOneByRoadmapId(ask.roadmapId)?.let { return viewOf(it) }
+        val current = actions.findAllByRoadmapIdOrderByPosition(ask.roadmapId)
+        if (roadmaps.plannedFor(assessmentId)?.id != ask.roadmapId || !matches(draft, current)) {
+            log.warn("The roadmap changed while the AI answered, its suggestions are thrown away")
+            return unavailable(current)
+        }
 
-        val byControl = ask.actions.filter { it.controlId != null }.associateBy { it.controlId!! }
+        val byControl = current.filter { it.controlId != null }.associateBy { it.controlId!! }
         val suggestion = AiSuggestionEntity(
             id = UUID.randomUUID(),
             roadmapId = ask.roadmapId,
