@@ -45,7 +45,7 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
   const resume = resumeStep(questionnaire)
   const draft = assessment.status === 'draft'
   const validated = assessment.status === 'validated'
-  const cta = !draft ? 'Ver respostas' : answered < total ? 'Responder à próxima pergunta' : 'Rever respostas'
+  const cta = !draft ? 'ver respostas' : answered < total ? 'responder à próxima pergunta' : 'rever respostas'
   const questionLink = (questionId: string) => `${assessment.id}/questions/${encodeURIComponent(questionId)}`
 
   return (
@@ -88,7 +88,7 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
         <NextSteps title="Depois das suas respostas" steps={[
           {
             id: 'submit',
-            label: 'Submeter a avaliação',
+            label: 'Enviar a avaliação',
             done: !draft,
             // Only while the submit is really unavailable: once every question is answered, SubmitCard offers it.
             hint: draft && answered < total ? 'Fica disponível quando todas as perguntas tiverem resposta.' : undefined,
@@ -106,9 +106,10 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
             label: 'Pôr em prática o plano de ação',
             done: false,
             hint: validated ? undefined : 'Fica disponível quando a equipa de consultoria aprovar o plano de ação.',
-            // The approved plan shows with the risks (risk-assets), where the approval notice also links (as#36).
+            // The approval notice says "Já pode ver os riscos" and links to the register (risk-assets). The plan
+            // itself needs roadmap:read, which `responsible` does not hold yet (follow-up: assessment#67).
             action: (
-              <Link to="../risks" relative="path" className="text-sm font-bold text-brand hover:underline">Ver plano de ação</Link>
+              <Link to="../risks" relative="path" className="text-sm font-bold text-brand hover:underline">Ver riscos</Link>
             ),
           },
         ]} />
@@ -128,13 +129,13 @@ function SubmitCard({ assessmentId }: { assessmentId: string }) {
   const [confirming, setConfirming] = useState(false)
 
   if (!can('assessment', 'submit')) {
-    return <Note>Todas as perguntas estão respondidas. A pessoa responsável pela organização pode agora submeter a avaliação.</Note>
+    return <Note>Todas as perguntas estão respondidas. A pessoa responsável pela organização pode agora enviar a avaliação.</Note>
   }
 
   const confirm = () => {
     submit.mutateAsync(undefined)
       .then(() => {
-        toast.show('Avaliação submetida. A equipa de consultoria vai rever os resultados.', 'success')
+        toast.show('Avaliação enviada. A equipa de consultoria vai rever os resultados.', 'success')
         setConfirming(false)
       })
       // The reason shows in the dialog, next to the button that failed (as#36), and in a toast too: the failure
@@ -150,15 +151,15 @@ function SubmitCard({ assessmentId }: { assessmentId: string }) {
   return (
     <Card className="flex flex-wrap items-center justify-between gap-3">
       <p className="min-w-0 flex-1 text-sm">
-        Respondeu a todas as perguntas. Pode rever as respostas ou submeter a avaliação.
+        Respondeu a todas as perguntas. Pode rever as respostas ou enviar a avaliação.
       </p>
-      <Button onClick={() => setConfirming(true)}>Submeter avaliação</Button>
+      <Button onClick={() => setConfirming(true)}>Enviar avaliação</Button>
       <Modal open={confirming} onOpenChange={close}
-        title="Submeter a avaliação?"
-        description="Depois de submeter, as respostas ficam fechadas e já não podem ser alteradas. A equipa de consultoria revê os resultados antes de os partilhar consigo."
+        title="Enviar a avaliação?"
+        description="Depois de enviar, as respostas ficam fechadas e já não podem ser alteradas. A equipa de consultoria revê os resultados antes de os partilhar consigo."
         footer={<>
           <Button variant="secondary" disabled={submit.isPending} onClick={() => close(false)}>Cancelar</Button>
-          <Button loading={submit.isPending} onClick={confirm}>Submeter</Button>
+          <Button loading={submit.isPending} onClick={confirm}>Enviar</Button>
         </>}
       >
         {submit.isError && (
@@ -176,7 +177,7 @@ function SubmitCard({ assessmentId }: { assessmentId: string }) {
 function ProgressCard({ to, label, children }: { to?: string; label: string; children: ReactNode }) {
   if (!to) return <Card className="flex flex-col gap-3">{children}</Card>
   return (
-    <Link to={to} aria-label={label}
+    <Link to={to} aria-label={`Continuar: ${label}`}
       className="group flex items-center gap-4 rounded-[14px] border border-line-soft bg-paper px-5 py-[18px] transition-[border-color,box-shadow] hover:border-brand hover:shadow-[0_2px_10px_rgb(var(--shadow-rgb)/0.06)]">
       <div className="flex min-w-0 flex-1 flex-col gap-3">{children}</div>
       <span className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-white max-sm:px-3">

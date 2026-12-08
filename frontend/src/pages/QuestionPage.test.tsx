@@ -459,6 +459,25 @@ describe('QuestionPage', () => {
     expect(await screen.findByText('Progresso guardado. Pode continuar quando quiser.')).toBeInTheDocument()
   })
 
+  it('"Guardar e continuar depois" says the last answer was not saved when its save failed', async () => {
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return assessmentDetail()
+      throw new ApiError(500, path)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    const no = await screen.findByRole('radio', { name: /^Não(?! sei)/ })
+    fireEvent.click(no)
+    // The failed save puts the choice back and frees the buttons.
+    await waitFor(() => expect(no).not.toBeChecked())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar e continuar depois' })).toBeEnabled())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar e continuar depois' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(BASE))
+    expect(await screen.findByText('A última resposta não ficou guardada. As outras estão guardadas.')).toBeInTheDocument()
+    expect(screen.queryByText('Progresso guardado. Pode continuar quando quiser.')).not.toBeInTheDocument()
+  })
+
   it('only shows the answer once the assessment is submitted', async () => {
     renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: api(assessmentDetail({ status: 'submitted' })) } })
 
