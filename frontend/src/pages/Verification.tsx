@@ -26,7 +26,8 @@ const conflictOf = (verification: QuestionVerification, answer: AnswerValue | nu
 export function VerificationNote({ verification, answer }: { verification: QuestionVerification | null | undefined; answer: AnswerValue | null }) {
   if (!verification) return null
   const sources = [...new Set(verification.evidence.map((e) => providerName(e.provider)))].join(', ')
-  const latest = verification.evidence.map((e) => e.collectedAt).sort().at(-1)
+  // ISO-8601 instants in UTC: the latest also sorts last as text.
+  const latest = verification.evidence.map((e) => e.collectedAt).sort((a, b) => a.localeCompare(b)).at(-1)
   const when = latest ? ` a ${formatDate(latest)}` : ''
 
   if (verification.status === 'verified') {
