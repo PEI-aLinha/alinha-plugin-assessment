@@ -5,6 +5,7 @@ import { Badge, Button, Card, ErrorState, SkeletonRows } from '@alinha/ui'
 import {
   useAiSuggestions,
   useDecideAiSuggestion,
+  useReplaceAiSuggestions,
   useRequestAiSuggestions,
   type AiSuggestionItem,
   type AiSuggestions,
@@ -21,13 +22,15 @@ const DECISION_LABEL: Record<AiSuggestionItem['decision'], string> = {
  * The AI's suggested order for the roadmap, on the consultant's review screen (FR21, FR22). It is a draft: the
  * consultant accepts or rejects each suggestion, and the client only sees the accepted ones after validating the plan.
  * Everything the AI wrote (rationale, sources) is untrusted and rendered as text. The order comes from the server;
- * nothing is sorted here (RNF05). Once the assessment is validated the suggestions are closed: no buttons.
+ * nothing is sorted here (RNF05). Once the assessment is validated the suggestions are closed: no buttons. While none
+ * is accepted, the consultant can discard the proposal and ask the AI for a new one.
  */
 export function AiSuggestionsPanel({ assessmentId, validated = false }: { assessmentId: string; validated?: boolean }) {
   const titleId = useId()
   const query = useAiSuggestions(assessmentId)
   const request = useRequestAiSuggestions(assessmentId)
   const decide = useDecideAiSuggestion(assessmentId)
+  const replace = useReplaceAiSuggestions(assessmentId)
 
   const header = (
     <>
@@ -60,6 +63,7 @@ export function AiSuggestionsPanel({ assessmentId, validated = false }: { assess
   }
 
   const suggestions: AiSuggestions = query.data
+  const anyAccepted = suggestions.items.some((item) => item.decision === 'accepted')
   const asking = (
     <Button variant="secondary" size="sm" loading={request.isPending} onClick={() => request.mutate()}>
       {suggestions.status === 'none' ? 'Pedir sugestões à IA' : 'Tentar outra vez'}
@@ -74,8 +78,11 @@ export function AiSuggestionsPanel({ assessmentId, validated = false }: { assess
         <p className="text-sm font-semibold">As sugestões ficaram fechadas quando o plano foi validado.</p>
       )}
 
-      {request.isPending && <p className="text-sm" role="status">A pedir sugestões à IA… pode demorar até dois minutos.</p>}
+      {(request.isPending || replace.isPending) && (
+        <p className="text-sm" role="status">A pedir sugestões à IA… pode demorar até dois minutos.</p>
+      )}
       {request.isError && <p role="alert" className="text-sm font-semibold">{errorMessage(request.error)}</p>}
+      {replace.isError && <p role="alert" className="text-sm font-semibold">{errorMessage(replace.error)}</p>}
 
       {!validated && suggestions.status === 'none' && !request.isPending && asking}
 
@@ -88,7 +95,7 @@ export function AiSuggestionsPanel({ assessmentId, validated = false }: { assess
         </div>
       )}
 
-      {suggestions.status === 'ready' && (
+      {suggestions.status === 'ready' && !replace.isPending && (
         <>
           {decide.isError && <p role="alert" className="text-sm font-semibold">{errorMessage(decide.error)}</p>}
           <ul className="flex flex-col gap-2" aria-label="Sugestões da IA">
@@ -108,6 +115,19 @@ export function AiSuggestionsPanel({ assessmentId, validated = false }: { assess
               {`Modelo ${suggestions.model} · versão do pedido ${suggestions.promptVersion} · ${formatDateTime(suggestions.generatedAt)}`}
             </p>
           )}
+          {!validated && (anyAccepted ? (
+            <p className="text-sm text-ink-soft">Para pedir outra proposta à IA, rejeite primeiro as sugestões que aceitou.</p>
+          ) : (
+            <div className="flex flex-col items-start gap-2">
+              <p className="text-sm text-ink-soft">
+                Se esta proposta não servir, pode pedir outra à IA. Esta deixa de aparecer e as suas decisões sobre ela
+                não contam.
+              </p>
+              <Button variant="secondary" size="sm" disabled={decide.isPending} onClick={() => replace.mutate()}>
+                Pedir nova sugestão
+              </Button>
+            </div>
+          ))}
         </>
       )}
     </section>

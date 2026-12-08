@@ -47,3 +47,21 @@ export function useDecideAiSuggestion(assessmentId: string) {
     onSuccess: (suggestions) => { queryClient.setQueryData(fullKey(assessmentId), suggestions) },
   })
 }
+
+/**
+ * A new suggestion in place of the current one (FR22): discards it (`DELETE`, only while none of its items is accepted)
+ * and asks the AI again (`POST`). The answer, `ready` or `unavailable`, goes into the cache. If the request fails after
+ * the discard, the cache is refreshed so the page shows that there is no suggestion any more.
+ */
+export function useReplaceAiSuggestions(assessmentId: string) {
+  const { api } = useHost()
+  const queryClient = useQueryClient()
+  return useMutation<AiSuggestions, Error, void>({
+    mutationFn: async () => {
+      await api<AiSuggestions>(aiSuggestionsPath(assessmentId), { method: 'DELETE' })
+      return api<AiSuggestions>(aiSuggestionsPath(assessmentId), { method: 'POST' })
+    },
+    onSuccess: (suggestions) => { queryClient.setQueryData(fullKey(assessmentId), suggestions) },
+    onError: () => { void queryClient.invalidateQueries({ queryKey: fullKey(assessmentId) }) },
+  })
+}

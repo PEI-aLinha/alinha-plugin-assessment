@@ -142,4 +142,48 @@ describe('AiSuggestionsPanel', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Aceitar' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('já não podem mudar')
   })
+
+  it('asks for a new suggestion: discards the current one (DELETE), then asks the AI again (POST)', async () => {
+    const api = fakeApi(aiSuggestionsReady, withRationale('Uma nova razão da IA.'))
+    renderPanel(api)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pedir nova sugestão' }))
+
+    expect(await screen.findByText('Uma nova razão da IA.')).toBeInTheDocument()
+    expect(writes(api).map(([path, init]) => [path, (init as RequestInit).method])).toEqual([
+      [aiSuggestionsPath(ASSESSMENT_ID), 'DELETE'],
+      [aiSuggestionsPath(ASSESSMENT_ID), 'POST'],
+    ])
+  })
+
+  it('with an accepted suggestion there is no new request, only how to get one', async () => {
+    const [first, ...rest] = aiSuggestionsReady.items
+    renderPanel(fakeApi({ ...aiSuggestionsReady, items: [{ ...first, decision: 'accepted' }, ...rest] }))
+
+    expect(await screen.findByText('Para pedir outra proposta à IA, rejeite primeiro as sugestões que aceitou.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pedir nova sugestão' })).not.toBeInTheDocument()
+  })
+
+  it('once validated no new suggestion can be asked for', async () => {
+    renderPanel(fakeApi(aiSuggestionsReady), { validated: true })
+
+    await screen.findByText('Ativar autenticação multifator')
+    expect(screen.queryByRole('button', { name: 'Pedir nova sugestão' })).not.toBeInTheDocument()
+  })
+
+  it('when the new request fails after the discard, it says so and reloads the suggestions', async () => {
+    let calls = 0
+    const api = vi.fn(async (_path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') throw new ApiError(500, aiSuggestionsPath(ASSESSMENT_ID))
+      if (init?.method === 'DELETE') return aiSuggestionsNone
+      calls += 1
+      return calls === 1 ? aiSuggestionsReady : aiSuggestionsNone
+    }) as unknown as Api
+    renderPanel(api)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pedir nova sugestão' }))
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Pedir sugestões à IA' })).toBeInTheDocument()
+  })
 })
