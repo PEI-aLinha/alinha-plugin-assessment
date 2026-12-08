@@ -103,9 +103,30 @@ describe('AssessmentPage with an assessment', () => {
     renderAt(BASE, { host: { api: api() } })
 
     const steps = within(await screen.findByRole('region', { name: 'Depois das suas respostas' })).getAllByRole('listitem')
-    expect(steps.map((s) => s.querySelector('p')?.textContent)).toEqual(['Submeter a avaliação', 'A equipa de consultoria revê as respostas e aprova o plano de ação'])
+    expect(steps.map((s) => s.querySelector('p')?.textContent)).toEqual([
+      'Submeter a avaliação',
+      'A equipa de consultoria revê as respostas e aprova o plano de ação',
+      'Pôr em prática o plano de ação',
+    ])
     expect(steps[0]).toHaveAttribute('aria-current', 'step')
     expect(steps[0]).toHaveTextContent('Fica disponível quando todas as perguntas tiverem resposta.')
+    // Nothing is in review yet: the review step does not tell the person to wait for it.
+    expect(steps[1]).not.toHaveTextContent('Não precisa de fazer nada')
+    expect(screen.queryByRole('link', { name: 'Ver plano de ação' })).not.toBeInTheDocument()
+  })
+
+  it('once submitted, says the review needs nothing from the person and that they will be told', async () => {
+    const api = fakeApi({
+      [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+      [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail({ status: 'submitted' }),
+    })
+    renderAt(BASE, { host: { api } })
+
+    const steps = within(await screen.findByRole('region', { name: 'Depois das suas respostas' })).getAllByRole('listitem')
+    const review = steps.find((s) => s.getAttribute('aria-current') === 'step')
+    expect(review).toHaveTextContent('A equipa de consultoria revê as respostas e aprova o plano de ação')
+    expect(review).toHaveTextContent('Não precisa de fazer nada. Recebe um aviso quando o plano de ação estiver aprovado.')
+    expect(screen.queryByRole('link', { name: 'Ver plano de ação' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -123,16 +144,19 @@ describe('AssessmentPage with an assessment', () => {
     expect(await screen.findByText(label)).toBeInTheDocument()
   })
 
-  it('marks every step done once the consultant has validated', async () => {
+  it('once the plan is approved, links to it as the next step (as#36)', async () => {
     const api = fakeApi({
       [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
       [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail({ status: 'validated' }),
     })
     renderAt(BASE, { host: { api } })
 
-    expect(await screen.findByText('2 de 2 feitos')).toBeInTheDocument()
+    expect(await screen.findByText('2 de 3 feitos')).toBeInTheDocument()
     expect(screen.queryByText('Fica disponível quando todas as perguntas tiverem resposta.')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Pode consultar o estado aqui/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Não precisa de fazer nada/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Fica disponível quando a equipa de consultoria/)).not.toBeInTheDocument()
+    // The approved plan shows with the risks, a sibling of the assessment in the client area.
+    expect(screen.getByRole('link', { name: 'Ver plano de ação' })).toHaveAttribute('href', '/org/comp-agueda/risks')
   })
 
   it('lists all the questions of a section on their own page (as#34)', async () => {

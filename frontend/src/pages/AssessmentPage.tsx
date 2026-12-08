@@ -10,12 +10,14 @@ import { StartAssessment } from './StartAssessment'
 
 const TITLE = 'Avaliação'
 
+// `submitted` and `evaluated` share this label on purpose: `evaluated` only means the Compliance Engine has run,
+// which is internal. For the client both are the same thing, the consulting team still reviewing it (as#36).
+const IN_REVIEW = 'Submetida · em revisão pela equipa de consultoria'
+
 export const STATUS_LABEL: Record<AssessmentStatus, string> = {
   draft: 'Em curso',
-  // `submitted` and `evaluated` share a label on purpose: `evaluated` only means the Compliance Engine has run,
-  // which is internal. For the client both are the same thing, the consulting team still reviewing it (as#36).
-  submitted: 'Submetida · em revisão pela equipa de consultoria',
-  evaluated: 'Submetida · em revisão pela equipa de consultoria',
+  submitted: IN_REVIEW,
+  evaluated: IN_REVIEW,
   validated: 'Aprovada pela equipa de consultoria',
 }
 
@@ -42,6 +44,7 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
   const { answered, total } = questionnaire
   const resume = resumeStep(questionnaire)
   const draft = assessment.status === 'draft'
+  const validated = assessment.status === 'validated'
   const cta = !draft ? 'Ver respostas' : answered < total ? 'Responder à próxima pergunta' : 'Rever respostas'
   const questionLink = (questionId: string) => `${assessment.id}/questions/${encodeURIComponent(questionId)}`
 
@@ -68,7 +71,7 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
         {!draft && <Note>A avaliação já foi submetida. As respostas já não podem ser alteradas.</Note>}
         {!draft && (
           <Link to="results" relative="path" className="self-start text-sm font-bold text-brand hover:underline">
-            {assessment.status === 'validated' ? 'Ver resultados' : 'Ver o estado dos resultados'}
+            {validated ? 'Ver resultados' : 'Ver o estado dos resultados'}
           </Link>
         )}
         {draft && total > 0 && answered === total && <SubmitCard assessmentId={assessment.id} />}
@@ -93,9 +96,20 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
           {
             id: 'validate',
             label: 'A equipa de consultoria revê as respostas e aprova o plano de ação',
-            done: assessment.status === 'validated',
-            // No notification exists for this yet: point to where the state shows instead of promising one.
-            hint: assessment.status === 'validated' ? undefined : 'Não precisa de fazer nada. Pode consultar o estado aqui.',
+            done: validated,
+            // Only once submitted: before that the review has not started. The notifications plugin tells the
+            // Designated Officer when the plan is approved (`RoadmapValidated`), so the hint can say so.
+            hint: draft ? undefined : 'Não precisa de fazer nada. Recebe um aviso quando o plano de ação estiver aprovado.',
+          },
+          {
+            id: 'plan',
+            label: 'Pôr em prática o plano de ação',
+            done: false,
+            hint: validated ? undefined : 'Fica disponível quando a equipa de consultoria aprovar o plano de ação.',
+            // The approved plan shows with the risks (risk-assets), where the approval notice also links (as#36).
+            action: (
+              <Link to="../risks" relative="path" className="text-sm font-bold text-brand hover:underline">Ver plano de ação</Link>
+            ),
           },
         ]} />
       </aside>
@@ -183,7 +197,9 @@ function SectionsTable({ questionnaire, questionLink, sectionLink, current }: {
   current?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [expanded, setExpanded] = useState<string | null>(current ?? null)
+  // Follows the section in progress until the person picks one, so a later `current` does not leave it stale.
+  const [picked, setPicked] = useState<string | null | undefined>(undefined)
+  const expanded = picked === undefined ? (current ?? null) : picked
   const { sections, total } = questionnaire
   return (
     <section aria-labelledby="sections-title" className="rounded-[14px] border border-line-soft bg-paper">
@@ -205,7 +221,7 @@ function SectionsTable({ questionnaire, questionLink, sectionLink, current }: {
             const missing = section.total - section.answered
             return (
               <li key={section.id} className="border-b border-line-soft last:border-b-0">
-                <button type="button" onClick={() => setExpanded(isOpen ? null : section.id)} aria-expanded={isOpen} aria-controls={panel}
+                <button type="button" onClick={() => setPicked(isOpen ? null : section.id)} aria-expanded={isOpen} aria-controls={panel}
                   className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-paper-soft">
                   {complete
                     ? <CheckCircle2 className="size-4 shrink-0 text-brand" role="img" aria-label="Completa" />
