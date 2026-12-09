@@ -493,6 +493,19 @@ class AiSuggestionReviewTest {
     }
 
     @Test
+    fun `an accepted item the consultant then rejects no longer blocks the discard`() {
+        val id = withSuggestion()
+        val suggestion = suggestionId(id)
+        val item = itemIds(id).first()
+        decide(id, item, "accepted").andExpect { status { isOk() } }
+        decide(id, item, "rejected").andExpect { status { isOk() } }
+
+        discard(id).andExpect { status { isOk() }; jsonPath("$.status") { value("none") } }
+
+        assertThat(discardAudit(suggestion).map { it["actor"] }).containsExactly(consultantSub)
+    }
+
+    @Test
     fun `after validation a suggestion cannot be discarded`() {
         val id = withSuggestion()
         val suggestion = suggestionId(id)
