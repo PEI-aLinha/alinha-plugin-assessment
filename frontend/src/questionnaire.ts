@@ -84,5 +84,5 @@ export const CLASSIFICATION_LABEL: Record<Nis2Classification, string> = {
   essential: 'entidade essencial',
   important: 'entidade importante',
   'not-covered': 'não abrangida',
-  'to-be-assessed': 'a confirmar pela consultora',
+  'to-be-assessed': 'a confirmar pela equipa de consultoria',
 }

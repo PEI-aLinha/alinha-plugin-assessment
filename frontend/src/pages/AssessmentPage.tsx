@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, CheckCircle2, ChevronDown, Clock } from 'lucide-react'
 import { errorMessage, useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, ErrorState, Eyebrow, Modal, Note, PageHeader, ProgressBar, SkeletonRows, cn, useToast } from '@alinha/ui'
+import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows, useToast } from '@alinha/ui'
 import { FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
 import { useAssessmentDetail, useAssessmentList, useSubmitAssessment } from '../assessmentQueries'
 import { buildQuestionnaire, CLASSIFICATION_LABEL, resumeStep, type Questionnaire } from '../questionnaire'
@@ -10,11 +10,15 @@ import { StartAssessment } from './StartAssessment'
 
 const TITLE = 'Avaliação'
 
+// `submitted` and `evaluated` share this label on purpose: `evaluated` only means the Compliance Engine has run,
+// which is internal. For the client both are the same thing, the consulting team still reviewing it (as#36).
+const IN_REVIEW = 'Submetida · em revisão pela equipa de consultoria'
+
 export const STATUS_LABEL: Record<AssessmentStatus, string> = {
   draft: 'Em curso',
-  submitted: 'Submetida · a aguardar a consultora',
-  evaluated: 'Avaliada · a aguardar validação',
-  validated: 'Validada pela consultora',
+  submitted: IN_REVIEW,
+  evaluated: IN_REVIEW,
+  validated: 'Aprovada pela equipa de consultoria',
 }
 
 /** The NIS2 assessment: start it, or see the progress per section and continue where the user stopped. */
@@ -40,37 +44,76 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
   const { answered, total } = questionnaire
   const resume = resumeStep(questionnaire)
   const draft = assessment.status === 'draft'
-  const cta = !draft ? 'Ver respostas' : answered < total ? 'Responder à próxima pergunta' : 'Rever respostas'
+  const validated = assessment.status === 'validated'
+  const cta = !draft ? 'ver respostas' : answered < total ? 'responder à próxima pergunta' : 'rever respostas'
   const questionLink = (questionId: string) => `${assessment.id}/questions/${encodeURIComponent(questionId)}`
 
   return (
-    <div className="flex max-w-[860px] flex-col gap-4">
-      <ProgressCard to={resume && questionLink(resume.question.id)} label={cta}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Eyebrow>{assessment.catalogueTitle}</Eyebrow>
-          <Badge tone={draft ? 'signal' : 'neutral'}>{STATUS_LABEL[assessment.status]}</Badge>
-        </div>
-        <p className="text-3xl font-extrabold">
-          {answered} <span className="text-base font-semibold text-ink-soft">de {total} perguntas respondidas</span>
-        </p>
-        <ProgressBar value={answered} max={total} label="Progresso da avaliação" />
-        <p className="text-sm text-ink-soft">
-          {assessment.nis2ClassificationOfficial ? 'Classificação NIS2 oficial (CNCS)' : 'Classificação NIS2 indicativa'}:{' '}
-          <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por isso, as perguntas vão até ao
-          nível {assessment.maxScaleLevel.label.toLocaleLowerCase('pt-PT')}.
-          {!assessment.nis2ClassificationOfficial && ' A classificação oficial é feita pelo CNCS.'}
-        </p>
-      </ProgressCard>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <ProgressCard to={resume && questionLink(resume.question.id)} label={cta}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Eyebrow>{assessment.catalogueTitle}</Eyebrow>
+            <Badge tone={draft ? 'signal' : 'neutral'}>{STATUS_LABEL[assessment.status]}</Badge>
+          </div>
+          <p className="text-3xl font-extrabold">
+            {answered} <span className="text-base font-semibold text-ink-soft">de {total} perguntas respondidas</span>
+          </p>
+          <ProgressBar value={answered} max={total} label="Progresso da avaliação" />
+          <p className="text-sm text-ink-soft">
+            {assessment.nis2ClassificationOfficial ? 'Classificação NIS2 oficial (CNCS)' : 'Classificação NIS2 indicativa'}:{' '}
+            <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por isso, as perguntas vão até ao
+            nível {assessment.maxScaleLevel.label.toLocaleLowerCase('pt-PT')}.
+            {!assessment.nis2ClassificationOfficial && ' A classificação oficial é feita pelo CNCS.'}
+          </p>
+        </ProgressCard>
 
-      {!draft && <Note>A avaliação já foi submetida. As respostas já não podem ser alteradas.</Note>}
-      {!draft && (
-        <Link to="results" relative="path" className="self-start text-sm font-bold text-brand hover:underline">
-          {assessment.status === 'validated' ? 'Ver resultados' : 'Ver o estado dos resultados'}
-        </Link>
-      )}
-      {draft && total > 0 && answered === total && <SubmitCard assessmentId={assessment.id} />}
+        {!draft && <Note>A avaliação já foi submetida. As respostas já não podem ser alteradas.</Note>}
+        {!draft && (
+          <Link to="results" relative="path" className="self-start text-sm font-bold text-brand hover:underline">
+            {validated ? 'Ver resultados' : 'Ver o estado dos resultados'}
+          </Link>
+        )}
+        {draft && total > 0 && answered === total && <SubmitCard assessmentId={assessment.id} />}
 
-      <SectionsTable questionnaire={questionnaire} questionLink={questionLink} sectionLink={(id) => `${assessment.id}/sections/${encodeURIComponent(id)}`} />
+        <SectionsTable
+          questionnaire={questionnaire}
+          questionLink={questionLink}
+          sectionLink={(id) => `${assessment.id}/sections/${encodeURIComponent(id)}`}
+          current={resume?.section.id}
+        />
+      </div>
+      <aside className="flex flex-col gap-4">
+        {/* The progress card already counts the answers: this list holds what happens after them (as#36). */}
+        <NextSteps title="Depois das suas respostas" steps={[
+          {
+            id: 'submit',
+            label: 'Enviar a avaliação',
+            done: !draft,
+            // Only while the submit is really unavailable: once every question is answered, SubmitCard offers it.
+            hint: draft && answered < total ? 'Fica disponível quando todas as perguntas tiverem resposta.' : undefined,
+          },
+          {
+            id: 'validate',
+            label: 'A equipa de consultoria revê as respostas e aprova o plano de ação',
+            done: validated,
+            // Only once submitted: before that the review has not started. The notifications plugin tells the
+            // Designated Officer when the plan is approved (`RoadmapValidated`), so the hint can say so.
+            hint: draft ? undefined : 'Não precisa de fazer nada. Recebe um aviso quando o plano de ação estiver aprovado.',
+          },
+          {
+            id: 'plan',
+            label: 'Pôr em prática o plano de ação',
+            done: false,
+            hint: validated ? undefined : 'Fica disponível quando a equipa de consultoria aprovar o plano de ação.',
+            // The approval notice says "Já pode ver os riscos" and links to the register (risk-assets). The plan
+            // itself needs roadmap:read, which `responsible` does not hold yet (follow-up: assessment#67).
+            action: (
+              <Link to="../risks" relative="path" className="text-sm font-bold text-brand hover:underline">Ver riscos</Link>
+            ),
+          },
+        ]} />
+      </aside>
     </div>
   )
 }
@@ -86,30 +129,43 @@ function SubmitCard({ assessmentId }: { assessmentId: string }) {
   const [confirming, setConfirming] = useState(false)
 
   if (!can('assessment', 'submit')) {
-    return <Note>Todas as perguntas estão respondidas. A pessoa responsável pela organização pode agora submeter a avaliação.</Note>
+    return <Note>Todas as perguntas estão respondidas. A pessoa responsável pela organização pode agora enviar a avaliação.</Note>
   }
 
   const confirm = () => {
     submit.mutateAsync(undefined)
-      .then(() => toast.show('Avaliação submetida. A consultora vai rever os resultados.', 'success'))
+      .then(() => {
+        toast.show('Avaliação enviada. A equipa de consultoria vai rever os resultados.', 'success')
+        setConfirming(false)
+      })
+      // The reason shows in the dialog, next to the button that failed (as#36), and in a toast too: the failure
+      // reloads the assessment, and if it was submitted elsewhere this card unmounts and takes the dialog with it.
       .catch((error: unknown) => toast.show(errorMessage(error), 'error'))
-      .finally(() => setConfirming(false))
+  }
+  const close = (open: boolean) => {
+    if (submit.isPending) return
+    setConfirming(open)
+    if (!open) submit.reset()
   }
 
   return (
     <Card className="flex flex-wrap items-center justify-between gap-3">
       <p className="min-w-0 flex-1 text-sm">
-        Respondeu a todas as perguntas. Pode rever as respostas ou submeter a avaliação.
+        Respondeu a todas as perguntas. Pode rever as respostas ou enviar a avaliação.
       </p>
-      <Button onClick={() => setConfirming(true)}>Submeter avaliação</Button>
-      <Modal open={confirming} onOpenChange={(open) => { if (!submit.isPending) setConfirming(open) }}
-        title="Submeter a avaliação?"
-        description="Depois de submeter, as respostas ficam fechadas e já não podem ser alteradas. A consultora revê os resultados antes de os partilhar consigo."
+      <Button onClick={() => setConfirming(true)}>Enviar avaliação</Button>
+      <Modal open={confirming} onOpenChange={close}
+        title="Enviar a avaliação?"
+        description="Depois de enviar, as respostas ficam fechadas e já não podem ser alteradas. A equipa de consultoria revê os resultados antes de os partilhar consigo."
         footer={<>
-          <Button variant="secondary" disabled={submit.isPending} onClick={() => setConfirming(false)}>Cancelar</Button>
-          <Button loading={submit.isPending} onClick={confirm}>Submeter</Button>
+          <Button variant="secondary" disabled={submit.isPending} onClick={() => close(false)}>Cancelar</Button>
+          <Button loading={submit.isPending} onClick={confirm}>Enviar</Button>
         </>}
-      />
+      >
+        {submit.isError && (
+          <p role="alert" className="rounded-[10px] bg-risk-high px-3.5 py-2.5 text-sm font-semibold text-risk-high-ink">{errorMessage(submit.error)}</p>
+        )}
+      </Modal>
     </Card>
   )
 }
@@ -121,24 +177,30 @@ function SubmitCard({ assessmentId }: { assessmentId: string }) {
 function ProgressCard({ to, label, children }: { to?: string; label: string; children: ReactNode }) {
   if (!to) return <Card className="flex flex-col gap-3">{children}</Card>
   return (
-    <Link to={to} aria-label={label}
+    <Link to={to} aria-label={`Continuar: ${label}`}
       className="group flex items-center gap-4 rounded-[14px] border border-line-soft bg-paper px-5 py-[18px] transition-[border-color,box-shadow] hover:border-brand hover:shadow-[0_2px_10px_rgb(var(--shadow-rgb)/0.06)]">
       <div className="flex min-w-0 flex-1 flex-col gap-3">{children}</div>
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-white transition-transform group-hover:translate-x-0.5">
-        <ArrowRight className="size-5" aria-hidden />
+      <span className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-brand px-4 text-sm font-bold text-white max-sm:px-3">
+        <span className="max-sm:sr-only">Continuar</span><ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
       </span>
     </Link>
   )
 }
 
-/** The sections, collapsed by default (Inês's usability change): each row opens to its progress and link. */
-function SectionsTable({ questionnaire, questionLink, sectionLink }: {
+/**
+ * The sections, folded by default (Inês's usability change). Opened, the list starts on the section in progress so the
+ * person sees where they are (as#36), and each row opens to its progress and links.
+ */
+function SectionsTable({ questionnaire, questionLink, sectionLink, current }: {
   questionnaire: Questionnaire
   questionLink: (questionId: string) => string
   sectionLink: (sectionId: string) => string
+  current?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [expanded, setExpanded] = useState<string | null>(null)
+  // Follows the section in progress until the person picks one, so a later `current` does not leave it stale.
+  const [picked, setPicked] = useState<string | null | undefined>(undefined)
+  const expanded = picked === undefined ? (current ?? null) : picked
   const { sections, total } = questionnaire
   return (
     <section aria-labelledby="sections-title" className="rounded-[14px] border border-line-soft bg-paper">
@@ -160,7 +222,7 @@ function SectionsTable({ questionnaire, questionLink, sectionLink }: {
             const missing = section.total - section.answered
             return (
               <li key={section.id} className="border-b border-line-soft last:border-b-0">
-                <button type="button" onClick={() => setExpanded(isOpen ? null : section.id)} aria-expanded={isOpen} aria-controls={panel}
+                <button type="button" onClick={() => setPicked(isOpen ? null : section.id)} aria-expanded={isOpen} aria-controls={panel}
                   className="flex w-full items-center gap-3 px-5 py-3 text-left hover:bg-paper-soft">
                   {complete
                     ? <CheckCircle2 className="size-4 shrink-0 text-brand" role="img" aria-label="Completa" />

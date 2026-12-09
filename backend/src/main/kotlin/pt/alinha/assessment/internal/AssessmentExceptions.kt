@@ -113,3 +113,6 @@ class AiSuggestionHasAcceptedItemsException : RuntimeException("AI suggestion ha
 class InvalidSuggestionDecisionException(
     val value: String?,
 ) : RuntimeException("Not a valid AI suggestion decision")
+
+/** The client's people asked for a roadmap the consultant has not validated yet (RF22, RNF12). */
+class RoadmapUnderReviewException : RuntimeException("Roadmap is under review by the consultant")

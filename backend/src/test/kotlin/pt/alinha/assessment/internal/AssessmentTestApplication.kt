@@ -64,8 +64,8 @@ import tools.jackson.databind.json.JsonMapper
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, RoadmapService::class,
     AssessmentController::class, AssessmentProblems::class, RoadmapReader::class, CurrentRoadmaps::class,
-    RoadmapController::class, AssessmentEvaluationResults::class,
-    AiSuggestionService::class, AiSuggestionController::class,
+    RoadmapController::class, AssessmentEvaluationResults::class, RoadmapAiOrders::class, RoadmapAiOrderListener::class,
+    AssessmentAssistantContext::class, AiSuggestionService::class, AiSuggestionController::class,
 )
 class AssessmentTestApplication {
     @Bean
@@ -79,10 +79,13 @@ class AssessmentTestApplication {
     @Bean
     fun fakeTaskApi(tenants: TenantContext) = FakeTaskApi(tenants)
 
-    /** The AI Gateway without the AI Service, so a test chooses what the AI answers. */
+    /**
+     * The AI Gateway and its draft store without the AI Service: a test chooses what the AI answers (the consultant's
+     * suggestions) and completes the queued drafts (the roadmap's AI order, RF22).
+     */
     @Bean
     @Primary
-    fun fakeAiGateway(audit: AuditTrail) = FakeAiGateway(audit)
+    fun fakeAiGateway(audit: AuditTrail, tenants: TenantContext) = FakeAiGateway(audit, tenants)
 
     @Bean
     @Primary

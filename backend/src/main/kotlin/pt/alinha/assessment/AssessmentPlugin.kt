@@ -17,7 +17,8 @@ class AssessmentPlugin : AlinhaPlugin {
         consumes = setOf(),
         permissions = setOf(READ, START, ANSWER, ANSWER_ASSIGNED, SUBMIT, REVIEW, ROADMAP_READ, ROADMAP_EDIT),
         rolePermissions = mapOf(
-            "responsible" to setOf(READ, START, ANSWER, SUBMIT),
+            // The roadmap only once validated (RF22): RoadmapReader refuses an unvalidated one to anyone without roadmap:edit.
+            "responsible" to setOf(READ, START, ANSWER, SUBMIT, ROADMAP_READ),
             // Analysts never open the whole assessment: they read and answer only the questions the Designated
             // Officer delegated to them as tasks (assessment#37, PRODUCT.md "sees only the tasks assigned to him").
             "analyst" to setOf(ANSWER_ASSIGNED),

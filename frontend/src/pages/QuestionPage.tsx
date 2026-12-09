@@ -3,7 +3,7 @@ import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
-import type { AnswerValue, AssessmentDetail, AssignedQuestion, QuestionnaireQuestion, SavedAnswer } from '../api'
+import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 import type { SectionReturn } from './SectionPage'
@@ -148,10 +148,10 @@ function AssignedQuestionCard({ assigned }: { assigned: AssignedQuestion }) {
     <Card className="flex flex-col gap-5 px-7 py-6 max-md:px-5">
       <div className="flex flex-col gap-2.5">
         <p className="flex flex-wrap items-center gap-2">
-          {control.technical && <Badge tone="dark">Pergunta técnica</Badge>}
+          {control.technical ? <Badge tone="dark">Pergunta técnica</Badge> : <Badge tone="neutral">Pergunta de gestão</Badge>}
           <span className="text-[0.8125rem] font-semibold text-ink-soft">{control.title}</span>
         </p>
-        <h2 className="text-[1.25rem] font-extrabold leading-snug">{question.text}</h2>
+        <h2 className="text-[1.0625rem] font-extrabold leading-snug">{question.text}</h2>
       </div>
 
       {editable
@@ -183,6 +183,12 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
     if (editable && question.answer === null) toast.show(SKIPPED, 'info')
     go(forward)
   }
+  // After a failed save the last choice is not stored: say so instead of "Progresso guardado".
+  const saveLater = () => {
+    if (saveState === 'failed') toast.show('A última resposta não ficou guardada. As outras estão guardadas.', 'error')
+    else toast.show('Progresso guardado. Pode continuar quando quiser.', 'success')
+    go(OVERVIEW)
+  }
   useHoldWhileSaving(saveState)
   // Enter is "Seguinte" (or "Terminar"), except on a focused button or link, while typing or in a dialog.
   useAnswerKeys({ enabled: !saving, onEnter: goForward })
@@ -191,10 +197,10 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
     <Card className="flex flex-col gap-5 px-7 py-6 max-md:px-5">
       <div className="flex flex-col gap-2.5">
         <p className="flex flex-wrap items-center gap-2">
-          {control.technical && <Badge tone="dark">Pergunta técnica</Badge>}
+          {control.technical ? <Badge tone="dark">Pergunta técnica</Badge> : <Badge tone="neutral">Pergunta de gestão</Badge>}
           <span className="text-[0.8125rem] font-semibold text-ink-soft">{control.title}</span>
         </p>
-        <h2 className="text-[1.25rem] font-extrabold leading-snug">{question.text}</h2>
+        <h2 className="text-[1.0625rem] font-extrabold leading-snug">{question.text}</h2>
       </div>
 
       {editable
@@ -204,7 +210,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>
         <div className="flex flex-wrap justify-end gap-2">
-          {editable && <Button variant="secondary" disabled={saving} onClick={() => go(OVERVIEW)}>Guardar e continuar depois</Button>}
+          {editable && <Button variant="secondary" disabled={saving} onClick={saveLater}>Guardar e continuar depois</Button>}
           {/* After the last question, out the same way as the other exits. */}
           <Button disabled={saving} onClick={goForward}>{next ? <>Seguinte<ArrowRight className="size-4" aria-hidden /></> : 'Terminar'}</Button>
         </div>
@@ -254,7 +260,8 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
     save(answer, serverVersion.current)
       .then((saved) => {
         serverAnswer.current = saved.answer
-        serverVersion.current = saved.version
+        // Stored. Without its new version the query reloads (assessmentQueries.ts) and the effect above takes it.
+        if (saved.version !== undefined) serverVersion.current = saved.version
         setSavedAt(saved.answeredAt)
       })
       .catch((error: unknown) => {
