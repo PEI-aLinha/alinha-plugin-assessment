@@ -155,6 +155,15 @@ describe('ResultsPage', () => {
     expect(within(list).getByText(accepted[0].rationale)).toBeInTheDocument()
   })
 
+  it('never labels a pending or rejected suggestion as approved, even when the server sends one (a reviewer gets them all)', async () => {
+    const [first, second, third] = aiSuggestionsReady.items
+    const items = [{ ...first, decision: 'rejected' as const }, { ...second, decision: 'accepted' as const }, third]
+    renderAt(RESULTS_URL, { host: { api: fakeApi('validated', undefined, () => ({ ...aiSuggestionsReady, items })) } })
+
+    const list = await screen.findByRole('list', { name: 'Ações por onde começar' })
+    expect(within(list).getAllByRole('listitem').map((li) => li.querySelector('p')?.textContent)).toEqual([`1. ${second.title}`])
+  })
+
   it('without accepted suggestions, or when they cannot be read, the results show without that section', async () => {
     renderAt(RESULTS_URL, { host: { api: fakeApi('validated') } })
     expect(await screen.findByText('Nenhum nível atingido')).toBeInTheDocument()

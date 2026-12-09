@@ -13,7 +13,10 @@ import { useAiSuggestions } from '../aiSuggestions'
 export function ApprovedAiPriorities({ assessmentId }: { assessmentId: string }) {
   const titleId = useId()
   const query = useAiSuggestions(assessmentId)
-  if (query.data?.status !== 'ready' || query.data.items.length === 0) return null
+  // The client's API sends only accepted items, but a reviewer gets every item from the same endpoint: never label a
+  // pending or rejected one as approved.
+  const accepted = query.data?.status === 'ready' ? query.data.items.filter((item) => item.decision === 'accepted') : []
+  if (accepted.length === 0) return null
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3">
@@ -26,7 +29,7 @@ export function ApprovedAiPriorities({ assessmentId }: { assessmentId: string })
         ser calculados pelas regras da plataforma.
       </p>
       <ol className="flex flex-col gap-2" aria-label="Ações por onde começar">
-        {query.data.items.map((item, index) => (
+        {accepted.map((item, index) => (
           <li key={item.id}>
             <Card className="flex flex-col gap-1">
               <p className="text-sm font-bold">{`${index + 1}. ${item.title}`}</p>
