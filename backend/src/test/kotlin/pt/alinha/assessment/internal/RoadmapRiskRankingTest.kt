@@ -259,6 +259,8 @@ class RoadmapRiskRankingTest {
         submitted()
         risks.crashing = true
         RequestContextHolder.resetRequestAttributes()
+        // As the consultant: the client's people read only a validated roadmap (RF22).
+        SecurityContextHolder.getContext().authentication = TestingAuthenticationToken("user", "", "ROLE_consultant")
         assertThatThrownBy { tenants.runAs(TenantId(tenant)) { reader.current() } }
             .isInstanceOf(AssertionError::class.java)
     }
@@ -382,7 +384,8 @@ class RoadmapRiskRankingTest {
     @ParameterizedTest(name = "{0} {1} -> {2}")
     @CsvSource(
         "consultant,GET,200", "consultant,POST,201",
-        "responsible,GET,403", "responsible,POST,403",
+        // The Designated Officer reads it only once validated (RF22): 409 until then.
+        "responsible,GET,409", "responsible,POST,403",
         "analyst,GET,403", "analyst,POST,403",
         "registrant,GET,403", "registrant,POST,403",
     )

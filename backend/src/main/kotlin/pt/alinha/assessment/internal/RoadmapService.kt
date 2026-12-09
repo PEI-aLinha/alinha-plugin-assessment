@@ -4,9 +4,13 @@ import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import pt.alinha.assessment.internal.domain.AiOrderStatus
 import pt.alinha.assessment.internal.domain.RoadmapRules
 import pt.alinha.assessment.internal.persistence.RoadmapActionEntity
 import pt.alinha.assessment.internal.persistence.RoadmapEntity
+import pt.alinha.core.aigateway.AiGateway
+import pt.alinha.core.aigateway.AiRequest
+import pt.alinha.core.aigateway.AiTask
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.Catalogue
 import pt.alinha.core.compliance.Evaluation
@@ -26,6 +30,7 @@ class RoadmapService(
     private val entities: EntityManager,
     private val audit: AuditTrail,
     private val json: JsonMapper,
+    private val ai: AiGateway,
 ) {
     /**
      * Plans and stores the roadmap for [evaluation], audited (RNF04). Runs inside the submit's transaction, so the
@@ -35,8 +40,9 @@ class RoadmapService(
     @Transactional(propagation = Propagation.MANDATORY)
     fun plan(assessmentId: UUID, catalogue: Catalogue, evaluation: Evaluation, at: Instant): RoadmapEntity {
         val roadmap = RoadmapEntity(UUID.randomUUID(), assessmentId, RoadmapRules.VERSION, at)
-        entities.persist(roadmap)
         val planned = RoadmapRules.plan(catalogue, evaluation, at)
+        if (planned.isNotEmpty()) requestAiOrder(roadmap, catalogue, evaluation)
+        entities.persist(roadmap)
         planned.forEachIndexed { position, action ->
             entities.persist(
                 RoadmapActionEntity(
@@ -60,6 +66,21 @@ class RoadmapService(
             mapOf("assessmentId" to assessmentId.toString(), "rulesVersion" to RoadmapRules.VERSION),
         )
         return roadmap
+    }
+
+    /**
+     * Queues the AI's proposed order of the planned actions (RF22) in this transaction, so it is asked for only if the
+     * roadmap commits. The gateway builds `context.actions` from the evaluation's gaps, one per planned action (id =
+     * control id), and redacts the context (RNF13). The answer arrives as AiDraftReady/AiDraftFailed
+     * ([RoadmapAiOrderListener]); until then the consultant sees the catalogue's order. Nothing is asked for an empty
+     * roadmap: there is nothing to order.
+     */
+    private fun requestAiOrder(roadmap: RoadmapEntity, catalogue: Catalogue, evaluation: Evaluation) {
+        roadmap.aiRequestId = ai.requestDraft(
+            AiRequest(AiTask.ROADMAP, catalogue, evaluation),
+            requestedBy = AI_REQUESTED_BY, entityType = AI_ENTITY_TYPE, entityId = roadmap.id.toString(),
+        )
+        roadmap.aiStatus = AiOrderStatus.PENDING
     }
 
     /**
