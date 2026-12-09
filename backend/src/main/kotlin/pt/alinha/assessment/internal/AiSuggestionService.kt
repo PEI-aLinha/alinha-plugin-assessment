@@ -93,9 +93,11 @@ class AiSuggestionService(
             log.warn("AI suggestions rejected (reason={})", e.reason)
             return unavailable(ask.actions)
         } catch (e: IllegalArgumentException) {
-            // The gateway refuses to send a request it cannot (no gaps, over the AI Service's size limit): the same
-            // outcome for the consultant as an AI that did not answer. Its own limits stay the core's.
-            log.warn("AI suggestions not requested: {}", e.message)
+            // shortcut: the gateway refuses to send a request it cannot (no gaps, over the AI Service's size limit) with
+            // an IllegalArgumentException: the same outcome for the consultant as an AI that did not answer, and its
+            // limits stay the core's. Any other IllegalArgumentException from the gateway also ends here, so the stack
+            // trace is logged to keep a real bug visible.
+            log.warn("AI suggestions not requested: {}", e.message, e)
             return unavailable(ask.actions)
         }
         if (!matches(draft, ask.actions)) {
