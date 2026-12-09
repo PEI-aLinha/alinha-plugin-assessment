@@ -1,9 +1,10 @@
 import { definePlugin } from '@alinha/plugin-sdk'
-import { ClipboardCheck, ListOrdered } from 'lucide-react'
+import { ClipboardCheck, ClipboardList, ListOrdered } from 'lucide-react'
 import { AssessmentPage } from './pages/AssessmentPage'
 import { QuestionPage } from './pages/QuestionPage'
 import { SectionPage } from './pages/SectionPage'
 import { ResultsPage } from './pages/ResultsPage'
+import { ReviewPage } from './pages/ReviewPage'
 import { RoadmapPage } from './pages/RoadmapPage'
 
 /**
@@ -47,15 +48,18 @@ export default definePlugin({
       // RF22: the client's people read the roadmap only once validated (the backend answers 409 before).
       { path: 'assessment/roadmap', handle: { title: 'Roadmap', resource: 'roadmap', action: 'read' }, Component: RoadmapPage },
     ],
-    // The consultant reviews the AI's proposed order and validates it (RF22).
     consultant: [
+      // The consultant reviews the AI's proposed order and validates it (RF22).
       { path: 'assessment/roadmap', handle: { title: 'Roadmap', resource: 'roadmap', action: 'read' }, Component: RoadmapPage },
+      // The consultant's review of one client's assessment: the AI's roadmap suggestions for now (FR21, FR22).
+      { path: 'assessment/review', handle: { title: 'Revisão', resource: 'assessment', action: 'review' }, Component: ReviewPage },
     ],
   },
   nav: [
     // Gated on `start`, which only the Designated Officer holds (already so on main): the analyst answers the questions
     // of a task, not the assessment (alinha#209).
     { label: 'Avaliação', path: 'assessment', area: 'client', icon: ClipboardCheck, resource: 'assessment', action: 'start', order: 30, mobileOrder: 20 },
+    { label: 'Revisão', path: 'assessment/review', area: 'consultant', icon: ClipboardList, resource: 'assessment', action: 'review', order: 30 },
     // RF22: the client reads it once validated, the consultant reviews and validates the AI's proposed order.
     { label: 'Roadmap', path: 'assessment/roadmap', area: 'client', icon: ListOrdered, resource: 'roadmap', action: 'read', order: 31 },
     { label: 'Roadmap', path: 'assessment/roadmap', area: 'consultant', icon: ListOrdered, resource: 'roadmap', action: 'read', order: 31 },

@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.assessment.internal.domain.ActionOwner
 import pt.alinha.assessment.internal.domain.ActionPriority
-import pt.alinha.assessment.internal.domain.AiOrderStatus
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.domain.RankableAction
 import pt.alinha.assessment.internal.domain.RoadmapRanking
@@ -217,17 +216,7 @@ class RoadmapReader(
      * framework's proposals stay on that framework's roadmap.
      */
     private fun actionsOf(of: CurrentRoadmap): List<RoadmapActionEntity> =
-        aiOrdered(of.roadmap, actions.findAllByRoadmapIdAndProposedFalseOrderByPosition(of.roadmap.id)) +
-            proposals(of.ofFramework)
-
-    /**
-     * The planned actions in the AI's proposed order once it is READY (RF22), an action the AI left out after the
-     * others in planned order; else the planned (catalogue) order. Validation freezes it: a draft that arrives later
-     * is ignored ([RoadmapAiOrders]).
-     */
-    private fun aiOrdered(roadmap: RoadmapEntity, planned: List<RoadmapActionEntity>): List<RoadmapActionEntity> =
-        if (roadmap.aiStatus != AiOrderStatus.READY) planned
-        else planned.sortedWith(compareBy(nullsLast()) { it.aiRank })
+        actions.findAllByRoadmapIdAndProposedFalseOrderByPosition(of.roadmap.id) + proposals(of.ofFramework)
 
     /** Proposals made on [roadmaps], by the date of the roadmap they were made on. */
     private fun proposals(roadmaps: List<RoadmapEntity>): List<RoadmapActionEntity> {
@@ -270,7 +259,6 @@ class RoadmapReader(
             rankingVersion = signals.rankingVersion,
             rankingApplied = signals.rankingVersion == RoadmapRanking.VERSION,
             validated = validated,
-            aiOrder = roadmap.aiOrderView(),
             actions = ranked.map { byId.getValue(it.id).toView(it.baseRank, it.rank, it.linkedRisks) },
         )
     }
@@ -306,15 +294,6 @@ class RoadmapReader(
         rank = rank,
         proposed = proposed,
         linkedRisks = linked.map { LinkedRiskView(it.riskId, it.level.name.lowercase(), it.title, it.plainLanguage) },
-        aiRank = aiRank,
-        aiRationale = aiRationale,
-    )
-
-    private fun RoadmapEntity.aiOrderView() = AiOrderView(
-        status = aiStatus?.name?.lowercase() ?: AI_ORDER_UNAVAILABLE,
-        model = aiModel,
-        promptVersion = aiPromptVersion,
-        generatedAt = aiGeneratedAt,
     )
 
     private companion object {
@@ -335,26 +314,12 @@ data class RoadmapView(
     /** False when the risk register could not be read (or is absent), so the actions keep their planned order. */
     val rankingApplied: Boolean,
     val actions: List<RoadmapActionView>,
-    /** The roadmap's assessment is validated: its order is the one the consultant approved (RF22). */
+    /**
+     * The roadmap's assessment is validated by the consultant (RF22): only then do the client's people read it. The
+     * AI's suggested order is not here: it is the consultant's AI suggestions (`/ai-suggestions`).
+     */
     val validated: Boolean = false,
-    /** The AI's proposed order (RF22). When `ready`, `baseRank` is the AI's order instead of the catalogue's. */
-    val aiOrder: AiOrderView = AiOrderView(AI_ORDER_UNAVAILABLE),
 )
-
-/** No AI order: planned before RF22, or an empty roadmap. */
-const val AI_ORDER_UNAVAILABLE = "unavailable"
-
-/** `AiOrder` in the contract: the AI's proposed order of a roadmap and its provenance (RNF14). */
-data class AiOrderView(
-    /** pending | ready | failed | unavailable. */
-    val status: String,
-    val model: String? = null,
-    val promptVersion: String? = null,
-    val generatedAt: Instant? = null,
-) {
-    /** Mandatory label (AI Act): the order and rationales are AI-generated. */
-    val aiGenerated: Boolean = true
-}
 
 /** `RoadmapAction` in the contract. */
 data class RoadmapActionView(
@@ -370,10 +335,6 @@ data class RoadmapActionView(
     val rank: Int,
     val proposed: Boolean,
     val linkedRisks: List<LinkedRiskView>,
-    /** The AI's proposed position (1 first) once `aiOrder.status` is `ready`; null for a proposal. */
-    val aiRank: Int? = null,
-    /** Why the AI put it there; AI-generated (label it). */
-    val aiRationale: String? = null,
 )
 
 /** `LinkedRisk` in the contract. */

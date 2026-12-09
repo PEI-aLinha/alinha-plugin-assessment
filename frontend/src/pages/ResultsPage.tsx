@@ -4,6 +4,7 @@ import { formatPercent } from '@alinha/plugin-sdk'
 import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, SkeletonRows, StatCard } from '@alinha/ui'
 import { FRAMEWORK, type AssessmentDetail } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
+import { ApprovedAiPriorities } from '../components/ApprovedAiPriorities'
 import { buildResults, levelLabel, STATUS_LABEL, type AssessmentResults } from '../results'
 
 const header = (
@@ -13,7 +14,8 @@ const header = (
 /**
  * The client's results (assessment#9, US15): current against target level, the controls met per area, and the list of
  * what is missing. Only after the consultant validated them (assessment#8); before that the page says they are under
- * review and shows no numbers. The levels and statuses are the Compliance Engine's, only grouped here (RNF05).
+ * review and shows no numbers. The levels and statuses are the Compliance Engine's, only grouped here (RNF05). After
+ * them, the AI suggestions the consultant accepted, if any (FR22).
  */
 export function ResultsPage() {
   const list = useAssessmentList()
@@ -58,7 +60,13 @@ export function ResultsPage() {
   // The detail only gives the catalogue's level labels: without it the NIS2 names show, so it never blocks the page.
   if (results.isError) return <>{header}<ErrorState error={results.error} onRetry={() => void results.refetch()} /></>
   if (results.isPending) return <>{header}<SkeletonRows rows={6} label="A carregar os resultados…" /></>
-  return <>{header}<Results assessment={detail.data} results={results.data} /></>
+  return (
+    <>
+      {header}
+      <Results assessment={detail.data} results={results.data} />
+      <div className="mt-6 max-w-[960px]"><ApprovedAiPriorities assessmentId={current.id} /></div>
+    </>
+  )
 }
 
 function Results({ assessment, results }: { assessment: AssessmentDetail | undefined; results: AssessmentResults }) {
