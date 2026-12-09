@@ -3,7 +3,7 @@ import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
-import type { AnswerValue, AssessmentDetail, AssignedQuestion, QuestionnaireQuestion, SavedAnswer } from '../api'
+import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 import type { SectionReturn } from './SectionPage'
@@ -260,7 +260,8 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
     save(answer, serverVersion.current)
       .then((saved) => {
         serverAnswer.current = saved.answer
-        serverVersion.current = saved.version
+        // Stored. Without its new version the query reloads (assessmentQueries.ts) and the effect above takes it.
+        if (saved.version !== undefined) serverVersion.current = saved.version
         setSavedAt(saved.answeredAt)
       })
       .catch((error: unknown) => {

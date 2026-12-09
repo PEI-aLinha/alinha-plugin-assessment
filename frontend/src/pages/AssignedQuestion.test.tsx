@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { assignedAnswerPath, assignedQuestionPath, type AnswerValue, type AssignedQuestion, type SavedAnswer } from '../api'
-import { ASSESSMENT_ID } from '../test/fixtures'
+import { ASSESSMENT_ID, withoutVersion } from '../test/fixtures'
 import plugin from '../index'
 import { questionUrl, renderAt, TASKS } from '../test/renderWithHost'
 
@@ -115,6 +115,13 @@ describe('QuestionPage for an analyst (a delegated question)', () => {
     }))))
 
     expect(await screen.findByText('Sim')).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  })
+
+  it('fails the load, with a retry, when the question comes without its version (as#38)', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), analyst(api(assigned({ question: withoutVersion(assigned().question) }))))
+
+    expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   })
 

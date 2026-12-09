@@ -84,3 +84,10 @@ export function assessmentResults(overrides: Partial<AssessmentResults> = {}): A
     ...overrides,
   }
 }
+
+/** A copy of `x` without its `version`, as a server that breaks the contract would send it (as#38). */
+export function withoutVersion<T extends object>(x: T): T {
+  const copy: Partial<T> & { version?: number } = { ...x }
+  delete copy.version
+  return copy as T
+}
