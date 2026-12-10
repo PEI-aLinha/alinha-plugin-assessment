@@ -73,12 +73,25 @@ describe('QuestionPage', () => {
     const [, init] = fn.mock.calls.find(([path]) => path === ASSISTANT_PATH)!
     expect((init as RequestInit).method).toBe('POST')
     expect(JSON.parse((init as RequestInit).body as string)).toEqual({
-      question: 'O que é a autenticação multifator?',
+      // The typed words first, then the question on screen, which the assistant would not otherwise get.
+      question: expect.stringMatching(/^O que é a autenticação multifator\?\n\nPergunta do questionário em que estou: «.+»$/),
       framework: 'nis2-qnrcs',
       controlId: 'PR.GA-3-B',
       catalogueVersion: 1,
     })
     expect(await screen.findByText(/segundo fator \[Decreto-Lei n.º 125\/2025/)).toBeInTheDocument()
+  })
+
+  it('«Explicar com IA» sends the question on screen and shows the labelled answer beside it, with no choice made', async () => {
+    const fn = api()
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Explicar com IA' }))
+
+    expect(await screen.findByText(/segundo fator \[Decreto-Lei n.º 125\/2025/)).toBeInTheDocument()
+    const [, init] = fn.mock.calls.find(([path]) => path === ASSISTANT_PATH)!
+    expect(JSON.parse((init as RequestInit).body as string).question).toMatch(/^Explica em linguagem simples/)
+    expect(putCalls(fn)).toEqual([])
   })
 
   it('does not offer the assistant to someone without assistant:ask', async () => {
@@ -88,6 +101,7 @@ describe('QuestionPage', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 1' })
     expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Explicar com IA' })).not.toBeInTheDocument()
   })
 
   it('shows the message the backend sent when the assistant fails', async () => {

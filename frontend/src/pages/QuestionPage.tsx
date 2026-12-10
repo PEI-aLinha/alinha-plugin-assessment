@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
-import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
+import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, type PluginHost } from '@alinha/plugin-sdk'
+import { AIBadge, AnswerSources, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
@@ -60,24 +60,12 @@ function AssessmentQuestion() {
   const inSection = questionnaire.steps.filter((s) => s.section.id === step.section.id)
   const position = inSection.findIndex((s) => s.question.id === questionId) + 1
 
-  // FR21: the question is answered from the reference legislation, grounded on this control's text — of the catalogue
-  // version this assessment was made with, not of a newer one. The message is the backend's, in Portuguese.
-  const ask = async (question: string): Promise<AssistantAnswer> => {
-    try {
-      return await api<AssistantAnswer>('/ai/assistant/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question,
-          framework: detail.data.framework,
-          controlId: step.control.id,
-          catalogueVersion: detail.data.catalogueVersion,
-        }),
-      })
-    } catch (error) {
-      throw new Error(errorMessage(error), { cause: error })
-    }
-  }
+  // FR21: grounded on this control's text, of the catalogue version this assessment was made with, not of a newer one.
+  const ask = (question: string) => askAssistant(api, withQuestion(question, step.question.text), {
+    framework: detail.data.framework,
+    controlId: step.control.id,
+    catalogueVersion: detail.data.catalogueVersion,
+  })
 
   return (
     <>
@@ -93,10 +81,34 @@ function AssessmentQuestion() {
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
-        <Explanation question={step.question} />
+        <Explanation key={`explain-${step.question.id}`} question={step.question} ask={can('assistant', 'ask') ? ask : undefined} />
       </div>
     </>
   )
+}
+
+const MAX_ASSISTANT_QUESTION = 1000
+
+/** The backend's message is already in Portuguese. */
+async function askAssistant(api: PluginHost['api'], question: string, page: { framework: string; controlId: string; catalogueVersion?: number }) {
+  try {
+    return await api<AssistantAnswer>('/ai/assistant/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, ...page }),
+    })
+  } catch (error) {
+    throw new Error(errorMessage(error), { cause: error })
+  }
+}
+
+/**
+ * The person's words first (only the start reaches the search), then the question they are looking at, which the
+ * assistant does not otherwise get. Left as typed when both do not fit.
+ */
+function withQuestion(typed: string, question: string) {
+  const full = `${typed}\n\nPergunta do questionário em que estou: «${question}»`
+  return full.length <= MAX_ASSISTANT_QUESTION ? full : typed
 }
 
 /**
@@ -106,6 +118,7 @@ function AssessmentQuestion() {
 function AssignedQuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const assigned = useAssignedQuestion(assessmentId, questionId)
+  const { api, can } = useHost()
   const back = (
     <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
       <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar a</span>{' '}As minhas tarefas
@@ -127,7 +140,10 @@ function AssignedQuestionPage() {
       <PageHeader title="Pergunta atribuída" subtitle={`${assigned.data.control.title} · ${assigned.data.catalogueTitle}`} />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <AssignedQuestionCard key={assigned.data.question.id} assigned={assigned.data} />
-        <Explanation question={assigned.data.question} />
+        <Explanation key={`explain-${assigned.data.question.id}`} question={assigned.data.question}
+          ask={can('assistant', 'ask')
+            ? (text) => askAssistant(api, text, { framework: assigned.data.framework, controlId: assigned.data.control.id })
+            : undefined} />
       </div>
     </>
   )
@@ -375,8 +391,11 @@ function ReadOnlyAnswer({ answer, answeredAt }: { answer: AnswerValue | null; an
   )
 }
 
-/** US33: what the question means, with an example. Written by the team in the catalogue, not generated by AI. */
-function Explanation({ question }: { question: QuestionnaireQuestion }) {
+/**
+ * US33: what the question means, with an example, written by the team in the catalogue. Below it, on request, the AI's
+ * explanation, labelled. It only explains: the answer is the person's (AI drafts, humans decide).
+ */
+function Explanation({ question, ask }: { question: QuestionnaireQuestion; ask?: (text: string) => Promise<AssistantAnswer> }) {
   return (
     <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
       <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
@@ -385,7 +404,43 @@ function Explanation({ question }: { question: QuestionnaireQuestion }) {
         <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
         <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{question.example}</p>
       </div>
+      {ask && <AiExplanation question={question.text} ask={ask} />}
     </section>
+  )
+}
+
+function AiExplanation({ question, ask }: { question: string; ask: (text: string) => Promise<AssistantAnswer> }) {
+  const [answer, setAnswer] = useState<AssistantAnswer | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [asking, setAsking] = useState(false)
+  const explain = async () => {
+    setAsking(true)
+    setError(null)
+    try {
+      const prompt = `Explica em linguagem simples o que quer saber esta pergunta do questionário e o que devo confirmar para responder: «${question}»`
+      setAnswer(await ask(prompt.slice(0, MAX_ASSISTANT_QUESTION)))
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Não foi possível obter uma explicação agora.')
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  return (
+    <>
+      {!answer && <Button variant="secondary" loading={asking} onClick={() => void explain()}>Explicar com IA</Button>}
+      {error && <p role="alert" className="text-[0.8125rem] font-semibold text-white">{error}</p>}
+      {/* Mounted empty from the start: a live region that appears with its content is often not announced. */}
+      <div aria-live="polite" className={answer ? 'flex flex-col gap-3 rounded-[12px] bg-paper p-4 text-[0.875rem] leading-relaxed text-ink' : undefined}>
+        {answer && (
+          <>
+            <AIBadge kind="info" />
+            <Markdown text={answer.text} />
+            <AnswerSources sources={answer.sources} />
+          </>
+        )}
+      </div>
+    </>
   )
 }
 
