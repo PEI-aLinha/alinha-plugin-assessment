@@ -67,6 +67,8 @@ class DelegationService(
      */
     @Transactional
     fun delegate(assessmentId: UUID, questionId: String, assigneeId: String, dueDate: LocalDate?): QuestionDelegation {
+        // An unknown assessment (or another organization's) is 404 before anything reaches the identity provider.
+        assessmentRepository.findOneById(assessmentId) ?: throw AssessmentNotFoundException()
         // Before the row lock: the member list may ask the identity provider.
         val analyst = members.members().any { it.subject == assigneeId && it.role == ANALYST }
         // The row lock orders this with answers and the submit, so a submitted assessment gets no new delegation.
@@ -97,7 +99,7 @@ class DelegationService(
         )
         audit.record(
             "assessment.question.delegated", ENTITY_TYPE, assessmentId.toString(),
-            mapOf("questionId" to questionId, "taskId" to task.id.toString(), "dueDate" to dueDate?.toString()),
+            mapOf("questionId" to questionId, "taskId" to task.id.toString()),
         )
         return task.toDelegation(questionId)
     }

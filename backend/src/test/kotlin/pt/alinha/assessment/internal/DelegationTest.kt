@@ -116,7 +116,7 @@ class DelegationTest {
     private fun auditActions(): List<String> = auditEntries().map { it["action"] as String }
 
     @Test
-    fun `delegating a question gives exactly one task to that analyst, with a link to the question`() {
+    fun `delegating a question asks the task API for exactly one task for that analyst, with a link to the question`() {
         delegate("CTRL-A-Q1", dueDate = "2026-12-20").andExpect {
             status { isOk() }
             jsonPath("$.questionId") { value("CTRL-A-Q1") }
@@ -169,13 +169,14 @@ class DelegationTest {
 
     @Test
     fun `delegating is audited on the assessment with the question and task ids only`() {
-        delegate("CTRL-A-Q1").andExpect { status { isOk() } }
+        delegate("CTRL-A-Q1", dueDate = "2026-12-20").andExpect { status { isOk() } }
 
         val entry = auditEntries().single { it["action"] == "assessment.question.delegated" }
         assertThat(entry["actor"]).isEqualTo(officerSub)
         val details = entry["details"] as String
         assertThat(details).contains("CTRL-A-Q1", questionTasks().single().id.toString())
         assertThat(details).doesNotContain(analystSub)
+        assertThat(details).doesNotContain("dueDate", "2026-12-20")
     }
 
     @Test
