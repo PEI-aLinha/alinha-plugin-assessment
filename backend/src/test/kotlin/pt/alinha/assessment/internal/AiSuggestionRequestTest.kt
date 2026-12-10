@@ -467,10 +467,24 @@ class AiSuggestionRequestTest {
     }
 
     @Test
-    fun `more rule-planned actions than the AI accepts keeps the deterministic order, the AI is not called`() {
+    fun `with more actions than the AI ranks, only the first of the rules' order are sent and ranked`() {
         val id = evaluated()
         val roadmap = roadmapId(id)
-        (100..200).forEach { position ->
+        val evaluation = storedEvaluation(id)
+        val gap = evaluation.gaps.first()
+        val control = evaluation.controls.first { it.controlId == gap.controlId }
+        val extras = (100..129).map { "EXTRA-$it" }
+        jdbc.update(
+            "update assessment.result set evaluation = ?::jsonb where assessment_id = ?::uuid",
+            json.writeValueAsString(
+                evaluation.copy(
+                    controls = evaluation.controls + extras.map { control.copy(controlId = it) },
+                    gaps = evaluation.gaps + extras.map { gap.copy(controlId = it) },
+                ),
+            ),
+            id,
+        )
+        (100..129).forEach { position ->
             jdbc.update(
                 """insert into assessment.roadmap_action (id, tenant_id, roadmap_id, position, control_id, title, priority,
                    owner, due_on, legal_references, evidence)
@@ -478,17 +492,19 @@ class AiSuggestionRequestTest {
                 UUID.randomUUID(), tenant, roadmap, position, "EXTRA-$position",
             )
         }
-        assertThat(roadmapActionCount(id)).isGreaterThan(100)
 
         request(id).andExpect {
             status { isOk() }
-            jsonPath("$.status") { value("unavailable") }
-            jsonPath("$.items.length()") { value(0) }
+            jsonPath("$.status") { value("ready") }
+            jsonPath("$.items.length()") { value(25) }
             jsonPath("$.order") { value(deterministicOrder(id)) }
         }
 
-        assertThat(gateway.requests).isEmpty()
-        unavailableOrder(id)
+        val ranked = jdbc.queryForList(
+            "select control_id from assessment.roadmap_action where roadmap_id = ? order by position limit 25",
+            String::class.java, roadmap,
+        )
+        assertThat(gateway.requests.single().evaluation.gaps.map { it.controlId }).containsExactlyInAnyOrderElementsOf(ranked)
     }
 
     @Test

@@ -43,9 +43,19 @@ describe('RoadmapPage', () => {
     const api = fakeApi(() => roadmap())
     renderAt(ROADMAP_URL, { host: { api } })
 
-    expect(await screen.findByText(/Reveja as sugestões da IA em «Revisão»/)).toBeInTheDocument()
-    const button = screen.getByRole('button', { name: 'Validar roadmap' })
+    expect(await screen.findByText(/Reveja a avaliação e as sugestões da IA/)).toBeInTheDocument()
+    const button = screen.getByRole('button', { name: 'Validar avaliação e plano' })
     button.click()
+
+    await vi.waitFor(() => expect(api.mock.calls.some(([path]) => path === validatePath(ASSESSMENT))).toBe(true))
+  })
+
+  it('with no actions (every control met) the consultant can still validate', async () => {
+    const api = fakeApi(() => roadmap({ actions: [] }))
+    renderAt(ROADMAP_URL, { host: { api } })
+
+    expect(await screen.findByText(/Não há ações/)).toBeInTheDocument()
+    screen.getByRole('button', { name: 'Validar avaliação e plano' }).click()
 
     await vi.waitFor(() => expect(api.mock.calls.some(([path]) => path === validatePath(ASSESSMENT))).toBe(true))
   })
@@ -54,15 +64,15 @@ describe('RoadmapPage', () => {
     renderAt(ROADMAP_URL, { host: { api: fakeApi(() => roadmap()), can: (resource) => resource !== 'assessment' } })
 
     expect(await screen.findByRole('list', { name: 'Ações do roadmap' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Validar roadmap' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Validar avaliação e plano' })).not.toBeInTheDocument()
   })
 
   it('after validation the client sees the validated roadmap, without the validate button', async () => {
     renderAt(ROADMAP_URL, { host: { api: fakeApi(() => roadmap({ validated: true })), can: () => false } })
 
-    expect(await screen.findByText('Roadmap validado pela consultora.')).toBeInTheDocument()
+    expect(await screen.findByText('Roadmap validado pela equipa de consultoria.')).toBeInTheDocument()
     expect(titles()[0]).toContain('Fazer cópias de segurança')
-    expect(screen.queryByRole('button', { name: 'Validar roadmap' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Validar avaliação e plano' })).not.toBeInTheDocument()
   })
 
   it('before validation the client is told it is under review, with no actions', async () => {
