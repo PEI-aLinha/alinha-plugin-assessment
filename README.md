@@ -89,6 +89,9 @@ Each event is kept as one row per control in `assessment.evidence`.
   result was `TECHNICALLY_VERIFIED` or `CONTINUOUSLY_VERIFIED`, `not-satisfied` when a result failed (whatever its
   strength), and `conflict` when the answer is "yes" but a result failed. Weaker results that passed show nothing. A control that
   is not in this assessment's questionnaire (another catalogue version, above its level) is never shown.
+- The event carries no catalogue version, so evidence is matched by control id alone. That holds while a control id
+  keeps its meaning across catalogue versions; a new `vN/` that reuses an id for a different control would show that
+  evidence on older assessments too.
 - Evidence sets no answer and no control status (RNF05). It is a copy of what the provider stored and audited, so it is
   not audited again. Passing it to the Compliance Engine on submit (`EVIDENCE_FAILED`, `WEAK_EVIDENCE`) is a follow-up.
 
