@@ -52,6 +52,36 @@ describe('Provider evidence on a question (assessment#10)', () => {
     expect(screen.queryByText(/A resposta é «Sim»/)).not.toBeInTheDocument()
   })
 
+  it('names only the provider whose check failed, not one that passed', async () => {
+    const mixed = verification({
+      status: 'not-satisfied',
+      conflict: true,
+      evidence: [
+        { provider: 'code-repository', outcome: 'satisfied', strength: 'technically-verified', collectedAt: '2026-12-07T09:00:00Z' },
+        { provider: 'external-surface', outcome: 'not-satisfied', strength: 'technically-verified', collectedAt: '2026-12-07T09:00:00Z' },
+      ],
+    })
+    renderAt(questionUrl(ASSESSMENT_ID, QUESTION), { host: { api: api(mixed) } })
+
+    const note = await screen.findByText(/A resposta é «Sim», mas a verificação automática/)
+    expect(note).toHaveTextContent('análise do site e domínio')
+    expect(note).not.toHaveTextContent('repositório de código')
+  })
+
+  it('names only the technical results when the question is verified', async () => {
+    const both = verification({
+      evidence: [
+        { provider: 'code-repository', outcome: 'satisfied', strength: 'technically-verified', collectedAt: '2026-12-07T09:00:00Z' },
+        { provider: 'external-surface', outcome: 'satisfied', strength: 'self-reported', collectedAt: '2026-12-07T09:00:00Z' },
+      ],
+    })
+    renderAt(questionUrl(ASSESSMENT_ID, QUESTION), { host: { api: api(both) } })
+
+    const note = await screen.findByText(/Verificado tecnicamente/)
+    expect(note).toHaveTextContent('repositório de código')
+    expect(note).not.toHaveTextContent('análise do site e domínio')
+  })
+
   it('says nothing without evidence', async () => {
     renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: api(verification()) } })
 

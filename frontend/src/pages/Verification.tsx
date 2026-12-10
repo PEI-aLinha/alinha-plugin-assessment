@@ -11,6 +11,19 @@ const PROVIDER_LABEL: Record<string, string> = {
 
 const providerName = (id: string) => PROVIDER_LABEL[id] ?? 'verificação automática'
 
+const TECHNICAL = new Set(['technically-verified', 'continuously-verified'])
+
+/**
+ * The results that give the status, as the server decides it: the failed ones for "not-satisfied", the technical ones
+ * that passed for "verified". The note names only these, so one provider's failure does not accuse the others.
+ */
+const reasonsFor = (verification: QuestionVerification) => {
+  const reasons = verification.status === 'verified'
+    ? verification.evidence.filter((e) => e.outcome === 'satisfied' && TECHNICAL.has(e.strength))
+    : verification.evidence.filter((e) => e.outcome === 'not-satisfied')
+  return reasons.length > 0 ? reasons : verification.evidence
+}
+
 /**
  * A conflict: a provider says it is not so, and the answer is "Sim". Worked out from the answer the page has, as the
  * server does, so it follows an answer saved a moment ago without reloading the assessment.
@@ -25,9 +38,10 @@ const conflictOf = (verification: QuestionVerification, answer: AnswerValue | nu
  */
 export function VerificationNote({ verification, answer }: { verification: QuestionVerification | null | undefined; answer: AnswerValue | null }) {
   if (!verification) return null
-  const sources = [...new Set(verification.evidence.map((e) => providerName(e.provider)))].join(', ')
+  const reasons = reasonsFor(verification)
+  const sources = [...new Set(reasons.map((e) => providerName(e.provider)))].join(', ')
   // Compared as dates: as text, `…00.5Z` sorts before `…00Z` although it is later.
-  const latest = verification.evidence.map((e) => e.collectedAt).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1)
+  const latest = reasons.map((e) => e.collectedAt).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1)
   const when = latest ? ` a ${formatDate(latest)}` : ''
 
   if (verification.status === 'verified') {
