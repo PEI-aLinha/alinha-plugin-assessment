@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildQuestionnaire, resumeStep } from './questionnaire'
+import { buildQuestionnaire, openDelegations, resumeStep } from './questionnaire'
 import { assessmentDetail } from './test/fixtures'
 
 describe('buildQuestionnaire', () => {
@@ -43,5 +43,29 @@ describe('resumeStep', () => {
     }
 
     expect(resumeStep(buildQuestionnaire(all))?.question.id).toBe('GR.CO-3-B-Q1')
+  })
+})
+
+describe('delegated questions (assessment#4)', () => {
+  const delegated = openDelegations([
+    { questionId: 'GR.CO-3-B-Q2', status: 'open' },
+    // Answered already: not waiting. Done: not delegated any more.
+    { questionId: 'GR.CO-3-B-Q1', status: 'open' },
+    { questionId: 'ID.GA-1-B-Q1', status: 'done' },
+  ])
+
+  it('counts an unanswered delegated question as waiting, not as missing', () => {
+    const q = buildQuestionnaire(assessmentDetail(), delegated)
+
+    expect(q.sections.map((s) => [s.id, s.answered, s.waiting, s.total])).toEqual([['GR', 1, 1, 2], ['ID', 0, 0, 2], ['PR', 0, 0, 1]])
+    expect(q.steps.filter((s) => s.waiting).map((s) => s.question.id)).toEqual(['GR.CO-3-B-Q2'])
+  })
+
+  it('goes on to the next question nobody else is answering', () => {
+    const q = buildQuestionnaire(assessmentDetail(), delegated)
+
+    expect(resumeStep(q)?.question.id).toBe('ID.GA-1-B-Q1')
+    // A section whose only missing question is delegated still opens on it.
+    expect(resumeStep(q, 'GR')?.question.id).toBe('GR.CO-3-B-Q2')
   })
 })

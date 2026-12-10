@@ -302,7 +302,9 @@ class AssessmentService(
         id: UUID,
         questionId: String,
         answer: Answer,
-        seenVersion: Int? = null,
+        seenVersion: Int?,
+        /** Who saves it: the token's `sub`, kept with the answer (as#4). */
+        answeredBy: String,
         /** Runs once the row lock is held, before anything is read or written: a caller's last authorization check. */
         whileLocked: () -> Unit = {},
     ): SavedAnswer {
@@ -320,10 +322,10 @@ class AssessmentService(
             throw AnswerChangedException(questionId, existing.value, existing.answeredAt, existing.version)
         }
         val current = if (existing == null) {
-            answers.save(AnswerEntity(UUID.randomUUID(), id, questionId, answer, now))
+            answers.save(AnswerEntity(UUID.randomUUID(), id, questionId, answer, now, answeredBy))
                 .also { changed(assessment, questionId, previous = null, answer, now) }
         } else {
-            existing.change(answer, now)?.let { previous -> changed(assessment, questionId, previous, answer, now) }
+            existing.change(answer, now, answeredBy)?.let { previous -> changed(assessment, questionId, previous, answer, now) }
             existing
         }
         val progress = progress(answers.findAllByAssessmentId(id).map { it.questionId }, questionnaire)
