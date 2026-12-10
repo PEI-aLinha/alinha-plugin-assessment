@@ -15,18 +15,17 @@ import pt.alinha.pluginapi.EvidenceOutcome
 import pt.alinha.pluginapi.EvidenceStrength
 import java.sql.SQLException
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 private const val MAX_ATTEMPTS = 3
 private const val UNIQUE_VIOLATION = "23505"
 
-/** Strengths that let a question show as technically verified; weaker ones alone show nothing. */
-private val TECHNICAL = setOf(EvidenceStrength.TECHNICALLY_VERIFIED, EvidenceStrength.CONTINUOUSLY_VERIFIED)
-
 /**
  * Keeps the providers' evidence (as#10, FR37, FR38) so the questionnaire can show which questions a provider verified
  * or contradicted. The recipe of docs/tenancy.md rule 4: `@Async @TransactionalEventListener` (after the publisher's
- * commit, on another thread), then [ProviderEvidenceRecorder], which runs as the event's tenant.
+ * commit, on another thread), then [ProviderEvidenceRecorder], which runs as the event's tenant. `fallbackExecution`:
+ * evidence published outside a transaction is stored too, rather than dropped without a trace.
  */
 @Component
 class ProviderEvidenceListener(private val recorder: ProviderEvidenceRecorder) {
@@ -60,15 +59,18 @@ class ProviderEvidenceRecorder(
     }
 
     private fun store(event: EvidenceCollected) {
+        // The column keeps microseconds and a provider's clock has nanoseconds: compared untruncated, the second event
+        // of a run would look newer (and delete the first one's rows) or older (and be ignored).
+        val run = event.occurredAt.truncatedTo(ChronoUnit.MICROS)
         // Ordered by id, so two runs deleting the same rows lock them in the same order and do not deadlock.
         val kept = evidence.findAllByProviderOrderByIdAsc(event.provider)
-        if (kept.any { it.evidenceId == event.evidenceId || it.collectedAt > event.occurredAt }) return
-        kept.filter { it.collectedAt < event.occurredAt }.forEach(evidence::delete)
+        if (kept.any { it.evidenceId == event.evidenceId || it.collectedAt > run }) return
+        kept.filter { it.collectedAt < run }.forEach(evidence::delete)
         event.controlIds.forEach { controlId ->
             evidence.save(
                 ProviderEvidenceEntity(
                     UUID.randomUUID(), event.provider, event.evidenceId, controlId, event.outcome, event.strength,
-                    event.occurredAt,
+                    run,
                 ),
             )
         }
@@ -120,7 +122,7 @@ internal fun verificationOf(rows: List<ProviderEvidenceEntity>?, answer: Answer?
         ofProvider.filter { it.collectedAt == last }
     }
     val failed = latest.any { it.outcome == EvidenceOutcome.NOT_SATISFIED }
-    if (!failed && latest.none { it.strength in TECHNICAL }) return null
+    if (!failed && latest.none { it.strength.isAtLeast(EvidenceStrength.TECHNICALLY_VERIFIED) }) return null
     return VerificationView(
         status = if (failed) "not-satisfied" else "verified",
         conflict = failed && answer == Answer.YES,

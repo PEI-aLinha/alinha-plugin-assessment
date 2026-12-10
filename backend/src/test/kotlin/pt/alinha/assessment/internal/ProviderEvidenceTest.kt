@@ -175,6 +175,18 @@ class ProviderEvidenceTest {
     }
 
     @Test
+    fun `every event of a run keeps its rows when the provider's clock has nanoseconds`() {
+        // The column keeps microseconds: one instant that rounds up when stored, one that would be cut down.
+        listOf(".123456789Z", ".123456001Z").forEach { nanos ->
+            tenant = UUID.randomUUID()
+            val sameRun = Instant.parse("2026-12-09T10:15:30$nanos")
+            record(event("CTRL-A", at = sameRun), event("CTRL-B", at = sameRun))
+
+            assertThat(rows()).describedAs(nanos).isEqualTo(2L)
+        }
+    }
+
+    @Test
     fun `weaker evidence that passed does not make a question technically verified`() {
         record(event("CTRL-A", strength = EvidenceStrength.SELF_REPORTED))
         record(event("CTRL-B", strength = EvidenceStrength.DOCUMENT_VERIFIED).copy(provider = "external-surface"))
