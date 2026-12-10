@@ -11,7 +11,10 @@ import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-/** The organization plugin's TaskService.LINK: a path in the client area, no segment starting with a dot. */
+/**
+ * The organization plugin's TaskService.LINK: a path in the client area, no segment starting with a dot. Dots inside a
+ * segment (catalogue ids such as `GR.CO-3-B-Q1`) since organization#74.
+ */
 private val LINK = Regex("^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")
 
 /** Stands in for the organization plugin's tasks: one task per (tenant, type, reference), like the real one. */
