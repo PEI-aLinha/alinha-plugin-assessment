@@ -14,12 +14,11 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/ai-roadmap-suggestions-contract   # alinha#357; back to @main before merging
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
     with:
       plugin-path: plugins/feature/assessment
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
-      main-ref: feat/ai-roadmap-suggestions-contract   # alinha#357; back to main before merging
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
