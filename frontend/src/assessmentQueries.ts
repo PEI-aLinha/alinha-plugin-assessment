@@ -7,6 +7,8 @@ import {
   assignedAnswerPath,
   assignedQuestionPath,
   KEYS,
+  checkAssigned,
+  checkDetail,
   submitPath,
   type AnswerValue,
   type AssessmentDetail,
@@ -23,7 +25,7 @@ export function useAssessmentList() {
 }
 
 export function useAssessmentDetail(id: string | undefined) {
-  return useApiQuery<AssessmentDetail>(KEYS.detail(id ?? ''), assessmentPath(id ?? ''), { enabled: !!id })
+  return useApiQuery<AssessmentDetail>(KEYS.detail(id ?? ''), assessmentPath(id ?? ''), { enabled: !!id, select: checkDetail })
 }
 
 /** The answer changed since the version the page sent (as#38). */
@@ -62,7 +64,10 @@ export function useSaveAnswer(assessmentId: string) {
     path: ({ questionId }) => answerPath(assessmentId, questionId),
     invalidates: [KEYS.list],
     onSuccess: (saved) => {
-      queryClient.setQueryData<AssessmentDetail>(detailKey(assessmentId), (old) => old && applySavedAnswer(old, saved))
+      // The answer is stored either way. Without its new version the cache cannot be updated in place: reload it.
+      const version = saved.version
+      if (version === undefined) void queryClient.invalidateQueries({ queryKey: KEYS.detail(assessmentId) })
+      else queryClient.setQueryData<AssessmentDetail>(detailKey(assessmentId), (old) => old && applySavedAnswer(old, { ...saved, version }))
     },
     onError: (error) => {
       if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
@@ -74,7 +79,9 @@ export function useSaveAnswer(assessmentId: string) {
 
 /** The question delegated to the analyst (assessment#37); an analyst cannot read the whole assessment. */
 export function useAssignedQuestion(assessmentId: string, questionId: string) {
-  return useApiQuery<AssignedQuestion>(KEYS.assigned(assessmentId, questionId), assignedQuestionPath(assessmentId, questionId))
+  return useApiQuery<AssignedQuestion>(KEYS.assigned(assessmentId, questionId), assignedQuestionPath(assessmentId, questionId), {
+    select: checkAssigned,
+  })
 }
 
 /**
@@ -88,8 +95,11 @@ export function useSaveAssignedAnswer(assessmentId: string, questionId: string) 
     method: 'PUT',
     path: assignedAnswerPath(assessmentId, questionId),
     onSuccess: (saved) => {
-      queryClient.setQueryData<AssignedQuestion>(key, (old) =>
-        old && { ...old, question: { ...old.question, answer: saved.answer, answeredAt: saved.answeredAt, version: saved.version } })
+      // As in [useSaveAnswer]: stored either way; without the new version, reload instead of updating in place.
+      const version = saved.version
+      if (version === undefined) void queryClient.invalidateQueries({ queryKey: KEYS.assigned(assessmentId, questionId) })
+      else queryClient.setQueryData<AssignedQuestion>(key, (old) =>
+        old && { ...old, question: { ...old.question, answer: saved.answer, answeredAt: saved.answeredAt, version } })
     },
     onError: (error) => {
       if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
@@ -118,7 +128,7 @@ export function useSubmitAssessment(assessmentId: string) {
 }
 
 /** The assessment with one saved answer applied (immutably). */
-export function applySavedAnswer(assessment: AssessmentDetail, saved: SavedAnswer): AssessmentDetail {
+export function applySavedAnswer(assessment: AssessmentDetail, saved: SavedAnswer & { version: number }): AssessmentDetail {
   return {
     ...assessment,
     progress: saved.progress,

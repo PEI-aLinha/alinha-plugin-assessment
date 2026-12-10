@@ -75,11 +75,40 @@ class RoadmapReader(
      */
     fun current(framework: String? = null): RoadmapView {
         val stored = snapshot.execute { stored(framework) } ?: throw RoadmapNotFoundException()
+        if (!stored.validated && !isReviewer()) throw RoadmapUnderReviewException()
         return stored.ranked(riskSignals())
     }
 
-    /** The current roadmap of every framework that has one, default framework first (`GET /roadmaps`). */
-    fun summaries(): List<RoadmapSummaryView> = snapshot.execute { current.all().map { it.toSummary() } }.orEmpty()
+    /**
+     * The current roadmap of [framework] (the default without one) as [current] ranks it, for a caller whose
+     * permissions are given rather than read from the request (the assistant's context). Null when there is none, or
+     * when it is not validated and [reviewer] is false: nothing reaches the client before the consultant approves it.
+     */
+    fun visibleTo(reviewer: Boolean, framework: String? = null): RoadmapView? {
+        val stored = snapshot.execute { stored(framework) } ?: return null
+        if (!stored.validated && !reviewer) return null
+        return stored.ranked(riskSignals())
+    }
+
+    /** Whether the roadmap of [framework] (the default without one) exists and is validated; null when there is none. */
+    fun validated(framework: String? = null): Boolean? = snapshot.execute { current.of(framework)?.let {
+        it.assessment.status == AssessmentStatus.VALIDATED
+    } }
+
+    /**
+     * The current roadmap of every framework that has one, default framework first (`GET /roadmaps`). The client's
+     * people get only the validated ones: nothing reaches them before the consultant approves it (RNF12, RF22).
+     */
+    fun summaries(): List<RoadmapSummaryView> {
+        val all = snapshot.execute { current.all().map { it.toSummary() } }.orEmpty()
+        return if (isReviewer()) all else all.filter { it.validated }
+    }
+
+    /** Whoever edits the roadmap (the consultant) reads it before validation; anyone else only after. */
+    private fun isReviewer(): Boolean {
+        val (resource, action) = AssessmentPlugin.ROADMAP_EDIT.split(':')
+        return permissions.has(resource, action)
+    }
 
     /**
      * Adds [title] at the end of the current roadmap of [framework] (the default without one), low priority and
@@ -198,12 +227,15 @@ class RoadmapReader(
 
     /** The current roadmap of [framework] and its actions in base order, or null when there is none yet. */
     private fun stored(framework: String?): StoredRoadmap? =
-        current.of(framework)?.let { StoredRoadmap(it.framework, it.roadmap, actionsOf(it)) }
+        current.of(framework)?.let {
+            StoredRoadmap(it.framework, it.roadmap, actionsOf(it), it.assessment.status == AssessmentStatus.VALIDATED)
+        }
 
     private data class StoredRoadmap(
         val framework: String,
         val roadmap: RoadmapEntity,
         val actions: List<RoadmapActionEntity>,
+        val validated: Boolean,
     )
 
     private fun CurrentRoadmap.toSummary() = RoadmapSummaryView(
@@ -226,6 +258,7 @@ class RoadmapReader(
             generatedAt = roadmap.generatedAt,
             rankingVersion = signals.rankingVersion,
             rankingApplied = signals.rankingVersion == RoadmapRanking.VERSION,
+            validated = validated,
             actions = ranked.map { byId.getValue(it.id).toView(it.baseRank, it.rank, it.linkedRisks) },
         )
     }
@@ -281,6 +314,11 @@ data class RoadmapView(
     /** False when the risk register could not be read (or is absent), so the actions keep their planned order. */
     val rankingApplied: Boolean,
     val actions: List<RoadmapActionView>,
+    /**
+     * The roadmap's assessment is validated by the consultant (RF22): only then do the client's people read it. The
+     * AI's suggested order is not here: it is the consultant's AI suggestions (`/ai-suggestions`).
+     */
+    val validated: Boolean = false,
 )
 
 /** `RoadmapAction` in the contract. */

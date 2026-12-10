@@ -14,6 +14,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.transaction.annotation.Transactional
 import org.testcontainers.postgresql.PostgreSQLContainer
 import pt.alinha.assessment.AssessmentPlugin
+import pt.alinha.assessment.internal.web.AiSuggestionController
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.assessment.internal.web.AssessmentProblems
 import pt.alinha.assessment.internal.web.RoadmapController
@@ -28,6 +29,7 @@ import pt.alinha.core.access.internal.AccessWebConfig
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
 import pt.alinha.core.access.internal.SecurityConfig
+import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.audit.internal.AuditActor
 import pt.alinha.core.audit.internal.JpaAuditTrail
 import pt.alinha.core.compliance.ApplicabilityRules
@@ -63,7 +65,9 @@ import tools.jackson.databind.json.JsonMapper
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, RoadmapService::class,
     AssessmentController::class, AssessmentProblems::class, RoadmapReader::class, CurrentRoadmaps::class,
-    RoadmapController::class, AssessmentEvaluationResults::class, ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
+    RoadmapController::class, AssessmentEvaluationResults::class, AssessmentAssistantContext::class,
+    AiSuggestionService::class, AiSuggestionController::class,
+    ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
 )
 class AssessmentTestApplication {
     @Bean
@@ -76,6 +80,11 @@ class AssessmentTestApplication {
     /** The organization plugin's tasks (TaskApi), which say which questions an analyst may answer. */
     @Bean
     fun fakeTaskApi(tenants: TenantContext) = FakeTaskApi(tenants)
+
+    /** The AI Gateway without the AI Service, so a test chooses what the AI answers. */
+    @Bean
+    @Primary
+    fun fakeAiGateway(audit: AuditTrail) = FakeAiGateway(audit)
 
     @Bean
     @Primary

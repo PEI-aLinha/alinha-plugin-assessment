@@ -19,7 +19,9 @@ class AssessmentPluginTest {
         )
         assertThat(m.rolePermissions).isEqualTo(
             mapOf(
-                "responsible" to setOf("assessment:read", "assessment:start", "assessment:answer", "assessment:submit"),
+                "responsible" to setOf(
+                    "assessment:read", "assessment:start", "assessment:answer", "assessment:submit", "roadmap:read",
+                ),
                 // assessment#37: never the whole assessment, only the questions delegated to them.
                 "analyst" to setOf("assessment:answer-assigned"),
                 "consultant" to setOf("assessment:read", "assessment:review", "roadmap:read", "roadmap:edit"),

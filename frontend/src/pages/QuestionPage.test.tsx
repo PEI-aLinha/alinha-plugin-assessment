@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import type { AssistantAnswer } from '@alinha/ui'
 import { answerPath, assessmentPath, type AnswerValue, type SavedAnswer } from '../api'
-import { ASSESSMENT_ID, assessmentDetail } from '../test/fixtures'
+import { ASSESSMENT_ID, assessmentDetail, withoutVersion } from '../test/fixtures'
 import { BASE, questionUrl, renderAt } from '../test/renderWithHost'
 
 const saved = (questionId: string, answer: AnswerValue, answered = 2): SavedAnswer => ({
@@ -42,6 +42,8 @@ const putBodies = (fn: ReturnType<typeof vi.fn>) =>
       const { answer, version } = JSON.parse((init as RequestInit).body as string) as { answer: AnswerValue; version: number }
       return { answer, version }
     })
+const detailGets = (fn: ReturnType<typeof vi.fn>) =>
+  fn.mock.calls.filter(([path, init]) => path === assessmentPath(ASSESSMENT_ID) && !(init as RequestInit | undefined)?.method).length
 const ASSISTANT_PATH = '/ai/assistant/ask'
 
 /** What the legal assistant answers: FR21's answer shape, cited and labelled. */
@@ -121,6 +123,7 @@ describe('QuestionPage', () => {
 
     expect(await screen.findByRole('radio', { name: /^Sim/ })).toBeChecked()
     expect(screen.queryByText('Pergunta técnica')).not.toBeInTheDocument()
+    expect(screen.getByText('Pergunta de gestão')).toBeInTheDocument()
   })
 
   it('saves the answer as soon as it is chosen, and says so', async () => {
@@ -455,6 +458,26 @@ describe('QuestionPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Guardar e continuar depois' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(BASE))
+    expect(await screen.findByText('Progresso guardado. Pode continuar quando quiser.')).toBeInTheDocument()
+  })
+
+  it('"Guardar e continuar depois" says the last answer was not saved when its save failed', async () => {
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return assessmentDetail()
+      throw new ApiError(500, path)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    const no = await screen.findByRole('radio', { name: /^Não(?! sei)/ })
+    fireEvent.click(no)
+    // The failed save puts the choice back and frees the buttons.
+    await waitFor(() => expect(no).not.toBeChecked())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar e continuar depois' })).toBeEnabled())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar e continuar depois' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(BASE))
+    expect(await screen.findByText('A última resposta não ficou guardada. As outras estão guardadas.')).toBeInTheDocument()
+    expect(screen.queryByText('Progresso guardado. Pode continuar quando quiser.')).not.toBeInTheDocument()
   })
 
   it('only shows the answer once the assessment is submitted', async () => {
@@ -469,6 +492,27 @@ describe('QuestionPage', () => {
     renderAt(questionUrl(ASSESSMENT_ID, 'XX-Q9'), { host: { api: api() } })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Pergunta não encontrada' })).toBeInTheDocument()
+  })
+
+  it('fails the load, with a retry, when a question comes without its version, instead of breaking the page (as#38)', async () => {
+    const detail = assessmentDetail()
+    const broken = { ...detail, controls: detail.controls.map((c) => ({ ...c, questions: c.questions.map(withoutVersion) })) }
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: api(broken) } })
+
+    expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  })
+
+  it('counts a save answered without a version as saved, and reloads the assessment for it (as#38)', async () => {
+    const fn = api(assessmentDetail(), async (id, a) => withoutVersion(saved(id, a)))
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Em parte/ }))
+
+    expect(await screen.findByText(/Resposta guardada às 15:44/)).toBeInTheDocument()
+    expect(screen.queryByText(/Ocorreu um erro inesperado/)).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked()
+    await waitFor(() => expect(detailGets(fn)).toBe(2))
   })
 
   it('shows an error with a retry when the assessment does not load', async () => {

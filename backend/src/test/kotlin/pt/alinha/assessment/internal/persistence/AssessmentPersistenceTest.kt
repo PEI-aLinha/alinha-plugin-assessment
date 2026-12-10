@@ -36,6 +36,8 @@ class AssessmentPersistenceTest {
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var tx: TransactionTemplate
     @Autowired private lateinit var jdbc: JdbcTemplate
+    @Autowired private lateinit var suggestions: AiSuggestionRepository
+    @Autowired private lateinit var suggestionItems: AiSuggestionItemRepository
 
     // PostgreSQL keeps microseconds; a nanosecond Instant would not compare equal after a round trip.
     private val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
@@ -173,5 +175,106 @@ class AssessmentPersistenceTest {
         assertThat(ans.change(Answer.NO, later)).isEqualTo(Answer.YES)
         assertThat(ans.value).isEqualTo(Answer.NO)
         assertThat(ans.answeredAt).isEqualTo(later)
+    }
+
+    /** A roadmap with one action, inserted directly, for the AI suggestion tables to point at. */
+    private class RoadmapFixture(val tenant: TenantId, val roadmapId: UUID, val actionId: UUID)
+
+    private fun roadmapWithAction(): RoadmapFixture {
+        val t = newTenant()
+        val a = assessment()
+        asTenant(t) { assessments.save(a) }
+        val roadmapId = UUID.randomUUID()
+        val actionId = UUID.randomUUID()
+        jdbc.update(
+            "insert into assessment.roadmap (id, tenant_id, assessment_id, rules_version, generated_at) values (?, ?, ?, 'r1', ?)",
+            roadmapId, t.value, a.id, java.sql.Timestamp.from(now),
+        )
+        jdbc.update(
+            """insert into assessment.roadmap_action (id, tenant_id, roadmap_id, position, control_id, title, priority, owner,
+                due_on, legal_references, evidence) values (?, ?, ?, 0, 'CTRL-A', 'Do it', 'HIGH', 'RESPONSIBLE',
+                current_date, '[]'::jsonb, '[]'::jsonb)""",
+            actionId, t.value, roadmapId,
+        )
+        return RoadmapFixture(t, roadmapId, actionId)
+    }
+
+    private fun insertSuggestion(f: RoadmapFixture, aiGenerated: Boolean = true): UUID {
+        val id = UUID.randomUUID()
+        jdbc.update(
+            """insert into assessment.ai_suggestion (id, tenant_id, roadmap_id, model, prompt_version, sources, generated_at,
+                ai_generated, created_at) values (?, ?, ?, 'model-x', 'p1', '[]'::jsonb, ?, ?, ?)""",
+            id, f.tenant.value, f.roadmapId, java.sql.Timestamp.from(now), aiGenerated, java.sql.Timestamp.from(now),
+        )
+        return id
+    }
+
+    @Test
+    fun `an AI suggestion must be labelled AI-generated`() {
+        val f = roadmapWithAction()
+        assertThatThrownBy { insertSuggestion(f, aiGenerated = false) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+    }
+
+    private fun insertItem(
+        f: RoadmapFixture,
+        suggestionId: UUID = insertSuggestion(f),
+        decision: String = "PENDING",
+        decidedBy: String? = null,
+        decidedAt: Instant? = null,
+    ) {
+        jdbc.update(
+            """insert into assessment.ai_suggestion_item (id, tenant_id, suggestion_id, action_id, suggested_rank, rationale,
+                sources, decision, decided_by, decided_at) values (?, ?, ?, ?, 1, 'Because', '[]'::jsonb, ?, ?, ?)""",
+            UUID.randomUUID(), f.tenant.value, suggestionId, f.actionId, decision, decidedBy,
+            decidedAt?.let { java.sql.Timestamp.from(it) },
+        )
+    }
+
+    @Test
+    fun `a decided item needs who and when, a pending one has neither`() {
+        val f = roadmapWithAction()
+        val s = insertSuggestion(f)
+        assertThatThrownBy { insertItem(f, s, decision = "ACCEPTED", decidedBy = null, decidedAt = null) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy { insertItem(f, s, decision = "ACCEPTED", decidedBy = "ana", decidedAt = null) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy { insertItem(f, s, decision = "REJECTED", decidedBy = null, decidedAt = now) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+        assertThatThrownBy { insertItem(f, s, decision = "PENDING", decidedBy = "ana", decidedAt = now) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+        insertItem(f, s, decision = "ACCEPTED", decidedBy = "ana", decidedAt = now)
+    }
+
+    @Test
+    fun `a suggestion and its items are saved and read back, and only the decision changes`() {
+        val f = roadmapWithAction()
+        val sid = UUID.randomUUID()
+        val iid = UUID.randomUUID()
+        asTenant(f.tenant) {
+            suggestions.saveAndFlush(AiSuggestionEntity(sid, f.roadmapId, "model-x", "p1", """["CTRL-A"]""", now, true, now))
+            suggestionItems.saveAndFlush(AiSuggestionItemEntity(iid, sid, f.actionId, 1, "Because", """["CTRL-A"]"""))
+        }
+
+        asTenant(f.tenant) {
+            val s = suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(f.roadmapId)!!
+            assertThat(s.id).isEqualTo(sid)
+            assertThat(s.aiGenerated).isTrue()
+            assertThat(s.generatedAt).isEqualTo(now)
+            val item = suggestionItems.findOneByIdAndSuggestionId(iid, sid)!!
+            assertThat(item.decision).isEqualTo(SuggestionDecision.PENDING)
+            item.decision = SuggestionDecision.ACCEPTED
+            item.decidedBy = "ana"
+            item.decidedAt = now
+            suggestionItems.saveAndFlush(item)
+        }
+
+        asTenant(f.tenant) {
+            val items = suggestionItems.findAllBySuggestionId(sid)
+            assertThat(items).hasSize(1)
+            assertThat(items[0].decision).isEqualTo(SuggestionDecision.ACCEPTED)
+            assertThat(items[0].decidedBy).isEqualTo("ana")
+        }
+        asTenant(newTenant()) { assertThat(suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(f.roadmapId)).isNull() }
     }
 }

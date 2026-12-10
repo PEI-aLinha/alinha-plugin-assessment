@@ -5,6 +5,10 @@ import org.springframework.http.ProblemDetail
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import pt.alinha.assessment.internal.AiSuggestionHasAcceptedItemsException
+import pt.alinha.assessment.internal.AiSuggestionNotFoundException
+import pt.alinha.assessment.internal.AiSuggestionsClosedException
+import pt.alinha.assessment.internal.InvalidSuggestionDecisionException
 import pt.alinha.assessment.internal.AnswerChangedException
 import pt.alinha.assessment.internal.AnswerNotOfferedException
 import pt.alinha.assessment.internal.AssessmentAlreadyOpenException
@@ -17,6 +21,7 @@ import pt.alinha.assessment.internal.AssessmentNotFoundException
 import pt.alinha.assessment.internal.AssessmentNotValidatableException
 import pt.alinha.assessment.internal.ResultsUnderReviewException
 import pt.alinha.assessment.internal.RoadmapNotPlannedException
+import pt.alinha.assessment.internal.RoadmapUnderReviewException
 import pt.alinha.assessment.internal.apiValue
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.CatalogueNotFoundException
@@ -150,6 +155,39 @@ class AssessmentProblems {
     fun roadmapNotPlanned(e: RoadmapNotPlannedException) = problem(
         HttpStatus.CONFLICT, "ROADMAP_NOT_PLANNED",
         "Esta avaliação foi feita antes de haver plano de ação e ainda não tem ações para aprovar.",
+    )
+
+    @ExceptionHandler
+    fun aiSuggestionsClosed(e: AiSuggestionsClosedException) = problem(
+        HttpStatus.CONFLICT, "AI_SUGGESTIONS_CLOSED",
+        if (e.status == AssessmentStatus.VALIDATED) {
+            "As sugestões da IA já não podem mudar: a avaliação já foi validada."
+        } else {
+            "As sugestões da IA só podem ser pedidas depois de os resultados estarem calculados."
+        },
+    )
+
+    @ExceptionHandler
+    fun aiSuggestionNotFound(e: AiSuggestionNotFoundException) = problem(
+        HttpStatus.NOT_FOUND, "AI_SUGGESTION_NOT_FOUND", "Esta sugestão da IA não existe nesta avaliação.",
+    )
+
+    @ExceptionHandler
+    fun aiSuggestionHasAcceptedItems(e: AiSuggestionHasAcceptedItemsException) = problem(
+        HttpStatus.CONFLICT, "AI_SUGGESTION_HAS_ACCEPTED_ITEMS",
+        "Já aceitou sugestões desta proposta. Para pedir outra, rejeite primeiro as que aceitou.",
+    )
+
+    @ExceptionHandler
+    fun invalidSuggestionDecision(e: InvalidSuggestionDecisionException) =
+        problem(HttpStatus.BAD_REQUEST, VALIDATION_FAILED, FIX_DATA)
+            .apply { setProperty("errors", listOf(error("decision", INVALID_VALUE))) }
+
+    /** `409`: the client's people read the roadmap only once the consultant validated it (RF22). */
+    @ExceptionHandler
+    fun roadmapUnderReview(e: RoadmapUnderReviewException) = problem(
+        HttpStatus.CONFLICT, "ROADMAP_UNDER_REVIEW",
+        "O roadmap está a ser revisto pela consultora. Aparece aqui depois de ser validado.",
     )
 
     /** `404` when reading; `409` when proposing an action, since the request itself is fine. */

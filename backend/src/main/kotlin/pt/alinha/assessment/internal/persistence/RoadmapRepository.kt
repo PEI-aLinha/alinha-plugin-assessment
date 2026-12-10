@@ -21,6 +21,9 @@ interface RoadmapActionRepository : Repository<RoadmapActionEntity, UUID> {
     /** The proposals made on [roadmapIds] (the roadmaps of one framework), whichever of them is current. */
     fun findAllByProposedTrueAndRoadmapIdIn(roadmapIds: Collection<UUID>): List<RoadmapActionEntity>
 
+    /** Every action of the roadmap, proposed ones too, in the roadmap's order. */
+    fun findAllByRoadmapIdOrderByPosition(roadmapId: UUID): List<RoadmapActionEntity>
+
     fun findAllByIdIn(ids: Collection<UUID>): List<RoadmapActionEntity>
 
     fun findFirstByRoadmapIdOrderByPositionDesc(roadmapId: UUID): RoadmapActionEntity?

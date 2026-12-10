@@ -95,3 +95,24 @@ class RoadmapNotFoundException(val onWrite: Boolean = false) : RuntimeException(
 
 /** A proposed action's title is missing or not 5..1000 characters. */
 class InvalidProposalException : RuntimeException("Invalid proposed action")
+
+/**
+ * AI suggestions are asked for only while the assessment is evaluated: after validation they can no longer change, and
+ * before it there are no results to rank.
+ */
+class AiSuggestionsClosedException(val status: AssessmentStatus) :
+    RuntimeException("Assessment is $status: AI suggestions cannot be requested")
+
+/** The item is not part of the suggestion of this assessment's roadmap (also for another assessment's item). */
+class AiSuggestionNotFoundException : RuntimeException("AI suggestion item not found")
+
+/** The suggestion has accepted items: the consultant's decisions are kept, so it can no longer be discarded. */
+class AiSuggestionHasAcceptedItemsException : RuntimeException("AI suggestion has accepted items")
+
+/** The consultant's decision is neither `accepted` nor `rejected`. */
+class InvalidSuggestionDecisionException(
+    val value: String?,
+) : RuntimeException("Not a valid AI suggestion decision")
+
+/** The client's people asked for a roadmap the consultant has not validated yet (RF22, RNF12). */
+class RoadmapUnderReviewException : RuntimeException("Roadmap is under review by the consultant")
