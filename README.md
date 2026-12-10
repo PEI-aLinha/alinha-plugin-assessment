@@ -72,6 +72,25 @@ only one. The endpoints enforce the permissions.
 Delegation (assessment#4) must create the tasks with exactly this type and reference (`QuestionTask` in
 `internal/AssignedQuestionService.kt`).
 
+## Assistant actions (ADR 0019)
+
+`AssessmentAssistantActions` (an `AssistantActionProvider`) lets the chat PROPOSE two operations that need ids; the person
+confirms a card and the shell calls the endpoint with their own session (permission, tenant filter and audit as for a click).
+
+| Action id | Endpoint | Permission | Params |
+|-----------|----------|------------|--------|
+| `answer-question` | `PUT /assessment/assessments/{assessmentId}/answers/{questionId}` | `assessment:answer` | `assessmentId`, `questionId`, `answer` (yes/partial/no/unknown), `version` (always 0) |
+| `submit-assessment` | `POST /assessment/assessments/{assessmentId}/submit` | `assessment:submit` | `assessmentId` |
+
+- The ids come from `AssessmentAssistantContext`: for a caller with `assessment:answer` or `assessment:submit`, the open (DRAFT)
+  assessment's id and progress, and for `assessment:answer` the next 5 unanswered questions as `id=<question id>; <text>`.
+- `version` is pinned to 0 (the card says so): the save is refused with `409 ANSWER_CHANGED` if the question was answered
+  differently meanwhile, instead of overwriting it. The endpoint is unchanged.
+- A wrong or invented id only gets a `404` (`ASSESSMENT_NOT_FOUND`, `QUESTION_NOT_IN_ASSESSMENT`), a malformed one a `400`.
+- Never proposed (RNF12): validating results or the roadmap. No navigation to one assessment: the core's `navigate` takes a
+  closed list of pages (the shared `open-page` already opens `assessment` and `assessment/results`).
+- `AssessmentAssistantActionsTest` checks the specs against the controller's `@RequiresPermission` and mappings by reflection.
+
 ## Definition of Done
 
 - [ ] Endpoints have `@RequiresPermission`
