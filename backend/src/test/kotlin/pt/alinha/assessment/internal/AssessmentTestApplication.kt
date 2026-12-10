@@ -42,12 +42,13 @@ import pt.alinha.core.tenant.internal.JwtTenantContext
 import pt.alinha.core.tenant.internal.ScopedCorrelationContext
 import pt.alinha.core.tenant.internal.TenantResolutionInterceptor
 import pt.alinha.core.tenant.internal.TenantWebConfig
+import pt.alinha.core.web.internal.ProblemWebConfig
 import tools.jackson.databind.json.JsonMapper
 
 /**
  * The plugin with the core's real RBAC, tenant resolution, audit trail and catalogues on PostgreSQL. Only the JWT
- * decoder and the organization's applicability ([FakeApplicabilityQuery]) and tasks ([FakeTaskApi]) are fakes, and
- * the catalogues are the test ones (src/test/resources/frameworks, see its README).
+ * decoder, the organization's applicability ([FakeApplicabilityQuery]) and tasks ([FakeTaskApi]) and the core's members
+ * ([FakeTenantMembership]) are fakes, and the catalogues are the test ones (src/test/resources/frameworks, see its README).
  * Token value: `<role>.<sub>.<tenant>` (a colon is not allowed in a Bearer token); a consultant's tenant goes to
  * `tenants`, a client user's to `tenant_id`.
  */
@@ -60,9 +61,9 @@ import tools.jackson.databind.json.JsonMapper
     RolePermissionRegistry::class, PluginRegistry::class,
     TenantWebConfig::class, TenantResolutionInterceptor::class, JwtTenantContext::class,
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class,
-    AuditActor::class, JpaAuditTrail::class,
+    AuditActor::class, JpaAuditTrail::class, ProblemWebConfig::class,
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
-    AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, RoadmapService::class,
+    AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, DelegationService::class, RoadmapService::class,
     AssessmentController::class, AssessmentProblems::class, RoadmapReader::class, CurrentRoadmaps::class,
     RoadmapController::class, AssessmentEvaluationResults::class, AssessmentAssistantContext::class,
     AiSuggestionService::class, AiSuggestionController::class,
@@ -78,6 +79,10 @@ class AssessmentTestApplication {
     /** The organization plugin's tasks (TaskApi), which say which questions an analyst may answer. */
     @Bean
     fun fakeTaskApi(tenants: TenantContext) = FakeTaskApi(tenants)
+
+    /** The core's members (TenantMembership), which say who is an analyst a question may be delegated to. */
+    @Bean
+    fun fakeTenantMembership(tenants: TenantContext) = FakeTenantMembership(tenants)
 
     /** The AI Gateway without the AI Service, so a test chooses what the AI answers. */
     @Bean

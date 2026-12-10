@@ -4,8 +4,8 @@ import { ArrowRight, CheckCircle2, ChevronDown, Clock } from 'lucide-react'
 import { errorMessage, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows, useToast } from '@alinha/ui'
 import { FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
-import { useAssessmentDetail, useAssessmentList, useSubmitAssessment } from '../assessmentQueries'
-import { buildQuestionnaire, CLASSIFICATION_LABEL, resumeStep, type Questionnaire } from '../questionnaire'
+import { useAssessmentDetail, useAssessmentList, useDelegations, useSubmitAssessment } from '../assessmentQueries'
+import { buildQuestionnaire, CLASSIFICATION_LABEL, openDelegations, resumeStep, type Questionnaire } from '../questionnaire'
 import { StartAssessment } from './StartAssessment'
 
 const TITLE = 'Avaliação'
@@ -40,8 +40,12 @@ export function AssessmentPage() {
 }
 
 function Overview({ assessment }: { assessment: AssessmentDetail }) {
-  const questionnaire = buildQuestionnaire(assessment)
+  const { can } = useHost()
+  // While they load (or if they fail) the overview counts as if nothing were delegated: a count, not a decision.
+  const delegations = useDelegations(assessment.id, can('assessment', 'delegate'))
+  const questionnaire = buildQuestionnaire(assessment, openDelegations(delegations.data))
   const { answered, total } = questionnaire
+  const waiting = questionnaire.sections.reduce((n, s) => n + s.waiting, 0)
   const resume = resumeStep(questionnaire)
   const draft = assessment.status === 'draft'
   const validated = assessment.status === 'validated'
@@ -68,6 +72,12 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
           </p>
         </ProgressCard>
 
+        {draft && waiting > 0 && (
+          <Note>
+            {waiting === 1 ? '1 pergunta delegada ainda não tem resposta.' : `${waiting} perguntas delegadas ainda não têm resposta.`}
+            {' '}Aparecem aqui assim que forem respondidas.
+          </Note>
+        )}
         {!draft && <Note>A avaliação já foi submetida. As respostas já não podem ser alteradas.</Note>}
         {!draft && (
           <Link to="results" relative="path" className="self-start text-sm font-bold text-brand hover:underline">
@@ -219,7 +229,8 @@ function SectionsTable({ questionnaire, questionLink, sectionLink, current }: {
             const isOpen = expanded === section.id
             const panel = `section-${section.id}`
             const first = resumeStep(questionnaire, section.id)
-            const missing = section.total - section.answered
+            // Delegated and waiting for an analyst: not "por responder" for the manager (as#4).
+            const missing = section.total - section.answered - section.waiting
             return (
               <li key={section.id} className="border-b border-line-soft last:border-b-0">
                 <button type="button" onClick={() => setPicked(isOpen ? null : section.id)} aria-expanded={isOpen} aria-controls={panel}
@@ -228,7 +239,14 @@ function SectionsTable({ questionnaire, questionLink, sectionLink, current }: {
                     ? <CheckCircle2 className="size-4 shrink-0 text-brand" role="img" aria-label="Completa" />
                     : <Clock className="size-4 shrink-0 text-muted" role="img" aria-label="Por completar" />}
                   {' '}<span className="min-w-0 flex-1 text-sm font-bold">{section.name}</span>
-                  {!complete && <>{' '}<span className="shrink-0 text-sm font-semibold text-ink-soft max-sm:hidden">{missing} por responder</span></>}
+                  {!complete && (
+                    <>{' '}<span className="shrink-0 text-sm font-semibold text-ink-soft max-sm:hidden">
+                      {[
+                        missing > 0 && `${missing} por responder`,
+                        section.waiting > 0 && (section.waiting === 1 ? '1 delegada' : `${section.waiting} delegadas`),
+                      ].filter(Boolean).join(' · ')}
+                    </span></>
+                  )}
                   {' '}<span className="w-12 shrink-0 text-right text-sm font-semibold">{section.answered}/{section.total}</span>
                   <ChevronDown className={cn('size-4 shrink-0 text-ink-soft transition-transform', isOpen && 'rotate-180')} aria-hidden />
                 </button>
@@ -238,7 +256,9 @@ function SectionsTable({ questionnaire, questionLink, sectionLink, current }: {
                     <div className="flex flex-wrap gap-x-5 gap-y-1.5">
                       {first && (
                         <Link to={questionLink(first.question.id)} className="text-sm font-bold text-brand hover:underline">
-                          {complete ? 'Ver respostas' : missing === 1 ? 'Responder à pergunta que falta' : `Responder às ${missing} que faltam`}{' '}<span className="sr-only">de {section.name}</span>
+                          {complete ? 'Ver respostas'
+                            : missing === 0 ? 'Ver as perguntas delegadas'
+                              : missing === 1 ? 'Responder à pergunta que falta' : `Responder às ${missing} que faltam`}{' '}<span className="sr-only">de {section.name}</span>
                         </Link>
                       )}
                       <Link to={sectionLink(section.id)} className="text-sm font-bold text-brand hover:underline">

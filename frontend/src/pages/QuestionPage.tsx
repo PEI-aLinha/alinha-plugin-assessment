@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
-import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, type PluginHost } from '@alinha/plugin-sdk'
+import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, useUserNames, type PluginHost } from '@alinha/plugin-sdk'
 import { AIBadge, AnswerSources, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
+import { DelegationPanel } from './DelegationPanel'
 import type { SectionReturn } from './SectionPage'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
@@ -80,7 +81,10 @@ function AssessmentQuestion() {
       />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
+        <div className="flex min-w-0 flex-col gap-4">
+          <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
+          {can('assessment', 'delegate') && <DelegationPanel assessment={detail.data} questionId={step.question.id} />}
+        </div>
         <Explanation key={`explain-${step.question.id}`} question={step.question} ask={can('assistant', 'ask') ? ask : undefined} />
       </div>
     </>
@@ -222,6 +226,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
       {editable
         ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ questionId: question.id, answer, version })} saving={saving} onSaveStateChange={setSaveState} />
         : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
+      <AnsweredBy subject={question.answer === null ? null : question.answeredBy} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>
@@ -380,6 +385,17 @@ function useAnswerKeys({ enabled, onDigit, onEnter }: { enabled: boolean; onDigi
 const dialogOpen = () =>
   [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')]
     .some((el) => !el.closest('[hidden], [aria-hidden="true"]'))
+
+/**
+ * Says whose answer this is when someone else gave it, e.g. the analyst the question was delegated to (assessment#4),
+ * so the Designated Officer knows it is not their own. Nothing for their own answers or older ones without an author.
+ */
+function AnsweredBy({ subject }: { subject: string | null | undefined }) {
+  const { user } = useHost()
+  const { nameOf } = useUserNames([subject])
+  if (!subject || subject === user?.id) return null
+  return <p className="-mt-2 text-[0.8125rem] font-semibold text-ink-soft">Resposta dada por {nameOf(subject)}.</p>
+}
 
 function ReadOnlyAnswer({ answer, answeredAt }: { answer: AnswerValue | null; answeredAt: string | null }) {
   return (

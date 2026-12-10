@@ -60,6 +60,23 @@ A delegated question is a task of the organization plugin (`TaskApi`):
 | `assigneeId` | the analyst's token `sub` |
 | `link` | `assessment/<assessmentId>/questions/<questionId>` (the question page) |
 
+The Designated Officer delegates (assessment#4, permission `assessment:delegate`):
+
+- `GET /api/assessment/assessments/{id}/delegations`: the assessment's delegated questions, open and done.
+- `PUT .../delegations/{questionId}` with `{assigneeId, dueDate?}`: creates the task (or gives it to another analyst
+  and reopens it), so the analyst is notified (`TaskAssigned`). Only to an analyst of the organization
+  (`TenantMembership.members()`), otherwise `422` on `assigneeId`; only while the assessment is a draft.
+- `DELETE .../delegations/{questionId}`: removes the task; the analyst can no longer open the question.
+
+Both writes are audited on the assessment (`assessment.question.delegated` / `undelegated`) with the question and task
+ids only: who got the task is in the organization plugin's own entry, and a `sub` in `details` would escape the yearly
+pseudonymisation (RNF15). Each answer keeps who saved it (`answeredBy`), so the questionnaire says "Resposta dada por
+{nome}" on an analyst's answer. On the overview, an unanswered question an analyst has open counts as "delegada", not
+"por responder".
+
+The task link holds the question id, which has dots (`GR.CO-3-B-Q1`): it needs the organization plugin to accept dots
+inside a link segment (organization `fix(tasks)` for assessment#4).
+
 Only an **open** task assigned to the caller opens the question; anything else is a `404` (`QUESTION_NOT_ASSIGNED`).
 
 The save takes the same body and gives the same response as the whole-assessment one, including the `version` check

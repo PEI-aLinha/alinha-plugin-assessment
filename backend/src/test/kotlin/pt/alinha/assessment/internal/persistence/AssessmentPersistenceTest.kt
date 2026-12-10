@@ -70,7 +70,7 @@ class AssessmentPersistenceTest {
     )
 
     private fun answer(assessmentId: UUID, value: Answer = Answer.YES) =
-        AnswerEntity(UUID.randomUUID(), assessmentId, "CTRL-A-Q1", value, now)
+        AnswerEntity(UUID.randomUUID(), assessmentId, "CTRL-A-Q1", value, now, "officer")
 
     @Test
     fun `an assessment and its answers are stored under the current tenant`() {
@@ -169,12 +169,14 @@ class AssessmentPersistenceTest {
         val ans = answer(UUID.randomUUID())
         val later = now.plusSeconds(60)
 
-        assertThat(ans.change(Answer.YES, later)).isNull()
+        assertThat(ans.change(Answer.YES, later, "analyst")).isNull()
         assertThat(ans.answeredAt).isEqualTo(now)
+        assertThat(ans.answeredBy).isEqualTo("officer")
 
-        assertThat(ans.change(Answer.NO, later)).isEqualTo(Answer.YES)
+        assertThat(ans.change(Answer.NO, later, "analyst")).isEqualTo(Answer.YES)
         assertThat(ans.value).isEqualTo(Answer.NO)
         assertThat(ans.answeredAt).isEqualTo(later)
+        assertThat(ans.answeredBy).isEqualTo("analyst")
     }
 
     /** A roadmap with one action, inserted directly, for the AI suggestion tables to point at. */
