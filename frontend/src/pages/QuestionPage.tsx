@@ -106,13 +106,22 @@ async function askAssistant(api: PluginHost['api'], question: string, page: { fr
   }
 }
 
+/** Below this room, a cut question says too little to be worth sending. */
+const MIN_QUOTED_QUESTION = 40
+
+/** `before` followed by the question in «», cut so that the whole fits the assistant's limit. */
+function quoting(before: string, question: string) {
+  const room = MAX_ASSISTANT_QUESTION - before.length - '«»'.length
+  return `${before}«${question.length > room ? `${question.slice(0, room - 1)}…` : question}»`
+}
+
 /**
  * The person's words first (only the start reaches the search), then the question they are looking at, which the
- * assistant does not otherwise get. Left as typed when both do not fit.
+ * assistant does not otherwise get. Left as typed when there is hardly any room for it.
  */
 function withQuestion(typed: string, question: string) {
-  const full = `${typed}\n\nPergunta do questionário em que estou: «${question}»`
-  return full.length <= MAX_ASSISTANT_QUESTION ? full : typed
+  const before = `${typed}\n\nPergunta do questionário em que estou: `
+  return MAX_ASSISTANT_QUESTION - before.length < MIN_QUOTED_QUESTION ? typed : quoting(before, question)
 }
 
 /**
@@ -433,8 +442,7 @@ function AiExplanation({ question, ask }: { question: string; ask: (text: string
     setAsking(true)
     setError(null)
     try {
-      const prompt = `Explica em linguagem simples o que quer saber esta pergunta do questionário e o que devo confirmar para responder: «${question}»`
-      setAnswer(await ask(prompt.slice(0, MAX_ASSISTANT_QUESTION)))
+      setAnswer(await ask(quoting('Explica em linguagem simples o que quer saber esta pergunta do questionário e o que devo confirmar para responder: ', question)))
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Não foi possível obter uma explicação agora.')
     } finally {
