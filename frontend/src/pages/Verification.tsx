@@ -26,8 +26,8 @@ const conflictOf = (verification: QuestionVerification, answer: AnswerValue | nu
 export function VerificationNote({ verification, answer }: { verification: QuestionVerification | null | undefined; answer: AnswerValue | null }) {
   if (!verification) return null
   const sources = [...new Set(verification.evidence.map((e) => providerName(e.provider)))].join(', ')
-  // ISO-8601 instants in UTC: the latest also sorts last as text.
-  const latest = verification.evidence.map((e) => e.collectedAt).sort((a, b) => a.localeCompare(b)).at(-1)
+  // Compared as dates: as text, `…00.5Z` sorts before `…00Z` although it is later.
+  const latest = verification.evidence.map((e) => e.collectedAt).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1)
   const when = latest ? ` a ${formatDate(latest)}` : ''
 
   if (verification.status === 'verified') {
@@ -43,7 +43,7 @@ export function VerificationNote({ verification, answer }: { verification: Quest
       <AlertTriangle className="mt-[2px] size-4 shrink-0" aria-hidden />
       <span>
         {conflictOf(verification, answer)
-          ? `A resposta é «Sim», mas a verificação automática (${sources}${when}) encontrou um problema. A consultora vai rever esta pergunta.`
+          ? `A resposta é «Sim», mas a verificação automática (${sources}${when}) encontrou um problema. A equipa de consultoria vai rever esta pergunta.`
           : `A verificação automática (${sources}${when}) encontrou um problema nesta prática.`}
       </span>
     </p>
