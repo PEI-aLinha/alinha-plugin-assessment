@@ -75,7 +75,7 @@ class AssignedQuestionService(
     @Transactional
     fun answer(assessmentId: UUID, questionId: String, answer: Answer, seenVersion: Int?, assignee: String): SavedAnswer {
         requireDelegated(assessmentId, questionId, assignee)
-        return assessments.saveAnswer(assessmentId, questionId, answer, seenVersion) {
+        return assessments.saveAnswer(assessmentId, questionId, answer, seenVersion, answeredBy = assignee) {
             requireDelegated(assessmentId, questionId, assignee)
         }
     }

@@ -25,6 +25,7 @@ import pt.alinha.core.aigateway.AiTask
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.Catalogue
 import pt.alinha.core.compliance.CatalogueRegistry
+import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Evaluation
 import tools.jackson.core.JacksonException
 import tools.jackson.core.type.TypeReference
@@ -34,8 +35,11 @@ import java.util.UUID
 
 private const val MAX_RATIONALE = 4000
 
-/** Mirrors the limit of core.aigateway (internal there): more actions than this and the gateway refuses the request. */
-private const val AI_MAX_ACTIONS = 100
+/**
+ * The AI ranks only the first actions of the rules' order; the rest keep it (alinha#322). The whole call is one request
+ * with a 120 s limit (about 28 actions took 50-100 s), and the gateway refuses more than 100.
+ */
+private const val AI_RANKED_ACTIONS = 25
 
 /**
  * The AI's suggested order of a roadmap (FR21, FR22). The Compliance Engine's order stays the source of truth (RNF05):
@@ -184,16 +188,25 @@ class AiSuggestionService(
         val roadmap = roadmaps.plannedFor(assessmentId) ?: throw RoadmapNotPlannedException()
         suggestions.findOneByRoadmapIdAndDiscardedAtIsNull(roadmap.id)?.let { return Prepared.Done(viewOf(it)) }
         val stored = actions.findAllByRoadmapIdOrderByPosition(roadmap.id)
-        val planned = stored.count { it.controlId != null }
-        if (planned == 0) return Prepared.Done(unavailable(stored))
-        if (planned > AI_MAX_ACTIONS) {
-            log.info("AI suggestions skipped: {} actions, more than the {} the AI accepts", planned, AI_MAX_ACTIONS)
-            return Prepared.Done(unavailable(stored))
-        }
+        if (stored.none { it.controlId != null }) return Prepared.Done(unavailable(stored))
         val evaluation = storedEvaluation(assessmentId) ?: return Prepared.Done(unavailable(stored))
         val catalogue = catalogues.get(assessment.framework, assessment.catalogueVersion)
             ?: error("Catalogue ${assessment.framework} v${assessment.catalogueVersion} is missing")
-        return Prepared.Ask(roadmap.id, stored, catalogue, evaluation)
+        return Prepared.Ask(roadmap.id, stored, catalogue, limitedToRanked(evaluation, stored))
+    }
+
+    /** The controls of the actions the AI ranks: the first [AI_RANKED_ACTIONS] that have a control. */
+    private fun rankedControls(actions: List<RoadmapActionEntity>): Set<String> =
+        actions.mapNotNull { it.controlId }.take(AI_RANKED_ACTIONS).toSet()
+
+    /** The evaluation without the gaps the AI does not rank; unchanged when all of them fit. */
+    private fun limitedToRanked(evaluation: Evaluation, actions: List<RoadmapActionEntity>): Evaluation {
+        if (actions.count { it.controlId != null } <= AI_RANKED_ACTIONS) return evaluation
+        val ranked = rankedControls(actions)
+        return evaluation.copy(
+            controls = evaluation.controls.filter { it.status == ControlStatus.COMPLIANT || it.controlId in ranked },
+            gaps = evaluation.gaps.filter { it.controlId in ranked },
+        )
     }
 
     /** The evaluation saved with the result, or null when it was not kept or can no longer be read. */
@@ -208,11 +221,11 @@ class AiSuggestionService(
     }
 
     /**
-     * The draft ranks exactly the roadmap's catalogue actions: each control once (`actionId` is the control id), ranks
+     * The draft ranks exactly the actions the AI was asked to rank ([rankedControls]): each control once (`actionId` is the control id), ranks
      * 1..n, and a non-blank rationale of at most 4000 characters. Anything else is not trusted, whatever the gateway checked.
      */
     private fun matches(draft: AiDraft, actions: List<RoadmapActionEntity>): Boolean {
-        val controls = actions.mapNotNull { it.controlId }.toSet()
+        val controls = rankedControls(actions)
         val ids = draft.items.map { it.actionId }
         return ids.size == controls.size && ids.toSet() == controls &&
             draft.items.map { it.rank }.sortedBy { it ?: 0 } == (1..controls.size).toList() &&

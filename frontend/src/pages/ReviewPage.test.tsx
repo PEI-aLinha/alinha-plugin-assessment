@@ -3,17 +3,28 @@ import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { ASSESSMENTS_PATH, type AssessmentStatus } from '../api'
 import { aiSuggestionsPath } from '../aiSuggestions'
-import { ASSESSMENT_ID, aiSuggestionsReady, assessmentDetail, assessmentPage } from '../test/fixtures'
+import { ASSESSMENT_ID, aiSuggestionsReady, assessmentDetail, assessmentPage, assessmentResults } from '../test/fixtures'
+import { ROADMAP_PATH, validatePath } from '../roadmap'
 import { REVIEW_URL, renderAt } from '../test/renderWithHost'
 
 const OLDER_ID = '9e9e9e9e-0000-4000-8000-000000000009'
 
-function fakeApi(statuses: AssessmentStatus[]) {
+const action = { id: 'a-1', controlId: 'CTRL-A', title: 'Fazer cópias de segurança', priority: 'high', owner: 'responsible', dueOn: null, baseRank: 1, rank: 1, proposed: false }
+
+function fakeApi(statuses: AssessmentStatus[], actions: unknown[] = [action]) {
   // The list is newest first; the first one has ASSESSMENT_ID, the others get other ids.
   const items = statuses.map((status, i) => assessmentDetail({ status, id: i === 0 ? ASSESSMENT_ID : `${OLDER_ID.slice(0, -1)}${i}` }))
   return vi.fn(async (path: string) => {
     if (path === ASSESSMENTS_PATH) return assessmentPage(items)
     if (path.endsWith('/ai-suggestions')) return aiSuggestionsReady
+    if (path.endsWith('/results')) return assessmentResults()
+    if (path === ROADMAP_PATH) {
+      const id = statuses[0] === 'draft' ? `${OLDER_ID.slice(0, -1)}1` : ASSESSMENT_ID
+      return { id: 'rm-1', assessmentId: id, framework: 'nis2-qnrcs', generatedAt: '2026-12-07T10:00:00Z', validated: false, actions }
+    }
+    const found = items.find((item) => path.endsWith(`/assessments/${item.id}`))
+    if (found) return found
+    if (path.endsWith('/validate')) return { id: ASSESSMENT_ID, status: 'validated' }
     throw new Error(`unexpected API call: ${path}`)
   }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
 }
@@ -29,6 +40,18 @@ describe('ReviewPage', () => {
     expect(await screen.findByText('Ativar autenticação multifator')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Aceitar' })).toHaveLength(3)
     expect(asked(api, aiSuggestionsPath(`${OLDER_ID.slice(0, -1)}1`))).toBe(true)
+  })
+
+  it('with every control met it offers validation and no AI panel', async () => {
+    const api = fakeApi(['evaluated'], [])
+    renderAt(REVIEW_URL, { host: { api } })
+
+    const button = await screen.findByRole('button', { name: 'Validar avaliação e plano' })
+    expect(screen.queryByRole('heading', { name: 'Sugestões da IA' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Respostas do cliente' })).toBeInTheDocument()
+    button.click()
+
+    await vi.waitFor(() => expect(asked(api, validatePath(ASSESSMENT_ID))).toBe(true))
   })
 
   it('without an evaluated one it shows the latest validated one, closed', async () => {

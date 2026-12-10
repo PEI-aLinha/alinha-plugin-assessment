@@ -29,6 +29,9 @@ export type AssignedQuestion = Omit<Schemas['AssignedQuestion'], 'question'> & {
 /** What the evidence providers say about a question's control (as#10). Never a control status (RNF05). */
 export type QuestionVerification = Schemas['QuestionVerification']
 export type QuestionEvidence = Schemas['QuestionEvidence']
+/** A question the Designated Officer delegated to an analyst (as#4): `GET …/delegations`. */
+export type QuestionDelegation = Schemas['QuestionDelegation']
+export type DelegateQuestionRequest = Schemas['DelegateQuestionRequest']
 
 /**
  * Checks, when the data arrives, that every question has its `version`. A missing one is a server bug, not an
@@ -63,6 +66,11 @@ export const assignedQuestionPath = (assessmentId: string, questionId: string) =
   `${assessmentPath(assessmentId)}/assigned-questions/${encodeURIComponent(questionId)}`
 export const assignedAnswerPath = (assessmentId: string, questionId: string) =>
   `${assignedQuestionPath(assessmentId, questionId)}/answer`
+export const delegationsPath = (assessmentId: string) => `${assessmentPath(assessmentId)}/delegations`
+export const delegationPath = (assessmentId: string, questionId: string) =>
+  `${delegationsPath(assessmentId)}/${encodeURIComponent(questionId)}`
+/** The organization plugin's team: the analysts a question can be delegated to. */
+export const MEMBERS_PATH = '/organization/members'
 
 /** Query keys start with the plugin id, so plugins never share a cache entry. */
 export const KEYS = {
@@ -70,4 +78,6 @@ export const KEYS = {
   list: ['assessment', 'list'] as const,
   detail: (id: string) => ['assessment', 'detail', id] as const,
   assigned: (id: string, questionId: string) => ['assessment', 'assigned', id, questionId] as const,
+  delegations: (id: string) => ['assessment', 'delegations', id] as const,
+  members: ['assessment', 'members'] as const,
 }

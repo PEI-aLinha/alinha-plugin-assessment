@@ -33,7 +33,7 @@ describe('AiSuggestionsPanel', () => {
     expect(await screen.findByRole('heading', { name: 'Sugestões da IA' })).toBeInTheDocument()
     await screen.findByText('Ativar autenticação multifator')
     expect(screen.getAllByText('Gerado por IA')).toHaveLength(aiSuggestionsReady.items.length + 1)
-    expect(screen.getByText(/A IA propõe uma ordem para as ações e explica porquê\. É só uma proposta/)).toBeInTheDocument()
+    expect(screen.getByText(/A IA propõe uma ordem para as primeiras ações do plano \(até 25\) e explica porquê\. É só uma proposta/)).toBeInTheDocument()
   })
 
   it('shows each suggestion with its ranks, title, rationale and sources, and the provenance footer', async () => {

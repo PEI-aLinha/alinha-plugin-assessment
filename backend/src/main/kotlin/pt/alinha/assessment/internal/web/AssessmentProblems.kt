@@ -13,6 +13,7 @@ import pt.alinha.assessment.internal.AnswerChangedException
 import pt.alinha.assessment.internal.AnswerNotOfferedException
 import pt.alinha.assessment.internal.AssessmentAlreadyOpenException
 import pt.alinha.assessment.internal.AssessmentIncompleteException
+import pt.alinha.assessment.internal.AssigneeNotAnalystException
 import pt.alinha.assessment.internal.ResultsNotAvailableException
 import pt.alinha.assessment.internal.InvalidProposalException
 import pt.alinha.assessment.internal.RoadmapNotFoundException
@@ -99,6 +100,12 @@ class AssessmentProblems {
     @ExceptionHandler
     fun questionNotAssigned(e: QuestionNotAssignedException) =
         problem(HttpStatus.NOT_FOUND, "QUESTION_NOT_ASSIGNED", "Esta pergunta não lhe foi atribuída.")
+
+    @ExceptionHandler
+    fun assigneeNotAnalyst(e: AssigneeNotAnalystException) =
+        problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA).apply {
+            setProperty("errors", listOf(error("assigneeId", "Escolha um analista da sua equipa.")))
+        }
 
     @ExceptionHandler
     fun answerNotOffered(e: AnswerNotOfferedException) =
