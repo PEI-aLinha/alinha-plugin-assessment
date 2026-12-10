@@ -13,7 +13,6 @@ import pt.alinha.assessment.AssessmentPlugin
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.core.access.RequiresPermission
 import pt.alinha.core.aigateway.AssistantActionKind
-import pt.alinha.core.aigateway.AssistantParamType
 import java.lang.reflect.Method
 
 /** The assistant's proposals for assessments (ADR 0019): the specs must describe the endpoints they call, exactly. */
@@ -37,8 +36,8 @@ class AssessmentAssistantActionsTest {
     }
 
     @Test
-    fun `the actions are answer-question and submit-assessment, both writes`() {
-        assertThat(specs.map { it.id }).containsExactly("answer-question", "submit-assessment")
+    fun `the only action is submit-assessment, a write, never an answer (RNF05)`() {
+        assertThat(specs.map { it.id }).containsExactly("submit-assessment")
         assertThat(specs.map { it.kind }).containsOnly(AssistantActionKind.WRITE)
     }
 
@@ -63,7 +62,7 @@ class AssessmentAssistantActionsTest {
                 .describedAs(spec.id).isEqualTo(endpoint!!.permission)
         }
         assertThat(specs.map { it.permission!!.let { p -> "${p.resource}:${p.action}" } })
-            .containsExactly(AssessmentPlugin.ANSWER, AssessmentPlugin.SUBMIT)
+            .containsExactly(AssessmentPlugin.SUBMIT)
     }
 
     @Test
@@ -81,20 +80,6 @@ class AssessmentAssistantActionsTest {
                 assertThat(param.maxLength).isNotNull
             }
         }
-    }
-
-    @Test
-    fun `the answer is one of the engine's answers, and the version is pinned to 0 so an existing answer is never overwritten silently`() {
-        val answer = specs.single { it.id == "answer-question" }.params.single { it.name == "answer" }
-        assertThat(answer.type).isEqualTo(AssistantParamType.ENUM)
-        assertThat(answer.values).containsExactlyInAnyOrder("yes", "partial", "no", "unknown")
-        assertThat(answer.valueLabels.keys).isEqualTo(answer.values.toSet())
-
-        val version = specs.single { it.id == "answer-question" }.params.single { it.name == "version" }
-        assertThat(version.type).isEqualTo(AssistantParamType.INTEGER)
-        assertThat(version.required).isTrue()
-        assertThat(version.minimum).isEqualTo(0)
-        assertThat(version.maximum).isEqualTo(0)
     }
 
     @Test

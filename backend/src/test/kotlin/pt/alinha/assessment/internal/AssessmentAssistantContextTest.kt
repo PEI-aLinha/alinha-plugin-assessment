@@ -181,29 +181,23 @@ class AssessmentAssistantContextTest {
     }
 
     @Test
-    fun `who may answer gets the open assessment's id and the next unanswered questions to copy`() {
+    fun `who may submit gets the open assessment's id and progress, and no question to answer`() {
         val id = started("CTRL-A-Q1" to "no")
 
         val facts = facts(RESPONSIBLE)!!
 
         assertThat(facts.valueOf("Avaliação em curso (id)")).isEqualTo("id=$id; NIS2 test catalogue v2")
         assertThat(facts.valueOf("Progresso da avaliação em curso")).endsWith(" perguntas respondidas").startsWith("1 de ")
-        val open = facts.filter { it.label.startsWith("Pergunta por responder") }
-        assertThat(open).isNotEmpty.hasSizeLessThanOrEqualTo(AssessmentAssistantContext.MAX_OPEN_QUESTIONS)
-        // Compact and exact: `id=<question id>; <text>`, never an answered question.
-        assertThat(open.map { it.value }).allSatisfy { assertThat(it).matches("id=[A-Za-z0-9-]+; .{1,${AssessmentAssistantContext.MAX_QUESTION_TEXT}}") }
-        assertThat(open.map { it.value }).noneMatch { it.startsWith("id=CTRL-A-Q1;") }
-        assertThat(open.first().value).startsWith("id=CTRL-B-Q1;")
+        // RNF05: the model gets no question ids, so it cannot propose an answer.
+        assertThat(facts.map { it.value }).noneMatch { it.contains("-Q1") }
         assertThat(facts.size).isLessThanOrEqualTo(AssistantContextSection.MAX_FACTS)
-        // Ids only: the UUID of the assessment and catalogue ids, nothing about people.
+        // Ids only: the UUID of the assessment, nothing about people.
         assertThat(facts.valueOf("Avaliação em curso (id)")).doesNotContain("@")
     }
 
     @Test
-    fun `a question answered leaves the list, and a submitted assessment has no open ids`() {
+    fun `a submitted assessment has no open id`() {
         val id = started("CTRL-A-Q1" to "no")
-        assertThat(facts(RESPONSIBLE)!!.filter { it.value.startsWith("id=CTRL-A-Q1;") }).isEmpty()
-
         listOf("CTRL-B-Q1", "CTRL-D-Q1").forEach {
             mvc.put("$ASSESSMENTS/$id/answers/$it") {
                 header("Authorization", "Bearer responsible.${UUID.randomUUID()}.$tenant")
@@ -216,20 +210,17 @@ class AssessmentAssistantContextTest {
 
         val after = facts(RESPONSIBLE)!!
         assertThat(after.map { it.label }).doesNotContain("Avaliação em curso (id)", "Progresso da avaliação em curso")
-        assertThat(after.filter { it.label.startsWith("Pergunta por responder") }).isEmpty()
     }
 
     @Test
-    fun `the ids need the endpoints' permission, submit alone gets the assessment but no questions`() {
+    fun `the id needs the submit permission`() {
         started()
 
-        // read-only (a consultant reviewing): no ids to act on.
-        assertThat(facts(CONSULTANT)!!.map { it.label }).doesNotContain("Avaliação em curso (id)")
-        assertThat(facts(CLIENT)!!.map { it.label }).doesNotContain("Avaliação em curso (id)")
-
-        val submitOnly = facts(setOf(AssessmentPlugin.READ, AssessmentPlugin.SUBMIT))!!
-        assertThat(submitOnly.map { it.label }).contains("Avaliação em curso (id)", "Progresso da avaliação em curso")
-        assertThat(submitOnly.filter { it.label.startsWith("Pergunta por responder") }).isEmpty()
+        // read-only (a consultant reviewing, the client's people) and answering alone: no id to act on.
+        val answerOnly = setOf(AssessmentPlugin.READ, AssessmentPlugin.ANSWER)
+        listOf(CONSULTANT, CLIENT, answerOnly).forEach {
+            assertThat(facts(it)!!.map { fact -> fact.label }).doesNotContain("Avaliação em curso (id)")
+        }
     }
 
     @Test

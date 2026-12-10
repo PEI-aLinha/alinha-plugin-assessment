@@ -25,8 +25,8 @@ import tools.jackson.databind.json.JsonMapper
 /**
  * What the assistant knows about the organization's assessments (ADR 0017): the latest assessment, the Compliance
  * Engine's stored results per framework (RNF05: counted here, never judged by an LLM), the top gaps and the default
- * roadmap, and, for who may answer or submit, the open assessment's id and the next unanswered questions' ids (the
- * assistant's actions need them, ADR 0019). Read-only, only [AssistantCaller.tenant]. The same visibility as the endpoints: results only once validated
+ * roadmap, and, for who may submit, the open assessment's id and progress (the
+ * assistant's submit action needs them, ADR 0019). Read-only, only [AssistantCaller.tenant]. The same visibility as the endpoints: results only once validated
  * unless the caller reviews them (`assessment:review`), and the roadmap only once validated unless the caller edits it
  * (`roadmap:edit`, RF22): the client gets «em preparação» and no actions. No AI rationale ever goes out (RNF12).
  */
@@ -75,32 +75,24 @@ class AssessmentAssistantContext(
     }
 
     /**
-     * The ids the assistant's actions need (`answer-question`, `submit-assessment`, ADR 0019), as short facts the model
-     * copies exactly: the newest open (DRAFT) assessment's id with its progress, and the next few unanswered questions
-     * as `id=<question id>; <text>`. Ids are the assessment's UUID and the catalogue's question ids, never personal data.
-     * Only for a caller who may answer or submit (the endpoints' own permissions); a wrong id is a 404 at the endpoint.
+     * What the assistant's `submit-assessment` action needs (ADR 0019), as short facts: the newest open (DRAFT)
+     * assessment's id, which the model copies exactly, and its progress. No question ids: the model never proposes
+     * answers (RNF05). Only for a caller who may submit (the endpoint's own permission).
      */
     private fun openAssessmentFacts(caller: AssistantCaller, all: List<AssessmentEntity>): List<AssistantFact> {
-        val canAnswer = caller.has(AssessmentPlugin.ANSWER)
-        if (!canAnswer && !caller.has(AssessmentPlugin.SUBMIT)) return emptyList()
+        if (!caller.has(AssessmentPlugin.SUBMIT)) return emptyList()
         val open = all.firstOrNull { it.status == AssessmentStatus.DRAFT } ?: return emptyList()
         val catalogue = catalogues.get(open.framework, open.catalogueVersion) ?: return emptyList()
         val questionnaire = Questionnaire(catalogue, open.maxLevel)
         val answered = answers.findAllByAssessmentId(open.id).map { it.questionId }.toSet()
-        val unanswered = questionnaire.controls.flatMap { it.questions }.filter { it.id !in answered }
-        val facts = mutableListOf(
+        val unanswered = questionnaire.controls.flatMap { it.questions }.count { it.id !in answered }
+        return listOf(
             AssistantFact("Avaliação em curso (id)", "id=${open.id}; ${titleOf(open)}"),
             AssistantFact(
                 "Progresso da avaliação em curso",
-                "${questionnaire.questionCount - unanswered.size} de ${questionnaire.questionCount} perguntas respondidas",
+                "${questionnaire.questionCount - unanswered} de ${questionnaire.questionCount} perguntas respondidas",
             ),
         )
-        if (canAnswer) {
-            unanswered.take(MAX_OPEN_QUESTIONS).forEachIndexed { index, question ->
-                facts += AssistantFact("Pergunta por responder ${index + 1}", "id=${question.id}; ${question.text.take(MAX_QUESTION_TEXT)}")
-            }
-        }
-        return facts
     }
 
     private data class FrameworkSummary(val fact: AssistantFact, val gaps: List<Pair<String, String>>)
@@ -146,8 +138,6 @@ class AssessmentAssistantContext(
         private const val MAX_ASSESSMENTS = 50
         private const val MAX_GAPS = 8
         private const val MAX_ACTIONS = 5
-        const val MAX_OPEN_QUESTIONS = 5
-        const val MAX_QUESTION_TEXT = 120
         private val NEWEST_FIRST: Sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"))
         private val STATUS_LABELS = mapOf(
             AssessmentStatus.DRAFT to "em curso",
