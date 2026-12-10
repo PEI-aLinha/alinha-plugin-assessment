@@ -61,6 +61,23 @@ describe('QuestionPage for an analyst (a delegated question)', () => {
     expect(fn.mock.calls.map(([path]) => path)).toEqual([assignedQuestionPath(ASSESSMENT_ID, QUESTION_ID)])
   })
 
+  it('shows the analyst what a provider found about the question (assessment#10)', async () => {
+    const contradicted = assigned()
+    contradicted.question = {
+      ...contradicted.question,
+      answer: 'yes',
+      version: 1,
+      verification: {
+        status: 'not-satisfied',
+        conflict: true,
+        evidence: [{ provider: 'code-repository', outcome: 'not-satisfied', strength: 'technically-verified', collectedAt: '2026-12-07T09:00:00Z' }],
+      },
+    }
+    renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), analyst(api(contradicted)))
+
+    expect(await screen.findByText(/A resposta é «Sim», mas a verificação automática \(repositório de código/)).toBeInTheDocument()
+  })
+
   it('saves the answer through the delegated-question endpoint', async () => {
     const fn = api()
     renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), analyst(fn))

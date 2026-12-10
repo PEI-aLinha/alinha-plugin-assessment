@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import pt.alinha.assessment.internal.persistence.AnswerRepository
 import pt.alinha.assessment.internal.persistence.AssessmentRepository
+import pt.alinha.assessment.internal.persistence.ProviderEvidenceRepository
 import pt.alinha.core.compliance.Answer
 import pt.alinha.organization.api.TaskApi
 import pt.alinha.organization.api.TaskStatus
@@ -40,9 +41,13 @@ class AssignedQuestionService(
     private val assessmentRepository: AssessmentRepository,
     private val answers: AnswerRepository,
     private val tasks: TaskApi,
+    private val evidence: ProviderEvidenceRepository,
 ) {
 
-    /** The question delegated to [assignee] (the token's `sub`), with its control and saved answer. */
+    /**
+     * The question delegated to [assignee] (the token's `sub`), with its control, saved answer and what the providers
+     * say about the control (as#10): the analyst answering it sees a contradiction as the Designated Officer does.
+     */
     @Transactional(readOnly = true)
     fun question(assessmentId: UUID, questionId: String, assignee: String): AssignedQuestion {
         requireDelegated(assessmentId, questionId, assignee)
@@ -56,7 +61,10 @@ class AssignedQuestionService(
             catalogueTitle = questionnaire.catalogue.title,
             status = assessment.status.apiValue(),
             control = AssignedControl(control.id, control.title, control.technical),
-            question = question.toView(answers.findOneByAssessmentIdAndQuestionId(assessmentId, questionId)),
+            question = question.toView(
+                answers.findOneByAssessmentIdAndQuestionId(assessmentId, questionId),
+                evidence.findAllByControlIdIn(listOf(control.id)),
+            ),
         )
     }
 

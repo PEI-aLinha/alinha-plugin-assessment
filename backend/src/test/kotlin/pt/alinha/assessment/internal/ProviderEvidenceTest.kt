@@ -62,6 +62,7 @@ class ProviderEvidenceTest {
     @Autowired private lateinit var tx: TransactionTemplate
     @Autowired private lateinit var publisher: ApplicationEventPublisher
     @Autowired private lateinit var recorder: ProviderEvidenceRecorder
+    @Autowired private lateinit var tasks: FakeTaskApi
 
     private lateinit var tenant: UUID
     private lateinit var id: String
@@ -140,6 +141,21 @@ class ProviderEvidenceTest {
         assertThat(JsonPath.read<Any?>(detail(), "$.controls[0].questions[0].answer")).isNull()
         assertThat(JsonPath.read<Int>(detail(), "$.progress.answered")).isZero()
         assertThat(verification("CTRL-B-Q1")).isNull()
+    }
+
+    @Test
+    fun `the analyst answering a delegated question sees what the providers say, as the officer does`() {
+        val analystSub = UUID.randomUUID().toString()
+        tasks.delegate(tenant, QuestionTask.TYPE, "$id/CTRL-B-Q1", analystSub)
+        answer("CTRL-B-Q1", "yes")
+        record(event("CTRL-B", outcome = EvidenceOutcome.NOT_SATISFIED))
+
+        val body = mvc.get("$ASSESSMENTS/$id/assigned-questions/CTRL-B-Q1") {
+            header("Authorization", "Bearer analyst.$analystSub.$tenant")
+        }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+        val seen = JsonPath.read<Map<String, Any?>>(body, "$.question.verification")
+        assertThat(seen["status"]).isEqualTo("not-satisfied")
+        assertThat(seen["conflict"]).isEqualTo(true)
     }
 
     @Test

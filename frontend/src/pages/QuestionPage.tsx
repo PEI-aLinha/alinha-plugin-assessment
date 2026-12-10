@@ -158,6 +158,8 @@ function AssignedQuestionCard({ assigned }: { assigned: AssignedQuestion }) {
       {editable
         ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ answer, version })} saving={saving} onSaveStateChange={setSaveState} />
         : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
+      {/* The analyst answering the question sees a provider's result too, as the Designated Officer does (as#10). */}
+      <VerificationNote verification={question.verification} answer={question.answer} />
 
       <div className="flex justify-end">
         <Button disabled={saving} onClick={() => void navigate(TASKS, { relative: 'path' })}>Voltar às tarefas</Button>
