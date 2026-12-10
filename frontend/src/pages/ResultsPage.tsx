@@ -69,7 +69,7 @@ export function ResultsPage() {
   )
 }
 
-function Results({ assessment, results }: { assessment: AssessmentDetail | undefined; results: AssessmentResults }) {
+export function Results({ assessment, results }: { assessment: AssessmentDetail | undefined; results: AssessmentResults }) {
   const view = buildResults(results)
   const label = (level: string) => levelLabel(level, assessment)
   const reached = view.currentLevel ? label(view.currentLevel) : 'Nenhum nível atingido'
