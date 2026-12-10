@@ -72,6 +72,23 @@ only one. The endpoints enforce the permissions.
 Delegation (assessment#4) must create the tasks with exactly this type and reference (`QuestionTask` in
 `internal/AssignedQuestionService.kt`).
 
+## Assistant actions (ADR 0019)
+
+`AssessmentAssistantActions` (an `AssistantActionProvider`) lets the chat PROPOSE one operation that needs an id; the person
+confirms a card and the shell calls the endpoint with their own session (permission, tenant filter and audit as for a click).
+
+| Action id | Endpoint | Permission | Params |
+|-----------|----------|------------|--------|
+| `submit-assessment` | `POST /assessment/assessments/{assessmentId}/submit` | `assessment:submit` | `assessmentId` |
+
+- The id comes from `AssessmentAssistantContext`: for a caller with `assessment:submit`, the open (DRAFT) assessment's id
+  and progress.
+- A wrong or invented id only gets a `404` (`ASSESSMENT_NOT_FOUND`), a malformed one a `400`.
+- Never proposed: answering a question (the answers are the Compliance Engine's input, RNF05), and validating results or
+  the roadmap (RNF12). No navigation to one assessment: the core's `navigate` takes a closed list of pages (the shared
+  `open-page` already opens `assessment` and `assessment/results`).
+- `AssessmentAssistantActionsTest` checks the spec against the controller's `@RequiresPermission` and mappings by reflection.
+
 ## Definition of Done
 
 - [ ] Endpoints have `@RequiresPermission`

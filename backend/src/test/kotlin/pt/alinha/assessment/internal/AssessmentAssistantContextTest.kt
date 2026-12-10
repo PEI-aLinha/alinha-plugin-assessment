@@ -30,6 +30,10 @@ private const val SCOPE = """{"size": {"employees": 120, "annualTurnoverEur": 18
 
 /** The client's people: they read the assessment and the roadmap, but neither review nor edit. */
 private val CLIENT = setOf(AssessmentPlugin.READ, AssessmentPlugin.ROADMAP_READ)
+/** The Designated Officer: answers and submits (the roles of AssessmentPlugin). */
+private val RESPONSIBLE = setOf(
+    AssessmentPlugin.READ, AssessmentPlugin.START, AssessmentPlugin.ANSWER, AssessmentPlugin.SUBMIT, AssessmentPlugin.ROADMAP_READ,
+)
 private val CONSULTANT = setOf(
     AssessmentPlugin.READ, AssessmentPlugin.REVIEW, AssessmentPlugin.ROADMAP_READ, AssessmentPlugin.ROADMAP_EDIT,
 )
@@ -84,6 +88,27 @@ class AssessmentAssistantContextTest {
             }.andExpect { status { isOk() } }
         }
         mvc.post("$ASSESSMENTS/$id/submit") { header("Authorization", responsible) }.andExpect { status { isOk() } }
+    }
+
+    /** A started assessment with the given answers (question -> answer) and nothing else. */
+    private fun started(vararg given: Pair<String, String>): String {
+        val responsible = "Bearer responsible.${UUID.randomUUID()}.$tenant"
+        val id: String = JsonPath.read(
+            mvc.post(ASSESSMENTS) {
+                header("Authorization", responsible)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"framework": "nis2-qnrcs"}"""
+            }.andExpect { status { isCreated() } }.andReturn().response.contentAsString,
+            "$.id",
+        )
+        given.forEach { (question, answer) ->
+            mvc.put("$ASSESSMENTS/$id/answers/$question") {
+                header("Authorization", responsible)
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"answer": "$answer"}"""
+            }.andExpect { status { isOk() } }
+        }
+        return id
     }
 
     private fun validated() {
@@ -153,5 +178,65 @@ class AssessmentAssistantContextTest {
         assertThat(consultant.valueOf("Roteiro")).isEqualTo("por validar (2 ações)")
         assertThat(consultant.filter { it.label.startsWith("Ação ") }).hasSize(2)
         assertThat(consultant.filter { it.label.startsWith("CTRL-") }).hasSize(2)
+    }
+
+    @Test
+    fun `who may submit gets the open assessment's id and progress, and no question to answer`() {
+        val id = started("CTRL-A-Q1" to "no")
+
+        val facts = facts(RESPONSIBLE)!!
+
+        assertThat(facts.valueOf("Avaliação em curso (id)")).isEqualTo("id=$id; NIS2 test catalogue v2")
+        assertThat(facts.valueOf("Progresso da avaliação em curso")).endsWith(" perguntas respondidas").startsWith("1 de ")
+        // RNF05: the model gets no question ids, so it cannot propose an answer.
+        assertThat(facts.map { it.value }).noneMatch { it.contains("-Q1") }
+        assertThat(facts.size).isLessThanOrEqualTo(AssistantContextSection.MAX_FACTS)
+        // Ids only: the UUID of the assessment, nothing about people.
+        assertThat(facts.valueOf("Avaliação em curso (id)")).doesNotContain("@")
+    }
+
+    @Test
+    fun `a submitted assessment has no open id`() {
+        val id = started("CTRL-A-Q1" to "no")
+        listOf("CTRL-B-Q1", "CTRL-D-Q1").forEach {
+            mvc.put("$ASSESSMENTS/$id/answers/$it") {
+                header("Authorization", "Bearer responsible.${UUID.randomUUID()}.$tenant")
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"answer": "yes"}"""
+            }.andExpect { status { isOk() } }
+        }
+        mvc.post("$ASSESSMENTS/$id/submit") { header("Authorization", "Bearer responsible.${UUID.randomUUID()}.$tenant") }
+            .andExpect { status { isOk() } }
+
+        val after = facts(RESPONSIBLE)!!
+        assertThat(after.map { it.label }).doesNotContain("Avaliação em curso (id)", "Progresso da avaliação em curso")
+    }
+
+    @Test
+    fun `the id needs the submit permission`() {
+        started()
+
+        // read-only (a consultant reviewing, the client's people) and answering alone: no id to act on.
+        val answerOnly = setOf(AssessmentPlugin.READ, AssessmentPlugin.ANSWER)
+        listOf(CONSULTANT, CLIENT, answerOnly).forEach {
+            assertThat(facts(it)!!.map { fact -> fact.label }).doesNotContain("Avaliação em curso (id)")
+        }
+    }
+
+    @Test
+    fun `another organization's draft id and answers never show`() {
+        val draft = started("CTRL-A-Q1" to "no")
+        val own = tenant
+        tenant = UUID.randomUUID()
+        scopes.declare(tenant, SCOPE)
+        val otherDraft = started()
+
+        // Read as the second organization, in its own request: only the repositories' tenant filter keeps the first out.
+        val facts = facts(RESPONSIBLE)!!
+
+        assertThat(facts.valueOf("Avaliação em curso (id)")).startsWith("id=$otherDraft;")
+        assertThat(facts.valueOf("Progresso da avaliação em curso")).startsWith("0 de ")
+        assertThat(facts.map { it.value }).noneMatch { it.contains(draft) }
+        assertThat(facts(RESPONSIBLE, tenant = own)!!.valueOf("Avaliação em curso (id)")).startsWith("id=$draft;")
     }
 }
