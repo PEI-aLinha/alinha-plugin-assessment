@@ -233,11 +233,19 @@ class AssessmentAssistantContextTest {
     }
 
     @Test
-    fun `another organization's draft id never shows`() {
-        started()
-        val other = UUID.randomUUID()
-        scopes.declare(other, SCOPE)
+    fun `another organization's draft id and answers never show`() {
+        val draft = started("CTRL-A-Q1" to "no")
+        val own = tenant
+        tenant = UUID.randomUUID()
+        scopes.declare(tenant, SCOPE)
+        val otherDraft = started()
 
-        assertThat(facts(RESPONSIBLE, tenant = other)).isNull()
+        // Read as the second organization, in its own request: only the repositories' tenant filter keeps the first out.
+        val facts = facts(RESPONSIBLE)!!
+
+        assertThat(facts.valueOf("Avaliação em curso (id)")).startsWith("id=$otherDraft;")
+        assertThat(facts.valueOf("Progresso da avaliação em curso")).startsWith("0 de ")
+        assertThat(facts.map { it.value }).noneMatch { it.contains(draft) }
+        assertThat(facts(RESPONSIBLE, tenant = own)!!.valueOf("Avaliação em curso (id)")).startsWith("id=$draft;")
     }
 }
