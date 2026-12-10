@@ -59,7 +59,7 @@ describe('AssessmentPage with an assessment', () => {
   it('continues at the first unanswered question', async () => {
     const { router } = renderAt(BASE, { host: { api: api() } })
 
-    fireEvent.click(await screen.findByRole('link', { name: 'Responder à próxima pergunta' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Continuar: responder à próxima pergunta' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/questions/GR.CO-3-B-Q2`))
   })
@@ -86,6 +86,79 @@ describe('AssessmentPage with an assessment', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`${BASE}/${ASSESSMENT_ID}/questions/ID.GA-1-B-Q1`))
   })
 
+  it('starts folded and, opened, expands the section in progress (as#36)', async () => {
+    renderAt(BASE, { host: { api: api() } })
+
+    expect(screen.queryByRole('list', { name: 'Secções da avaliação' })).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /^Perguntas por secção/ }))
+
+    expect(screen.getByRole('list', { name: 'Secções da avaliação' })).toBeInTheDocument()
+    // Governação has one answer of two: it is the section in progress, so it is the one expanded.
+    expect(screen.getByRole('button', { name: /Governação/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('progressbar', { name: 'Progresso de Governação' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Identificar/ })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('says what happens after the answers, with the current step first (as#36)', async () => {
+    renderAt(BASE, { host: { api: api() } })
+
+    const steps = within(await screen.findByRole('region', { name: 'Depois das suas respostas' })).getAllByRole('listitem')
+    expect(steps.map((s) => s.querySelector('p')?.textContent)).toEqual([
+      'Enviar a avaliação',
+      'A equipa de consultoria revê as respostas e aprova o plano de ação',
+      'Pôr em prática o plano de ação',
+    ])
+    expect(steps[0]).toHaveAttribute('aria-current', 'step')
+    expect(steps[0]).toHaveTextContent('Fica disponível quando todas as perguntas tiverem resposta.')
+    // Nothing is in review yet: the review step does not tell the person to wait for it.
+    expect(steps[1]).not.toHaveTextContent('Não precisa de fazer nada')
+    expect(screen.queryByRole('link', { name: 'Ver riscos' })).not.toBeInTheDocument()
+  })
+
+  it('once submitted, says the review needs nothing from the person and that they will be told', async () => {
+    const api = fakeApi({
+      [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+      [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail({ status: 'submitted' }),
+    })
+    renderAt(BASE, { host: { api } })
+
+    const steps = within(await screen.findByRole('region', { name: 'Depois das suas respostas' })).getAllByRole('listitem')
+    const review = steps.find((s) => s.getAttribute('aria-current') === 'step')
+    expect(review).toHaveTextContent('A equipa de consultoria revê as respostas e aprova o plano de ação')
+    expect(review).toHaveTextContent('Não precisa de fazer nada. Recebe um aviso quando o plano de ação estiver aprovado.')
+    expect(screen.queryByRole('link', { name: 'Ver riscos' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['draft', 'Em curso'],
+    ['submitted', 'Submetida · em revisão pela equipa de consultoria'],
+    ['evaluated', 'Submetida · em revisão pela equipa de consultoria'],
+    ['validated', 'Aprovada pela equipa de consultoria'],
+  ] as const)('says the status %s in plain words', async (status, label) => {
+    const api = fakeApi({
+      [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+      [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail({ status }),
+    })
+    renderAt(BASE, { host: { api } })
+
+    expect(await screen.findByText(label)).toBeInTheDocument()
+  })
+
+  it('once the plan is approved, links to it as the next step (as#36)', async () => {
+    const api = fakeApi({
+      [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+      [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail({ status: 'validated' }),
+    })
+    renderAt(BASE, { host: { api } })
+
+    expect(await screen.findByText('2 de 3 feitos')).toBeInTheDocument()
+    expect(screen.queryByText('Fica disponível quando todas as perguntas tiverem resposta.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Não precisa de fazer nada/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Fica disponível quando a equipa de consultoria/)).not.toBeInTheDocument()
+    // The approved plan shows with the risks, a sibling of the assessment in the client area.
+    expect(screen.getByRole('link', { name: 'Ver riscos' })).toHaveAttribute('href', '/org/comp-agueda/risks')
+  })
+
   it('lists all the questions of a section on their own page (as#34)', async () => {
     const { router } = renderAt(BASE, { host: { api: api() } })
 
@@ -104,7 +177,7 @@ describe('AssessmentPage with an assessment', () => {
     renderAt(BASE, { host: { api: submitted } })
 
     expect(await screen.findByText('A avaliação já foi submetida. As respostas já não podem ser alteradas.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Ver respostas' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Continuar: ver respostas' })).toBeInTheDocument()
   })
 
   it.each([
@@ -235,21 +308,28 @@ describe('AssessmentPage submit', () => {
     }) } })
 
     expect(await screen.findByText('de 5 perguntas respondidas')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Submeter avaliação' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar avaliação' })).not.toBeInTheDocument()
+  })
+
+  it('does not say the submit is unavailable once every question is answered', async () => {
+    renderAt(BASE, { host: { api: api() } })
+
+    expect(await screen.findByRole('button', { name: 'Enviar avaliação' })).toBeInTheDocument()
+    expect(screen.queryByText('Fica disponível quando todas as perguntas tiverem resposta.')).not.toBeInTheDocument()
   })
 
   it('submits after a confirmation and then shows the answers as frozen', async () => {
     const calls = api()
     renderAt(BASE, { host: { api: calls } })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Submeter avaliação' }))
-    const dialog = screen.getByRole('dialog', { name: 'Submeter a avaliação?' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar avaliação' }))
+    const dialog = screen.getByRole('dialog', { name: 'Enviar a avaliação?' })
     expect(within(dialog).getByText(/as respostas ficam fechadas/)).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Submeter' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Enviar' }))
 
-    expect(await screen.findByText('Avaliação submetida. A consultora vai rever os resultados.')).toBeInTheDocument()
+    expect(await screen.findByText('Avaliação enviada. A equipa de consultoria vai rever os resultados.')).toBeInTheDocument()
     expect(await screen.findByText('A avaliação já foi submetida. As respostas já não podem ser alteradas.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Submeter avaliação' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar avaliação' })).not.toBeInTheDocument()
     expect(calls).toHaveBeenCalledWith(submitPath(ASSESSMENT_ID), expect.objectContaining({ method: 'POST' }))
   })
 
@@ -257,7 +337,7 @@ describe('AssessmentPage submit', () => {
     const calls = api()
     renderAt(BASE, { host: { api: calls } })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Submeter avaliação' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar avaliação' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -272,11 +352,14 @@ describe('AssessmentPage submit', () => {
     })
     renderAt(BASE, { host: { api: failing } })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Submeter avaliação' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Submeter' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar avaliação' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Enviar' }))
 
-    expect(await screen.findByText('Ainda há perguntas por responder.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Submeter avaliação' })).toBeInTheDocument()
+    // The reason stays in the dialog, next to the button that failed (as#36).
+    const dialog = screen.getByRole('dialog', { name: 'Enviar a avaliação?' })
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Ainda há perguntas por responder.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+    expect(await screen.findByRole('button', { name: 'Enviar avaliação' })).toBeInTheDocument()
   })
 
   it('reloads the assessment when the submit fails, so an assessment submitted elsewhere shows as frozen', async () => {
@@ -293,17 +376,20 @@ describe('AssessmentPage submit', () => {
     })
     renderAt(BASE, { host: { api: calls } })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Submeter avaliação' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Submeter' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar avaliação' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Enviar' }))
 
     expect(await screen.findByText('A avaliação já foi submetida. As respostas já não podem ser alteradas.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Submeter avaliação' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar avaliação' })).not.toBeInTheDocument()
+    // The card and its dialog are gone with the reload: the reason must outlive them in a toast.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('A avaliação já foi submetida.')).toBeInTheDocument()
   })
 
   it('tells someone who cannot submit who does it', async () => {
     renderAt(BASE, { host: { api: api(), can: (resource, action) => !(resource === 'assessment' && action === 'submit') } })
 
-    expect(await screen.findByText(/A pessoa responsável pela organização pode agora submeter a avaliação/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Submeter avaliação' })).not.toBeInTheDocument()
+    expect(await screen.findByText(/A pessoa responsável pela organização pode agora enviar a avaliação/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar avaliação' })).not.toBeInTheDocument()
   })
 })

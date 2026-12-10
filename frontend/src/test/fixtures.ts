@@ -1,3 +1,4 @@
+import type { AiSuggestions } from '../aiSuggestions'
 import type { AssessmentResults } from '../results'
 import type { AssessmentDetail, AssessmentPage, QuestionnaireControl, QuestionnaireQuestion } from '../api'
 
@@ -83,4 +84,58 @@ export function assessmentResults(overrides: Partial<AssessmentResults> = {}): A
     ],
     ...overrides,
   }
+}
+
+const ACTION_1 = '0b1f0000-0000-4000-8000-000000000001'
+const ACTION_2 = '0b1f0000-0000-4000-8000-000000000002'
+const ACTION_3 = '0b1f0000-0000-4000-8000-000000000003'
+
+/** The AI's suggested order for the fixture, in the deterministic order of `position`; none decided yet. */
+export const aiSuggestionsReady: AiSuggestions = {
+  status: 'ready',
+  aiGenerated: true,
+  model: 'claude-test',
+  promptVersion: 'roadmap-order.v1',
+  sources: ['NIS2 art. 21'],
+  generatedAt: '2026-12-05T10:00:00Z',
+  items: [
+    {
+      id: '5a000000-0000-4000-8000-000000000001', actionId: ACTION_1, controlId: 'PR.GA-3-B', title: 'Ativar autenticação multifator',
+      position: 1, suggestedRank: 2, rationale: 'Convém primeiro saber que equipamentos existem.', sources: ['NIS2 art. 21'],
+      decision: 'pending', aiGenerated: true,
+    },
+    {
+      id: '5a000000-0000-4000-8000-000000000002', actionId: ACTION_2, controlId: 'ID.GA-1-B', title: 'Fazer o inventário de equipamentos',
+      position: 2, suggestedRank: 1, rationale: 'Sem inventário não se sabe o que proteger.', sources: [],
+      decision: 'pending', aiGenerated: true,
+    },
+    {
+      id: '5a000000-0000-4000-8000-000000000003', actionId: ACTION_3, controlId: 'GR.CO-3-B', title: 'Registar os requisitos legais',
+      position: 3, suggestedRank: 3, rationale: 'Já está em curso.', sources: ['RGPD'],
+      decision: 'pending', aiGenerated: true,
+    },
+  ],
+  order: [ACTION_1, ACTION_2, ACTION_3],
+}
+
+/** The AI did not answer: the rule order stands. */
+export const aiSuggestionsUnavailable: AiSuggestions = {
+  status: 'unavailable', aiGenerated: false, model: null, promptVersion: null, sources: [], generatedAt: null,
+  items: [], order: [ACTION_1, ACTION_2, ACTION_3],
+}
+
+/** Suggestions were never asked for. */
+export const aiSuggestionsNone: AiSuggestions = { ...aiSuggestionsUnavailable, status: 'none' }
+
+/** [aiSuggestionsReady] with the first suggestion's rationale replaced (e.g. by untrusted text). */
+export function withRationale(rationale: string): AiSuggestions {
+  const [first, ...rest] = aiSuggestionsReady.items
+  return { ...aiSuggestionsReady, items: [{ ...first, rationale }, ...rest] }
+}
+
+/** A copy of `x` without its `version`, as a server that breaks the contract would send it (as#38). */
+export function withoutVersion<T extends object>(x: T): T {
+  const copy: Partial<T> & { version?: number } = { ...x }
+  delete copy.version
+  return copy as T
 }

@@ -1,116 +1,54 @@
+import type { components } from '@alinha/api-client'
+
+/** Types of the assessment endpoints, generated from the main repo's OpenAPI contract (`contracts/openapi`). */
+type Schemas = components['schemas']
+
+export type AnswerValue = Schemas['AnswerValue']
+/** One level of the catalogue's own level scale (ADR 0015): `substantial` "Substancial", `3` "Definido". */
+export type Level = Schemas['Level']
+export type AssessmentStatus = Schemas['AssessmentStatus']
+export type Nis2Classification = Schemas['Nis2Classification']
+export type Progress = Schemas['Progress']
+export type AssessmentSummary = Schemas['AssessmentSummary']
 /**
- * Types of the assessment endpoints, as in the OpenAPI contract of PEI-aLinha/alinha#155.
- * TODO: once #155 is on the main repo's `main`, replace them with `ApiResponse<...>` / `components['schemas']`
- * from `@alinha/api-client`, like the organization plugin does.
+ * A question as the pages use it: `version` present. The contract lists it as optional, but the server always sends
+ * it (`AssessmentViews.kt`, `0` while unanswered, as#38); [checkDetail] and [checkAssigned] check it when the data
+ * arrives, so nothing after that needs to.
  */
-
-export type AnswerValue = 'yes' | 'partial' | 'no' | 'unknown'
-/** One level of the catalogue's own level scale (ADR 0007): `substantial` "Substancial", `3` "Definido". */
-export interface Level {
-  id: string
-  label: string
-}
-export type AssessmentStatus = 'draft' | 'submitted' | 'evaluated' | 'validated'
-export type Nis2Classification = 'essential' | 'important' | 'not-covered' | 'to-be-assessed'
-
-export interface Progress {
-  answered: number
-  total: number
-}
-
-export interface AssessmentSummary {
-  id: string
-  framework: string
-  catalogueVersion: number
-  status: AssessmentStatus
-  progress: Progress
-  createdAt: string
-  updatedAt: string
-}
-
-export interface QuestionnaireQuestion {
-  id: string
-  text: string
-  explanation: string
-  example: string
-  options: AnswerValue[]
-  answer: AnswerValue | null
-  answeredAt: string | null
-  /** Version of `answer` to send back when saving it; 0 while unanswered (as#38). */
-  version: number
-  /** Who saved `answer` (a `sub`, named with `useUserNames`); null when unanswered or saved before as#4. */
-  answeredBy?: string | null
-}
-
-export interface QuestionnaireControl {
-  id: string
-  title: string
-  /** @deprecated the level id; use `scaleLevel`. */
-  level: string
-  scaleLevel: Level
-  technical: boolean
-  questions: QuestionnaireQuestion[]
-}
-
-export interface AssessmentDetail extends AssessmentSummary {
-  catalogueTitle: string
-  nis2Classification: Nis2Classification
-  /** `nis2Classification` is the official CNCS qualification, not the indicative one. */
-  nis2ClassificationOfficial: boolean
-  /** @deprecated the level id; use `maxScaleLevel`. */
-  maxLevel: string
-  maxScaleLevel: Level
-  rulesVersion: string
-  controls: QuestionnaireControl[]
-}
-
+export type QuestionnaireQuestion = Omit<Schemas['QuestionnaireQuestion'], 'version'> & { version: number }
+export type QuestionnaireControl = Omit<Schemas['QuestionnaireControl'], 'questions'> & { questions: QuestionnaireQuestion[] }
+export type AssessmentDetail = Omit<Schemas['AssessmentDetail'], 'controls'> & { controls: QuestionnaireControl[] }
+export type AssessmentPage = Schemas['AssessmentPage']
+export type StartAssessmentRequest = Schemas['StartAssessmentRequest']
+export type SavedAnswer = Schemas['SavedAnswer']
 /**
  * One question delegated to the analyst as a task (assessment#37): `GET …/assigned-questions/{questionId}`. Nothing
  * else of the assessment (other questions, answers, progress).
  */
-export interface AssignedQuestion {
-  assessmentId: string
-  framework: string
-  catalogueTitle: string
-  status: AssessmentStatus
-  control: Pick<QuestionnaireControl, 'id' | 'title' | 'technical'>
-  question: QuestionnaireQuestion
-}
-
+export type AssignedQuestion = Omit<Schemas['AssignedQuestion'], 'question'> & { question: QuestionnaireQuestion }
 /** A question the Designated Officer delegated to an analyst (as#4): `GET …/delegations`. */
-export interface QuestionDelegation {
-  questionId: string
-  /** The analyst's `sub`, named with `useUserNames`. */
-  assigneeId: string
-  dueDate: string | null
-  /** `done` once the analyst marked the task as done. */
-  status: 'open' | 'done'
-  assignedAt: string
-  completedAt: string | null
+export type QuestionDelegation = Schemas['QuestionDelegation']
+export type DelegateQuestionRequest = Schemas['DelegateQuestionRequest']
+
+/**
+ * Checks, when the data arrives, that every question has its `version`. A missing one is a server bug, not an
+ * unanswered question: reading `0` would turn the next save into last-write-wins, so the query fails instead and the
+ * page shows its load error, before the user does anything (as#38).
+ */
+export function checkDetail(detail: AssessmentDetail): AssessmentDetail {
+  detail.controls.forEach((control) => control.questions.forEach(checkVersion))
+  return detail
 }
 
-export interface DelegateQuestionRequest {
-  assigneeId: string
-  dueDate: string | null
+/** [checkDetail] for the one question delegated to an analyst. */
+export function checkAssigned(assigned: AssignedQuestion): AssignedQuestion {
+  checkVersion(assigned.question)
+  return assigned
 }
 
-export interface AssessmentPage {
-  items: AssessmentSummary[]
-  page: number
-  pageSize: number
-  total: number
-}
-
-export interface StartAssessmentRequest {
-  framework: string
-}
-
-export interface SavedAnswer {
-  questionId: string
-  answer: AnswerValue
-  answeredAt: string
-  version: number
-  progress: Progress
+function checkVersion(question: QuestionnaireQuestion) {
+  // The type says number; the check is for a server that does not keep to it.
+  if (typeof question.version !== 'number') throw new Error(`The server sent no version for question ${question.id} (as#38)`)
 }
 
 /** The only framework this screen asks about for now. */

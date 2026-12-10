@@ -21,6 +21,7 @@ class AssessmentPluginTest {
             mapOf(
                 "responsible" to setOf(
                     "assessment:read", "assessment:start", "assessment:answer", "assessment:delegate", "assessment:submit",
+                    "roadmap:read",
                 ),
                 // assessment#37: never the whole assessment, only the questions delegated to them.
                 "analyst" to setOf("assessment:answer-assigned"),

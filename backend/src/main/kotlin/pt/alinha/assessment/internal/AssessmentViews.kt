@@ -127,3 +127,35 @@ internal fun AssessmentStatus.apiValue(): String = name.lowercase()
 
 /** `essential`, `not-covered`, ... as in the contract's nis2Classification. */
 internal fun Nis2Classification.apiValue(): String = name.lowercase().replace('_', '-')
+
+/**
+ * The AI's suggested order of a roadmap (FR21, FR22), as the contract's AiSuggestions. [status] is `ready`,
+ * `unavailable` (the AI could not help: [items] is empty and [order] is the deterministic one) or `none`. The
+ * provenance fields are null unless it is `ready`. [order] is the final order: the deterministic one, with only the
+ * accepted items moved.
+ */
+data class AiSuggestionsView(
+    val status: String,
+    val aiGenerated: Boolean,
+    val model: String?,
+    val promptVersion: String?,
+    val sources: List<String>,
+    val generatedAt: Instant?,
+    val items: List<AiSuggestionItemView>,
+    val order: List<UUID>,
+)
+
+data class AiSuggestionItemView(
+    val id: UUID,
+    val actionId: UUID,
+    val controlId: String,
+    val title: String,
+    val position: Int,
+    val suggestedRank: Int,
+    val rationale: String,
+    val sources: List<String>,
+    val decision: String,
+) {
+    /** Mandatory AI Act label, `const: true` in the contract: a body property, so no caller can set it to false. */
+    val aiGenerated: Boolean get() = true
+}
