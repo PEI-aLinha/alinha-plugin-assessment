@@ -46,7 +46,9 @@ export function DelegationPanel({ assessment, questionId }: { assessment: Assess
         </Button>
       )}
       {delegation && <Button variant="ghost" loading={undelegate.isPending} onClick={takeBack}>Retirar</Button>}
-      <DelegateModal open={editing} onClose={() => setEditing(false)} assessmentId={assessment.id} questionId={questionId}
+      {/* A new delegation (or none, after "Retirar") starts the form again: never the analyst just taken off. */}
+      <DelegateModal key={`${delegation?.assigneeId ?? ''}|${delegation?.status ?? ''}|${delegation?.dueDate ?? ''}`}
+        open={editing} onClose={() => setEditing(false)} assessmentId={assessment.id} questionId={questionId}
         current={delegation} />
     </Card>
   )

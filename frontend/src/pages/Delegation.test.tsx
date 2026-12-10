@@ -139,6 +139,20 @@ describe('Delegating a question (assessment#4)', () => {
     expect(await delegateButton()).toBeInTheDocument()
   })
 
+  it('does not offer the analyst just taken off when delegating again', async () => {
+    const { api, calls } = backend({ delegations: [delegation()] })
+    renderAt(questionUrl(ASSESSMENT_ID, QUESTION), { host: { api } })
+
+    expect(await screen.findByText('Ana Costa')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retirar' }))
+    fireEvent.click(await delegateButton())
+    const dialog = await screen.findByRole('dialog', { name: 'Delegar a pergunta' })
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Delegar' }))
+
+    expect(await within(dialog).findByText('Escolha um analista.')).toBeInTheDocument()
+    expect(calls).toEqual([{ path: delegationPath(ASSESSMENT_ID, QUESTION), method: 'DELETE' }])
+  })
+
   it('offers no delegation once the assessment is submitted', async () => {
     const { api } = backend({ detail: assessmentDetail({ status: 'submitted' }) })
     renderAt(questionUrl(ASSESSMENT_ID, QUESTION), { host: { api } })
