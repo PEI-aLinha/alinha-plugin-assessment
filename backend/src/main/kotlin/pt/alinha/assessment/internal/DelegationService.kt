@@ -1,7 +1,9 @@
 package pt.alinha.assessment.internal
 
+import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import pt.alinha.assessment.events.AssessmentSubmitted
 import pt.alinha.assessment.internal.persistence.AssessmentRepository
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.tenant.TenantMembership
@@ -115,6 +117,22 @@ class DelegationService(
             "assessment.question.undelegated", ENTITY_TYPE, assessmentId.toString(),
             mapOf("questionId" to questionId, "taskId" to before.id.toString()),
         )
+    }
+
+    /**
+     * A submitted assessment takes no more answers, so an analyst's open question task could never be completed: it
+     * is removed with the submit, in the same transaction, and audited as a take-back. A done task stays: it says who
+     * answered.
+     */
+    @EventListener
+    fun on(event: AssessmentSubmitted) {
+        questionTasks(event.assessmentId).filter { (_, task) -> task.status == TaskStatus.OPEN }.forEach { (questionId, task) ->
+            tasks.unassign(QuestionTask.TYPE, task.reference)
+            audit.record(
+                "assessment.question.undelegated", ENTITY_TYPE, event.assessmentId.toString(),
+                mapOf("questionId" to questionId, "taskId" to task.id.toString()),
+            )
+        }
     }
 
     /** The question tasks of [assessmentId], keyed by question id. */

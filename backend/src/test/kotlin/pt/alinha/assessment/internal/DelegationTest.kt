@@ -245,6 +245,28 @@ class DelegationTest {
     }
 
     @Test
+    fun `submitting removes the analysts' open question tasks, audited, and keeps the done ones`() {
+        delegate("CTRL-A-Q1").andExpect { status { isOk() } }
+        delegate("CTRL-B-Q1").andExpect { status { isOk() } }
+        asTenant(tenant) { tasks.complete(TASK_TYPE, "$id/CTRL-B-Q1") }
+        val detail = mvc.get("$ASSESSMENTS/$id") { header("Authorization", "Bearer $officer") }
+            .andReturn().response.contentAsString
+        JsonPath.read<List<String>>(detail, "$.controls[*].questions[*].id").forEach { question ->
+            mvc.put("$ASSESSMENTS/$id/answers/$question") {
+                header("Authorization", "Bearer $officer")
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"answer": "yes"}"""
+            }.andExpect { status { isOk() } }
+        }
+
+        mvc.post("$ASSESSMENTS/$id/submit") { header("Authorization", "Bearer $officer") }.andExpect { status { isOk() } }
+
+        assertThat(questionTasks().map { it.reference }).containsExactly("$id/CTRL-B-Q1")
+        val takenBack = auditEntries().filter { it["action"] == "assessment.question.undelegated" }
+        assertThat(takenBack.single()["details"] as String).contains("CTRL-A-Q1").doesNotContain(analystSub)
+    }
+
+    @Test
     fun `a submitted assessment gets no new delegation`() {
         jdbc.update("update assessment.assessment set status = 'SUBMITTED' where id = ?", UUID.fromString(id))
 
