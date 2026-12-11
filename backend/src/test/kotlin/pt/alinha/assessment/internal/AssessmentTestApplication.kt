@@ -65,6 +65,7 @@ import tools.jackson.databind.json.JsonMapper
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, DelegationService::class, RoadmapService::class,
     AssessmentController::class, AssessmentProblems::class, RoadmapReader::class, CurrentRoadmaps::class,
+    AssessmentAssistantReader::class, GetAssessmentStatusTool::class, ListAssessmentResultsTool::class, GetRoadmapTool::class,
     RoadmapController::class, AssessmentEvaluationResults::class, AssessmentAssistantContext::class,
     AiSuggestionService::class, AiSuggestionController::class,
 )
