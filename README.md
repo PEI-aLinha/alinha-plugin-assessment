@@ -68,6 +68,10 @@ The Designated Officer delegates (assessment#4, permission `assessment:delegate`
   (`TenantMembership.members()`), otherwise `422` on `assigneeId`; only while the assessment is a draft.
 - `DELETE .../delegations/{questionId}`: removes the task; the analyst can no longer open the question.
 
+The section page lets the Designated Officer pick several unanswered questions and delegate them at once: one `PUT`
+per question, in order, stopping at the first failure. Each one notifies the analyst. The team page links to the
+overview with `?delegate=1`, which opens the sections.
+
 Both writes are audited on the assessment (`assessment.question.delegated` / `undelegated`) with the question and task
 ids only: who got the task is in the organization plugin's own entry, and a `sub` in `details` would escape the yearly
 pseudonymisation (RNF15). Each answer keeps who saved it (`answeredBy`), so the questionnaire says "Resposta dada por

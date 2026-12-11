@@ -7,7 +7,7 @@ import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type Qu
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 import { DelegationPanel } from './DelegationPanel'
-import type { SectionReturn } from './SectionPage'
+import type { SectionReturn } from './QuestionList'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
 const OVERVIEW = '../../..'
