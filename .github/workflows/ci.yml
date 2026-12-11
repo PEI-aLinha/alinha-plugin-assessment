@@ -14,11 +14,8 @@ permissions:
 
 jobs:
   ci:
-    # Coordinated with the main repo's feat/4-assign-questions (docs/rbac.md and the contract for the delegations):
-    # back to @main and no main-ref once that is merged.
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/4-assign-questions
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
     with:
-      main-ref: feat/4-assign-questions
       plugin-path: plugins/feature/assessment
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
