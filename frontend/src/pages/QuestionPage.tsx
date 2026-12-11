@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, useUserNames, type PluginHost } from '@alinha/plugin-sdk'
-import { AIBadge, AnswerSources, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
+import { AIBadge, AnswerSources, AskConsultant, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
@@ -62,7 +62,7 @@ function AssessmentQuestion() {
   const position = inSection.findIndex((s) => s.question.id === questionId) + 1
 
   // FR21: grounded on this control's text, of the catalogue version this assessment was made with, not of a newer one.
-  const ask = (question: string) => askAssistant(api, withQuestion(question, step.question.text), {
+  const ask = (question: string) => askAssistant(api, question, {
     framework: detail.data.framework,
     controlId: step.control.id,
     catalogueVersion: detail.data.catalogueVersion,
@@ -76,7 +76,7 @@ function AssessmentQuestion() {
         title={`Pergunta ${position} de ${step.section.total}`}
         subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`}
         actions={can('assistant', 'ask') && (
-          <LegalAssistant key={step.question.id} onAsk={ask} />
+          <LegalAssistant key={step.question.id} onAsk={(typed) => ask(withQuestion(typed, step.question.text))} />
         )}
       />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
@@ -155,6 +155,8 @@ function AssignedQuestionPage() {
         <AssignedQuestionCard key={assigned.data.question.id} assigned={assigned.data} />
         <Explanation key={`explain-${assigned.data.question.id}`} question={assigned.data.question}
           ask={can('assistant', 'ask')
+            // shortcut: no catalogueVersion (AssignedQuestion does not carry it), so the newest catalogue grounds the
+            // explanation. Right while each framework has only v1; add the field to the contract before any v2 (RNF18).
             ? (text) => askAssistant(api, text, { framework: assigned.data.framework, controlId: assigned.data.control.id })
             : undefined} />
       </div>
@@ -461,6 +463,8 @@ function AiExplanation({ question, ask }: { question: string; ask: (text: string
             <AIBadge kind="info" />
             <Markdown text={answer.text} />
             <AnswerSources sources={answer.sources} />
+            {/* FR21: the consultant one click away, with the question on screen rather than the prompt around it. */}
+            <AskConsultant email={answer.consultantEmail} question={question} />
           </>
         )}
       </div>

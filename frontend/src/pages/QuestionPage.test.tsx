@@ -90,7 +90,12 @@ describe('QuestionPage', () => {
 
     expect(await screen.findByText(/segundo fator \[Decreto-Lei n.º 125\/2025/)).toBeInTheDocument()
     const [, init] = fn.mock.calls.find(([path]) => path === ASSISTANT_PATH)!
-    expect(JSON.parse((init as RequestInit).body as string).question).toMatch(/^Explica em linguagem simples/)
+    const sent = JSON.parse((init as RequestInit).body as string).question as string
+    expect(sent).toMatch(/^Explica em linguagem simples/)
+    // The question on screen goes once: the typed path's addition is not appended to the explanation.
+    expect(sent.match(/«/g)).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'Falar com a equipa de consultoria' }))
+      .toHaveAttribute('href', expect.stringContaining('mailto:consultor@exemplo.pt'))
     expect(putCalls(fn)).toEqual([])
   })
 
