@@ -2,6 +2,7 @@ package pt.alinha.assessment.internal
 
 import pt.alinha.assessment.internal.domain.AssessmentStatus
 import pt.alinha.assessment.internal.persistence.AnswerEntity
+import pt.alinha.assessment.internal.persistence.ProviderEvidenceEntity
 import pt.alinha.core.compliance.Answer
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Level
@@ -31,6 +32,8 @@ data class QuestionView(
     val answeredBy: String?,
     /** The version of [answer] to send back when saving it; 0 while unanswered (as#38). */
     val version: Int,
+    /** What the providers say about this question's control (as#10); null without evidence. */
+    val verification: VerificationView? = null,
 )
 
 /** The control a delegated question belongs to: what the analyst needs to place the question, nothing else. */
@@ -110,7 +113,7 @@ data class SavedAnswer(
 )
 
 /** A catalogue question with the answer saved for it, if any. */
-internal fun Question.toView(saved: AnswerEntity?) = QuestionView(
+internal fun Question.toView(saved: AnswerEntity?, evidence: List<ProviderEvidenceEntity>? = null) = QuestionView(
     id = id,
     text = text,
     explanation = explanation,
@@ -120,6 +123,7 @@ internal fun Question.toView(saved: AnswerEntity?) = QuestionView(
     answeredAt = saved?.answeredAt,
     answeredBy = saved?.answeredBy,
     version = saved?.version ?: 0,
+    verification = verificationOf(evidence, saved?.value),
 )
 
 /** `draft`, `submitted`, ... as in the contract's AssessmentStatus. */

@@ -1,5 +1,6 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { ApiError, useApiMutation, useApiQuery } from '@alinha/plugin-sdk'
+import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { ApiError, useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import type { components } from '@alinha/api-client'
 import {
   answerPath,
@@ -139,6 +140,40 @@ export function useDelegateQuestion(assessmentId: string, questionId: string) {
     path: delegationPath(assessmentId, questionId),
     invalidates: [KEYS.delegations(assessmentId)],
   })
+}
+
+/**
+ * Delegates several questions to the same analyst, one request each, in order. It stops at the first failure, which
+ * would mostly hit the rest too, and says which ones went. Sending one again with the same analyst and date changes
+ * nothing, so retrying is safe.
+ */
+export function useBulkDelegate(assessmentId: string) {
+  const { api } = useHost()
+  const queryClient = useQueryClient()
+  const [progress, setProgress] = useState(0)
+  const send = useMutation({
+    mutationFn: async ({ questionIds, ...request }: DelegateQuestionRequest & { questionIds: string[] }) => {
+      let done: string[] = []
+      for (const questionId of questionIds) {
+        setProgress(done.length + 1)
+        try {
+          await api(delegationPath(assessmentId, questionId), {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
+          })
+        } catch (error) {
+          return { done, error }
+        }
+        done = [...done, questionId]
+      }
+      return { done, error: undefined }
+    },
+    // Once for the whole batch. The assessment too: a question may have been answered meanwhile.
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: KEYS.delegations(assessmentId) }),
+      queryClient.invalidateQueries({ queryKey: KEYS.detail(assessmentId) }),
+    ]),
+  })
+  return { send, progress }
 }
 
 /** Takes a delegated question back; the analyst can no longer open it (as#4). */

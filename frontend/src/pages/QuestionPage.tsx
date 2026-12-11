@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
-import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, useUserNames } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
+import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, useUserNames, type PluginHost } from '@alinha/plugin-sdk'
+import { AIBadge, AnswerSources, AskConsultant, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 import { DelegationPanel } from './DelegationPanel'
-import type { SectionReturn } from './SectionPage'
+import type { SectionReturn } from './QuestionList'
+import { VerificationNote } from './Verification'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
 const OVERVIEW = '../../..'
@@ -61,24 +62,12 @@ function AssessmentQuestion() {
   const inSection = questionnaire.steps.filter((s) => s.section.id === step.section.id)
   const position = inSection.findIndex((s) => s.question.id === questionId) + 1
 
-  // FR21: the question is answered from the reference legislation, grounded on this control's text — of the catalogue
-  // version this assessment was made with, not of a newer one. The message is the backend's, in Portuguese.
-  const ask = async (question: string): Promise<AssistantAnswer> => {
-    try {
-      return await api<AssistantAnswer>('/ai/assistant/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question,
-          framework: detail.data.framework,
-          controlId: step.control.id,
-          catalogueVersion: detail.data.catalogueVersion,
-        }),
-      })
-    } catch (error) {
-      throw new Error(errorMessage(error), { cause: error })
-    }
-  }
+  // FR21: grounded on this control's text, of the catalogue version this assessment was made with, not of a newer one.
+  const ask = (question: string) => askAssistant(api, question, {
+    framework: detail.data.framework,
+    controlId: step.control.id,
+    catalogueVersion: detail.data.catalogueVersion,
+  })
 
   return (
     <>
@@ -88,7 +77,7 @@ function AssessmentQuestion() {
         title={`Pergunta ${position} de ${step.section.total}`}
         subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`}
         actions={can('assistant', 'ask') && (
-          <LegalAssistant key={step.question.id} onAsk={ask} />
+          <LegalAssistant key={step.question.id} onAsk={(typed) => ask(withQuestion(typed, step.question.text))} />
         )}
       />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
@@ -97,10 +86,43 @@ function AssessmentQuestion() {
           <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
           {can('assessment', 'delegate') && <DelegationPanel assessment={detail.data} questionId={step.question.id} />}
         </div>
-        <Explanation question={step.question} />
+        <Explanation key={`explain-${step.question.id}`} question={step.question} ask={can('assistant', 'ask') ? ask : undefined} />
       </div>
     </>
   )
+}
+
+const MAX_ASSISTANT_QUESTION = 1000
+
+/** The backend's message is already in Portuguese. */
+async function askAssistant(api: PluginHost['api'], question: string, page: { framework: string; controlId: string; catalogueVersion?: number }) {
+  try {
+    return await api<AssistantAnswer>('/ai/assistant/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, ...page }),
+    })
+  } catch (error) {
+    throw new Error(errorMessage(error), { cause: error })
+  }
+}
+
+/** Below this room, a cut question says too little to be worth sending. */
+const MIN_QUOTED_QUESTION = 40
+
+/** `before` followed by the question in «», cut so that the whole fits the assistant's limit. */
+function quoting(before: string, question: string) {
+  const room = MAX_ASSISTANT_QUESTION - before.length - '«»'.length
+  return `${before}«${question.length > room ? `${question.slice(0, room - 1)}…` : question}»`
+}
+
+/**
+ * The person's words first (only the start reaches the search), then the question they are looking at, which the
+ * assistant does not otherwise get. Left as typed when there is hardly any room for it.
+ */
+function withQuestion(typed: string, question: string) {
+  const before = `${typed}\n\nPergunta do questionário em que estou: `
+  return MAX_ASSISTANT_QUESTION - before.length < MIN_QUOTED_QUESTION ? typed : quoting(before, question)
 }
 
 /**
@@ -110,6 +132,7 @@ function AssessmentQuestion() {
 function AssignedQuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const assigned = useAssignedQuestion(assessmentId, questionId)
+  const { api, can } = useHost()
   const back = (
     <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
       <ArrowLeft className="size-4" aria-hidden /><span className="sr-only">Voltar a</span>{' '}As minhas tarefas
@@ -131,7 +154,12 @@ function AssignedQuestionPage() {
       <PageHeader title="Pergunta atribuída" subtitle={`${assigned.data.control.title} · ${assigned.data.catalogueTitle}`} />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <AssignedQuestionCard key={assigned.data.question.id} assigned={assigned.data} />
-        <Explanation question={assigned.data.question} />
+        <Explanation key={`explain-${assigned.data.question.id}`} question={assigned.data.question}
+          ask={can('assistant', 'ask')
+            // shortcut: no catalogueVersion (AssignedQuestion does not carry it), so the newest catalogue grounds the
+            // explanation. Right while each framework has only v1; add the field to the contract before any v2 (RNF18).
+            ? (text) => askAssistant(api, text, { framework: assigned.data.framework, controlId: assigned.data.control.id })
+            : undefined} />
       </div>
     </>
   )
@@ -161,6 +189,8 @@ function AssignedQuestionCard({ assigned }: { assigned: AssignedQuestion }) {
       {editable
         ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ answer, version })} saving={saving} onSaveStateChange={setSaveState} />
         : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
+      {/* The analyst answering the question sees a provider's result too, as the Designated Officer does (as#10). */}
+      <VerificationNote verification={question.verification} answer={question.answer} />
 
       <div className="flex justify-end">
         <Button disabled={saving} onClick={() => void navigate(TASKS, { relative: 'path' })}>Voltar às tarefas</Button>
@@ -211,6 +241,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
         ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ questionId: question.id, answer, version })} saving={saving} onSaveStateChange={setSaveState} />
         : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
       <AnsweredBy subject={question.answer === null ? null : question.answeredBy} />
+      <VerificationNote verification={question.verification} answer={question.answer} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>
@@ -391,8 +422,11 @@ function ReadOnlyAnswer({ answer, answeredAt }: { answer: AnswerValue | null; an
   )
 }
 
-/** US33: what the question means, with an example. Written by the team in the catalogue, not generated by AI. */
-function Explanation({ question }: { question: QuestionnaireQuestion }) {
+/**
+ * US33: what the question means, with an example, written by the team in the catalogue. Below it, on request, the AI's
+ * explanation, labelled. It only explains: the answer is the person's (AI drafts, humans decide).
+ */
+function Explanation({ question, ask }: { question: QuestionnaireQuestion; ask?: (text: string) => Promise<AssistantAnswer> }) {
   return (
     <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
       <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
@@ -401,7 +435,44 @@ function Explanation({ question }: { question: QuestionnaireQuestion }) {
         <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
         <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{question.example}</p>
       </div>
+      {ask && <AiExplanation question={question.text} ask={ask} />}
     </section>
+  )
+}
+
+function AiExplanation({ question, ask }: { question: string; ask: (text: string) => Promise<AssistantAnswer> }) {
+  const [answer, setAnswer] = useState<AssistantAnswer | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [asking, setAsking] = useState(false)
+  const explain = async () => {
+    setAsking(true)
+    setError(null)
+    try {
+      setAnswer(await ask(quoting('Explica em linguagem simples o que quer saber esta pergunta do questionário e o que devo confirmar para responder: ', question)))
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Não foi possível obter uma explicação agora.')
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  return (
+    <>
+      {!answer && <Button variant="secondary" loading={asking} onClick={() => void explain()}>Explicar com IA</Button>}
+      {error && <p role="alert" className="text-[0.8125rem] font-semibold text-white">{error}</p>}
+      {/* Mounted empty from the start: a live region that appears with its content is often not announced. */}
+      <div aria-live="polite" className={answer ? 'flex flex-col gap-3 rounded-[12px] bg-paper p-4 text-[0.875rem] leading-relaxed text-ink' : undefined}>
+        {answer && (
+          <>
+            <AIBadge kind="info" />
+            <Markdown text={answer.text} />
+            <AnswerSources sources={answer.sources} />
+            {/* FR21: the consultant one click away, with the question on screen rather than the prompt around it. */}
+            <AskConsultant email={answer.consultantEmail} question={question} />
+          </>
+        )}
+      </div>
+    </>
   )
 }
 
