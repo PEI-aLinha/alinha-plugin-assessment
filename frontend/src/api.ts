@@ -29,6 +29,9 @@ export type AssignedQuestion = Omit<Schemas['AssignedQuestion'], 'question'> & {
 /** A question the Designated Officer delegated to an analyst (as#4): `GET …/delegations`. */
 export type QuestionDelegation = Schemas['QuestionDelegation']
 export type DelegateQuestionRequest = Schemas['DelegateQuestionRequest']
+/** What the evidence providers say about a question's control (as#10). Never a control status (RNF05). */
+export type QuestionVerification = Schemas['QuestionVerification']
+export type QuestionEvidence = Schemas['QuestionEvidence']
 
 /**
  * Checks, when the data arrives, that every question has its `version`. A missing one is a server bug, not an

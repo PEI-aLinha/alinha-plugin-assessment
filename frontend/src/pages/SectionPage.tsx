@@ -5,6 +5,7 @@ import { useHost, useUserNames } from '@alinha/plugin-sdk'
 import { Badge, EmptyState, ErrorState, PageHeader, ProgressBar, SkeletonRows } from '@alinha/ui'
 import { useAssessmentDetail, useDelegations } from '../assessmentQueries'
 import { ANSWER_LABEL, buildQuestionnaire, openDelegations } from '../questionnaire'
+import { VerificationBadge } from './Verification'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/sections/:sectionId`). */
 const OVERVIEW = '../../..'
@@ -84,6 +85,7 @@ function QuestionList({ label, steps, waitingOn }: {
               <span className="block text-[0.75rem] font-bold uppercase tracking-wide text-muted">Pergunta {index + 1}{control.technical && ' · técnica'}</span>
               <span className="mt-0.5 block text-[0.9375rem] font-semibold text-ink">{question.text}</span>
             </span>
+            <VerificationBadge verification={question.verification} answer={question.answer} />
             {question.answer
               ? <Badge tone="signal">{ANSWER_LABEL[question.answer]}</Badge>
               : waiting

@@ -14,7 +14,7 @@ class AssessmentPlugin : AlinhaPlugin {
         kind = PluginKind.FEATURE,
         version = "0.1.0",
         publishes = setOf("AssessmentSubmitted", "AssessmentEvaluated", "RoadmapValidated"),
-        consumes = setOf(),
+        consumes = setOf("EvidenceCollected"),
         permissions = setOf(READ, START, ANSWER, ANSWER_ASSIGNED, DELEGATE, SUBMIT, REVIEW, ROADMAP_READ, ROADMAP_EDIT),
         rolePermissions = mapOf(
             // The roadmap only once validated (RF22): RoadmapReader refuses an unvalidated one to anyone without roadmap:edit.
