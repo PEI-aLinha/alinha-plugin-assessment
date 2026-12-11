@@ -8,6 +8,7 @@ import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssigne
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 import { DelegationPanel } from './DelegationPanel'
 import type { SectionReturn } from './QuestionList'
+import { VerificationNote } from './Verification'
 
 /** Paths relative to this page (`…/assessment/:assessmentId/questions/:questionId`). */
 const OVERVIEW = '../../..'
@@ -161,6 +162,8 @@ function AssignedQuestionCard({ assigned }: { assigned: AssignedQuestion }) {
       {editable
         ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ answer, version })} saving={saving} onSaveStateChange={setSaveState} />
         : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
+      {/* The analyst answering the question sees a provider's result too, as the Designated Officer does (as#10). */}
+      <VerificationNote verification={question.verification} answer={question.answer} />
 
       <div className="flex justify-end">
         <Button disabled={saving} onClick={() => void navigate(TASKS, { relative: 'path' })}>Voltar às tarefas</Button>
@@ -211,6 +214,7 @@ function QuestionCard({ assessment, step, prev, next }: { assessment: Assessment
         ? <AnswerOptions question={question} save={(answer, version) => save.mutateAsync({ questionId: question.id, answer, version })} saving={saving} onSaveStateChange={setSaveState} />
         : <ReadOnlyAnswer answer={question.answer} answeredAt={question.answeredAt} />}
       <AnsweredBy subject={question.answer === null ? null : question.answeredBy} />
+      <VerificationNote verification={question.verification} answer={question.answer} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" disabled={!prev || saving} icon={<ArrowLeft className="size-4" aria-hidden />} onClick={() => prev && go(sibling(prev))}>Anterior</Button>

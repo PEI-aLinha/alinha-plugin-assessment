@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router'
 import { ChevronRight } from 'lucide-react'
 import { Badge, Checkbox } from '@alinha/ui'
 import { ANSWER_LABEL, type buildQuestionnaire } from '../questionnaire'
+import { VerificationBadge } from './Verification'
 
 const questionLink = (questionId: string) => `../../questions/${encodeURIComponent(questionId)}`
 
@@ -50,6 +51,7 @@ export function QuestionList({ label, steps, waitingOn, selection }: {
               <span className="block text-[0.75rem] font-bold uppercase tracking-wide text-muted">Pergunta {index + 1}{control.technical && ' · técnica'}</span>
               <span className="mt-0.5 block text-[0.9375rem] font-semibold text-ink">{question.text}</span>
             </span>
+            <VerificationBadge verification={question.verification} answer={question.answer} />
             {question.answer
               ? <Badge tone="signal">{ANSWER_LABEL[question.answer]}</Badge>
               : waiting

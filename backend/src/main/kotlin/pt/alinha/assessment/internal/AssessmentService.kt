@@ -20,6 +20,7 @@ import pt.alinha.assessment.internal.persistence.AnswerEntity
 import pt.alinha.assessment.internal.persistence.AnswerRepository
 import pt.alinha.assessment.internal.persistence.AssessmentEntity
 import pt.alinha.assessment.internal.persistence.AssessmentRepository
+import pt.alinha.assessment.internal.persistence.ProviderEvidenceRepository
 import pt.alinha.assessment.internal.persistence.ResultEntity
 import pt.alinha.assessment.internal.persistence.ResultRepository
 import pt.alinha.assessment.internal.persistence.StoredControl
@@ -67,6 +68,7 @@ class AssessmentService(
     private val correlation: CorrelationContext,
     private val events: ApplicationEventPublisher,
     private val roadmaps: RoadmapService,
+    private val evidence: ProviderEvidenceRepository,
     transactionManager: PlatformTransactionManager,
 ) {
     private val log = LoggerFactory.getLogger(AssessmentService::class.java)
@@ -351,6 +353,8 @@ class AssessmentService(
     private fun toDetail(assessment: AssessmentEntity): AssessmentDetail {
         val questionnaire = questionnaire(assessment)
         val saved = answers.findAllByAssessmentId(assessment.id).associateBy { it.questionId }
+        // Only this questionnaire's controls: evidence for a control of another catalogue version is not shown (as#10).
+        val evidenceByControl = evidence.findAllByControlIdIn(questionnaire.controls.map { it.id }).groupBy { it.controlId }
         val controls = questionnaire.controls.map { control ->
             ControlView(
                 id = control.id,
@@ -360,7 +364,9 @@ class AssessmentService(
                     questionnaire.catalogue.levels[questionnaire.catalogue.levelIndex(control.level)],
                 ),
                 technical = control.technical,
-                questions = control.questions.map { question -> question.toView(saved[question.id]) },
+                questions = control.questions.map { question ->
+                    question.toView(saved[question.id], evidenceByControl[control.id])
+                },
             )
         }
         return AssessmentDetail(
