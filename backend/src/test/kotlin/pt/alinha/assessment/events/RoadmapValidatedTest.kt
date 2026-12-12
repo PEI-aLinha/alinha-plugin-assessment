@@ -29,4 +29,14 @@ class RoadmapValidatedTest {
         assertThat(event.roadmapId).isEqualTo(roadmapId)
         assertThat(event.validatedBy).isEqualTo("consultant-sub")
     }
+
+    @Test
+    fun `says only whether a note came with the validation, never its text`() {
+        val tenant = TenantId(UUID.randomUUID())
+        val plain = RoadmapValidated(tenant, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "c")
+        val withNote = plain.copy(hasNote = true)
+
+        assertThat(plain.hasNote).isFalse()
+        assertThat(withNote.hasNote).isTrue()
+    }
 }

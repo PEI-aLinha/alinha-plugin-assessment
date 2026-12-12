@@ -56,6 +56,17 @@ describe('ResultsPage', () => {
     },
   )
 
+  it('shows the team message with the validated results, as plain text', async () => {
+    const base = fakeApi('validated')
+    const api = vi.fn(async (path: string) => path === '/assessment/roadmap'
+      ? { id: 'rm-1', assessmentId: ASSESSMENT_ID, framework: 'nis2-qnrcs', generatedAt: '2026-12-07T10:00:00Z', validated: true, actions: [], note: 'Veja <i>isto</i>' }
+      : base(path)) as unknown as PluginHost['api']
+    renderAt(RESULTS_URL, { host: { api } })
+
+    expect(await screen.findByRole('heading', { name: 'Mensagem da equipa' })).toBeInTheDocument()
+    expect(screen.getByText('Veja <i>isto</i>')).toBeInTheDocument()
+  })
+
   it("after validation it shows the engine's level against the target, each area's controls, and what is missing", async () => {
     renderAt(RESULTS_URL, { host: { api: fakeApi('validated') } })
 

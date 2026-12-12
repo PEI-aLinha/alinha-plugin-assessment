@@ -102,6 +102,9 @@ class RoadmapNotFoundException(val onWrite: Boolean = false) : RuntimeException(
 /** A proposed action's title is missing or not 5..1000 characters. */
 class InvalidProposalException : RuntimeException("Invalid proposed action")
 
+/** The consultant's note to the client is longer than [VALIDATION_NOTE_MAX] characters. */
+class InvalidValidationNoteException : RuntimeException("Invalid validation note")
+
 /**
  * AI suggestions are asked for only while the assessment is evaluated: after validation they can no longer change, and
  * before it there are no results to rank.

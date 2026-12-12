@@ -68,6 +68,32 @@ describe('ReviewPage', () => {
     await vi.waitFor(() => expect(asked(api, validatePath(ASSESSMENT_ID))).toBe(true))
   })
 
+  it('sends the trimmed message for the client with the validation, and nothing when it is blank', async () => {
+    const api = fakeApi(['evaluated'], [])
+    renderAt(REVIEW_URL, { host: { api } })
+
+    fireEvent.change(await screen.findByLabelText('Mensagem para o cliente (opcional)'), { target: { value: '  Falamos na terça.  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Validar avaliação e plano' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sim, validar' }))
+
+    await vi.waitFor(() => expect(asked(api, validatePath(ASSESSMENT_ID))).toBe(true))
+    const call = api.mock.calls.find(([path]) => path === validatePath(ASSESSMENT_ID))!
+    expect(JSON.parse((call[1] as { body: string }).body)).toEqual({ note: 'Falamos na terça.' })
+  })
+
+  it('sends no body when the message is blank', async () => {
+    const api = fakeApi(['evaluated'], [])
+    renderAt(REVIEW_URL, { host: { api } })
+
+    fireEvent.change(await screen.findByLabelText('Mensagem para o cliente (opcional)'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Validar avaliação e plano' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sim, validar' }))
+
+    await vi.waitFor(() => expect(asked(api, validatePath(ASSESSMENT_ID))).toBe(true))
+    const call = api.mock.calls.find(([path]) => path === validatePath(ASSESSMENT_ID))!
+    expect((call[1] as { body?: string } | undefined)?.body).toBeUndefined()
+  })
+
   it('without an evaluated one it shows the latest validated one, closed', async () => {
     renderAt(REVIEW_URL, { host: { api: fakeApi(['validated']) } })
 

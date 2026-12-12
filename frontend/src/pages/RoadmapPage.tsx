@@ -4,6 +4,7 @@ import { ApiError, formatDate, useHost } from '@alinha/plugin-sdk'
 import { Badge, Card, EmptyState, ErrorState, PageHeader, SkeletonRows } from '@alinha/ui'
 import { inOrder, OWNER_LABEL, PRIORITY_LABEL, ROADMAP_NOT_FOUND, ROADMAP_UNDER_REVIEW, type Roadmap, type RoadmapAction } from '../roadmap'
 import { TalkToTeam } from '../components/TalkToTeam'
+import { TeamMessage } from '../components/TeamMessage'
 import { useRoadmap } from '../roadmapQueries'
 
 const problemCode = (error: unknown) => (error instanceof ApiError ? error.problem?.code : undefined)
@@ -45,6 +46,7 @@ function RoadmapView({ roadmap, canValidate }: { roadmap: Roadmap; canValidate: 
         </p>
       )}
       {roadmap.validated && <p className="text-sm text-ink-soft">Roadmap validado pela equipa de consultoria.</p>}
+      {roadmap.validated && <TeamMessage note={roadmap.note} />}
       <ActionList actions={roadmap.actions} />
     </div>
   )

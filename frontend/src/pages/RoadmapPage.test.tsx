@@ -63,6 +63,24 @@ describe('RoadmapPage', () => {
     expect(screen.queryByRole('button', { name: 'Validar avaliação e plano' })).not.toBeInTheDocument()
   })
 
+  it('shows the team message as plain text, never as markup or a link', async () => {
+    const note = 'Olá <b>equipa</b>\n[clique](http://evil.example)'
+    renderAt(ROADMAP_URL, { host: { api: fakeApi(() => roadmap({ validated: true, note })), can: () => false } })
+
+    expect(await screen.findByRole('heading', { name: 'Mensagem da equipa' })).toBeInTheDocument()
+    const text = screen.getByText(/Olá <b>equipa<\/b>/)
+    expect(text.textContent).toBe(note)
+    expect(text.querySelector('b, a')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'clique' })).toBeNull()
+  })
+
+  it('has no team message section when the consultant left none', async () => {
+    renderAt(ROADMAP_URL, { host: { api: fakeApi(() => roadmap({ validated: true, note: null })), can: () => false } })
+
+    await screen.findByRole('list', { name: 'Ações do roadmap' })
+    expect(screen.queryByRole('heading', { name: 'Mensagem da equipa' })).toBeNull()
+  })
+
   it('after validation the client sees the validated roadmap, without the validate button', async () => {
     renderAt(ROADMAP_URL, { host: { api: fakeApi(() => roadmap({ validated: true })), can: () => false } })
 

@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { errorMessage } from '@alinha/plugin-sdk'
-import { Button, Card, Modal } from '@alinha/ui'
-import type { Roadmap } from '../roadmap'
+import { Button, Card, Modal, TextArea } from '@alinha/ui'
+import { NOTE_MAX_LENGTH, type Roadmap } from '../roadmap'
 import { useValidateRoadmap } from '../roadmapQueries'
 
 /**
@@ -12,7 +12,10 @@ import { useValidateRoadmap } from '../roadmapQueries'
 export function ValidationCard({ roadmap }: { roadmap: Roadmap }) {
   const [confirming, setConfirming] = useState(false)
   const validate = useValidateRoadmap(roadmap.assessmentId)
-  const confirm = () => validate.mutate(undefined, { onSuccess: () => setConfirming(false) })
+  const [note, setNote] = useState('')
+  const trimmed = note.trim()
+  const confirm = () =>
+    validate.mutate(trimmed ? { note: trimmed } : undefined, { onSuccess: () => setConfirming(false) })
 
   return (
     <Card className="flex flex-col gap-3">
@@ -22,6 +25,13 @@ export function ValidationCard({ roadmap }: { roadmap: Roadmap }) {
           ? 'Não há medidas em falta. Confirme as respostas e valide: só então o cliente vê os resultados.'
           : 'Depois de rever os resultados, as respostas, o plano e as sugestões da IA, valide: só então o cliente vê os resultados e o plano.'}
       </p>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="validation-note" className="text-sm font-semibold text-ink-soft">
+          Mensagem para o cliente (opcional)
+        </label>
+        <TextArea id="validation-note" value={note} maxLength={NOTE_MAX_LENGTH} onChange={(e) => setNote(e.target.value)} />
+        <p className="text-sm text-muted">O cliente lê-a junto com o plano, como texto simples.</p>
+      </div>
       <div>
         <Button icon={<CheckCircle2 className="size-4" aria-hidden />} onClick={() => setConfirming(true)}>
           Validar avaliação e plano

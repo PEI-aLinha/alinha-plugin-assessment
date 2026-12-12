@@ -7,6 +7,9 @@ export const ROADMAP_PATH = '/assessment/roadmap'
 export const ROADMAP_KEY = ['assessment', 'roadmap'] as const
 export const validatePath = (assessmentId: string) => `/assessment/assessments/${assessmentId}/validate`
 
+/** Longest message the consultant can leave for the client (the backend's limit). */
+export const NOTE_MAX_LENGTH = 1000
+
 /** The client's people asked before the consultant validated it (409). */
 export const ROADMAP_UNDER_REVIEW = 'ROADMAP_UNDER_REVIEW'
 /** No roadmap yet: the assessment was not submitted (404). */
@@ -30,6 +33,8 @@ export interface Roadmap {
   framework: string
   generatedAt: string
   validated?: boolean
+  /** The consultant's message to the client, once validated. Untrusted: shown as plain text only. */
+  note?: string | null
   actions: RoadmapAction[]
 }
 
