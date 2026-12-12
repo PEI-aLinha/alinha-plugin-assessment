@@ -54,4 +54,6 @@ data class RoadmapValidated(
     val roadmapId: UUID,
     val validatedBy: String,
     override val occurredAt: Instant = Instant.now(),
+    /** The consultant left a message for the client; its text is never in the event. */
+    val hasNote: Boolean = false,
 ) : DomainEvent

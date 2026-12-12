@@ -1,6 +1,7 @@
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
+import { ACTIVE_HANDOFF_PATH, conversationPath, replyPath } from '../handoff'
 import { ASSESSMENTS_PATH, type AssessmentStatus } from '../api'
 import { aiSuggestionsPath } from '../aiSuggestions'
 import { ASSESSMENT_ID, aiSuggestionsReady, assessmentDetail, assessmentPage, assessmentResults } from '../test/fixtures'
@@ -11,11 +12,22 @@ const OLDER_ID = '9e9e9e9e-0000-4000-8000-000000000009'
 
 const action = { id: 'a-1', controlId: 'CTRL-A', title: 'Fazer cópias de segurança', priority: 'high', owner: 'responsible', dueOn: null, baseRank: 1, rank: 1, proposed: false }
 
-function fakeApi(statuses: AssessmentStatus[], actions: unknown[] = [action]) {
+const CONVERSATION_ID = 'c0ffee00-0000-4000-8000-000000000001'
+const conversation = (extra: unknown[] = []) => ({
+  id: CONVERSATION_ID, status: 'handed_off', messages: [
+    { id: 'm1', role: 'user', text: 'Não percebo a medida de cópias', createdAt: '2026-12-10T10:00:00Z' },
+    ...extra,
+  ],
+})
+
+function fakeApi(statuses: AssessmentStatus[], actions: unknown[] = [action], handoff = false) {
   // The list is newest first; the first one has ASSESSMENT_ID, the others get other ids.
   const items = statuses.map((status, i) => assessmentDetail({ status, id: i === 0 ? ASSESSMENT_ID : `${OLDER_ID.slice(0, -1)}${i}` }))
   return vi.fn(async (path: string) => {
     if (path === ASSESSMENTS_PATH) return assessmentPage(items)
+    if (path === ACTIVE_HANDOFF_PATH) return handoff ? { conversationId: CONVERSATION_ID, reason: 'requested', handedOffAt: '2026-12-10T10:00:00Z' } : undefined
+    if (path === conversationPath(CONVERSATION_ID)) return conversation()
+    if (path === replyPath(CONVERSATION_ID)) return conversation([{ id: 'm2', role: 'consultant', text: 'Já lhe explico', createdAt: '2026-12-10T11:00:00Z' }])
     if (path.endsWith('/ai-suggestions')) return aiSuggestionsReady
     if (path.endsWith('/results')) return assessmentResults()
     if (path === ROADMAP_PATH) {
@@ -49,9 +61,37 @@ describe('ReviewPage', () => {
     const button = await screen.findByRole('button', { name: 'Validar avaliação e plano' })
     expect(screen.queryByRole('heading', { name: 'Sugestões da IA' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Respostas do cliente' })).toBeInTheDocument()
-    button.click()
+    fireEvent.click(button)
+    expect(asked(api, validatePath(ASSESSMENT_ID))).toBe(false)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sim, validar' }))
 
     await vi.waitFor(() => expect(asked(api, validatePath(ASSESSMENT_ID))).toBe(true))
+  })
+
+  it('sends the trimmed message for the client with the validation, and nothing when it is blank', async () => {
+    const api = fakeApi(['evaluated'], [])
+    renderAt(REVIEW_URL, { host: { api } })
+
+    fireEvent.change(await screen.findByLabelText('Mensagem para o cliente (opcional)'), { target: { value: '  Falamos na terça.  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Validar avaliação e plano' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sim, validar' }))
+
+    await vi.waitFor(() => expect(asked(api, validatePath(ASSESSMENT_ID))).toBe(true))
+    const call = api.mock.calls.find(([path]) => path === validatePath(ASSESSMENT_ID))!
+    expect(JSON.parse((call[1] as { body: string }).body)).toEqual({ note: 'Falamos na terça.' })
+  })
+
+  it('sends no body when the message is blank', async () => {
+    const api = fakeApi(['evaluated'], [])
+    renderAt(REVIEW_URL, { host: { api } })
+
+    fireEvent.change(await screen.findByLabelText('Mensagem para o cliente (opcional)'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Validar avaliação e plano' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Sim, validar' }))
+
+    await vi.waitFor(() => expect(asked(api, validatePath(ASSESSMENT_ID))).toBe(true))
+    const call = api.mock.calls.find(([path]) => path === validatePath(ASSESSMENT_ID))!
+    expect((call[1] as { body?: string } | undefined)?.body).toBeUndefined()
   })
 
   it('without an evaluated one it shows the latest validated one, closed', async () => {
@@ -74,5 +114,26 @@ describe('ReviewPage', () => {
     renderAt(REVIEW_URL, { host: { api } })
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
+  })
+
+  it('without a handed-off conversation it says so and offers no reply box', async () => {
+    renderAt(REVIEW_URL, { host: { api: fakeApi(['evaluated']) } })
+
+    expect(await screen.findByRole('heading', { name: 'Conversa com o cliente' })).toBeInTheDocument()
+    expect(await screen.findByText(/não pediu para falar com a equipa/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar ao cliente' })).not.toBeInTheDocument()
+  })
+
+  it("shows the client's conversation and sends the consultant's reply", async () => {
+    const api = fakeApi(['evaluated'], [action], true)
+    renderAt(REVIEW_URL, { host: { api } })
+
+    expect(await screen.findByText('Não percebo a medida de cópias')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('A sua resposta ao cliente'), { target: { value: 'Já lhe explico' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar ao cliente' }))
+
+    expect(await screen.findByText('Já lhe explico', { selector: 'p' })).toBeInTheDocument()
+    const call = api.mock.calls.find(([path]) => path === replyPath(CONVERSATION_ID))
+    expect(JSON.parse((call?.[1] as RequestInit).body as string)).toEqual({ text: 'Já lhe explico' })
   })
 })

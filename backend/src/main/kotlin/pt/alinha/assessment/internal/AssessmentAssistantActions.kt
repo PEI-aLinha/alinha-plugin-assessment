@@ -20,13 +20,13 @@ import pt.alinha.core.aigateway.AssistantRequestSpec
  * unknown assessment is a 404 `ASSESSMENT_NOT_FOUND` (a malformed id a 400).
  *
  * Deliberately not here: answering a question, because the answers are the Compliance Engine's input and the model must
- * not propose them (RNF05); validating results or the roadmap, which stay a consultant's own step (RNF12); and a
+ * not propose them (RNF05); validating results or the roadmap (the AI only drafts a suggested order), which stay a consultant's own step (RNF12); and a
  * navigation to one assessment's page, because the core's `navigate` actions take a closed list of pages, not ids.
  * The shared `open-page` already opens `assessment` and `assessment/results`.
  */
 @Component
 class AssessmentAssistantActions : AssistantActionProvider {
-    override fun actions(): List<AssistantActionSpec> = listOf(submitAssessment())
+    override fun actions(): List<AssistantActionSpec> = listOf(submitAssessment(), requestAiRoadmap())
 
     private fun submitAssessment() = AssistantActionSpec(
         id = SUBMIT_ASSESSMENT,
@@ -47,6 +47,31 @@ class AssessmentAssistantActions : AssistantActionProvider {
         summary = "Submeter a avaliação em curso para análise do consultor. Depois de submetida, já não pode alterar as respostas.",
     )
 
+    /**
+     * Asks the AI for its suggested order of the roadmap («Pedir sugestões à IA», FR21/FR22): the same endpoint as the
+     * button on «Revisão», so it asks once, stores a draft and the consultant still accepts or rejects each item. It
+     * only proposes a draft: validating stays a click of the consultant's (RNF12). Only a consultant holds
+     * `assessment:review`, so the assistant offers it to nobody else.
+     */
+    private fun requestAiRoadmap() = AssistantActionSpec(
+        id = REQUEST_AI_ROADMAP,
+        kind = AssistantActionKind.WRITE,
+        label = "Pedir sugestões da IA para o plano",
+        description = "Asks the AI for a suggested order of the open assessment's roadmap, as a draft the consultant " +
+            "accepts or rejects item by item. It never validates anything. Propose it only when the consultant asks " +
+            "for the AI's suggestions. Copy assessmentId exactly from the context facts.",
+        permission = permission(AssessmentPlugin.REVIEW),
+        request = AssistantRequestSpec("POST", "/assessment/assessments/{assessmentId}/ai-suggestions"),
+        params = listOf(
+            AssistantParamSpec(
+                name = "assessmentId", type = AssistantParamType.STRING, required = true, maxLength = UUID_LENGTH,
+                label = "Avaliação (identificador)",
+                description = "Id of the assessment under review, copied exactly from the context facts",
+            ),
+        ),
+        summary = "Pedir à IA uma ordem sugerida para o plano da avaliação. É só uma proposta: decide o consultor.",
+    )
+
     private fun permission(permission: String): AssistantPermissionSpec {
         val (resource, action) = permission.split(':')
         return AssistantPermissionSpec(resource, action)
@@ -54,6 +79,7 @@ class AssessmentAssistantActions : AssistantActionProvider {
 
     companion object {
         const val SUBMIT_ASSESSMENT = "submit-assessment"
+        const val REQUEST_AI_ROADMAP = "request-ai-roadmap"
         private const val UUID_LENGTH = 36
     }
 }

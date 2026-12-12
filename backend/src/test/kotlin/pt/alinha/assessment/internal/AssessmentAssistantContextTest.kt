@@ -178,6 +178,9 @@ class AssessmentAssistantContextTest {
         assertThat(consultant.valueOf("Roteiro")).isEqualTo("por validar (2 ações)")
         assertThat(consultant.filter { it.label.startsWith("Ação ") }).hasSize(2)
         assertThat(consultant.filter { it.label.startsWith("CTRL-") }).hasSize(2)
+        // The id `request-ai-roadmap` copies: only for who reviews.
+        assertThat(consultant.valueOf("Avaliação em revisão (id)")).matches("id=[0-9a-f-]{36}; NIS2 test catalogue v2")
+        assertThat(client.map { it.label }).doesNotContain("Avaliação em revisão (id)")
     }
 
     @Test

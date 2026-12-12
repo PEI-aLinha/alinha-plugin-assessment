@@ -39,25 +39,21 @@ describe('RoadmapPage', () => {
     expect(screen.queryByText(/Ordem proposta pela IA|segundo a IA|Gerado por IA|Proposta pela IA/)).toBeNull()
   })
 
-  it('the consultant is pointed to the AI suggestions on «Revisão» and validates the roadmap', async () => {
+  it('the consultant has no validate button here: they are pointed to «Revisão»', async () => {
     const api = fakeApi(() => roadmap())
     renderAt(ROADMAP_URL, { host: { api } })
 
-    expect(await screen.findByText(/Reveja a avaliação e as sugestões da IA/)).toBeInTheDocument()
-    const button = screen.getByRole('button', { name: 'Validar avaliação e plano' })
-    button.click()
-
-    await vi.waitFor(() => expect(api.mock.calls.some(([path]) => path === validatePath(ASSESSMENT))).toBe(true))
+    expect(await screen.findByRole('link', { name: 'Revisão' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Validar avaliação e plano' })).not.toBeInTheDocument()
+    expect(api.mock.calls.some(([path]) => path === validatePath(ASSESSMENT))).toBe(false)
   })
 
-  it('with no actions (every control met) the consultant can still validate', async () => {
-    const api = fakeApi(() => roadmap({ actions: [] }))
-    renderAt(ROADMAP_URL, { host: { api } })
+  it('shows the owner and the due date of an action when it has them', async () => {
+    const withDue = { ...action('a-1', 'Fazer cópias de segurança', 1), owner: 'technical', dueOn: '2027-01-31' }
+    renderAt(ROADMAP_URL, { host: { api: fakeApi(() => roadmap({ validated: true, actions: [withDue] })), can: () => false } })
 
-    expect(await screen.findByText(/Não há ações/)).toBeInTheDocument()
-    screen.getByRole('button', { name: 'Validar avaliação e plano' }).click()
-
-    await vi.waitFor(() => expect(api.mock.calls.some(([path]) => path === validatePath(ASSESSMENT))).toBe(true))
+    expect(await screen.findByText(/Responsável: Equipa técnica/)).toBeInTheDocument()
+    expect(screen.getByText(/Prazo: 31\/01\/2027/)).toBeInTheDocument()
   })
 
   it('without the review permission there is no validate button', async () => {
@@ -65,6 +61,24 @@ describe('RoadmapPage', () => {
 
     expect(await screen.findByRole('list', { name: 'Ações do roadmap' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Validar avaliação e plano' })).not.toBeInTheDocument()
+  })
+
+  it('shows the team message as plain text, never as markup or a link', async () => {
+    const note = 'Olá <b>equipa</b>\n[clique](http://evil.example)'
+    renderAt(ROADMAP_URL, { host: { api: fakeApi(() => roadmap({ validated: true, note })), can: () => false } })
+
+    expect(await screen.findByRole('heading', { name: 'Mensagem da equipa' })).toBeInTheDocument()
+    const text = screen.getByText(/Olá <b>equipa<\/b>/)
+    expect(text.textContent).toBe(note)
+    expect(text.querySelector('b, a')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'clique' })).toBeNull()
+  })
+
+  it('has no team message section when the consultant left none', async () => {
+    renderAt(ROADMAP_URL, { host: { api: fakeApi(() => roadmap({ validated: true, note: null })), can: () => false } })
+
+    await screen.findByRole('list', { name: 'Ações do roadmap' })
+    expect(screen.queryByRole('heading', { name: 'Mensagem da equipa' })).toBeNull()
   })
 
   it('after validation the client sees the validated roadmap, without the validate button', async () => {
@@ -83,5 +97,6 @@ describe('RoadmapPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Em revisão' })).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Ações do roadmap' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Falar com a equipa' })).toHaveAttribute('href', '/org/comp-agueda/assistant')
   })
 })

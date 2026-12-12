@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { TalkToTeam } from '../components/TalkToTeam'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, useUserNames, type PluginHost } from '@alinha/plugin-sdk'
-import { AIBadge, AnswerSources, AskConsultant, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
+import { AIBadge, AnswerSources, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
@@ -467,8 +468,8 @@ function AiExplanation({ question, ask }: { question: string; ask: (text: string
             <AIBadge kind="info" />
             <Markdown text={answer.text} />
             <AnswerSources sources={answer.sources} />
-            {/* FR21: the consultant one click away, with the question on screen rather than the prompt around it. */}
-            <AskConsultant email={answer.consultantEmail} question={question} />
+            {/* FR21: the team is reached in the chat, never by e-mail (ADR 0025). */}
+            <TalkToTeam />
           </>
         )}
       </div>

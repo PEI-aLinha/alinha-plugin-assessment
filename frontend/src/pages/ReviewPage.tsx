@@ -3,10 +3,12 @@ import { Card, EmptyState, ErrorState, PageHeader, SkeletonRows } from '@alinha/
 import { FRAMEWORK } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
 import { AiSuggestionsPanel } from '../components/AiSuggestionsPanel'
+import { ClientConversation } from '../components/ClientConversation'
 import { ClientAnswers } from '../components/ClientAnswers'
+import { ValidationCard } from '../components/ValidationCard'
 import { useRoadmap } from '../roadmapQueries'
 import { Results } from './ResultsPage'
-import { ActionList, ValidateBar } from './RoadmapPage'
+import { ActionList } from './RoadmapPage'
 
 const header = (
   <PageHeader title="Revisão" subtitle="Veja os resultados, as respostas e o plano do cliente e valide a avaliação." />
@@ -71,8 +73,10 @@ function Review({ assessmentId, validated }: { assessmentId: string; validated: 
         <AiSuggestionsPanel assessmentId={assessmentId} validated={validated} />
       )}
 
+      <ClientConversation />
+
       {validated && <Card><p className="text-sm font-semibold">Avaliação validada. O cliente já vê os resultados e o plano.</p></Card>}
-      {!validated && plan && <ValidateBar roadmap={plan} />}
+      {!validated && plan && <ValidationCard roadmap={plan} />}
     </div>
   )
 }

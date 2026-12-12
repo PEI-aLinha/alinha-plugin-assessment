@@ -53,7 +53,6 @@ const assistantAnswer = (): AssistantAnswer => ({
   notAnswered: false,
   aiGenerated: true,
   generatedAt: '2026-12-02T10:00:00Z',
-  consultantEmail: 'consultor@exemplo.pt',
 })
 
 const putCalls = (fn: ReturnType<typeof vi.fn>) =>
@@ -94,8 +93,7 @@ describe('QuestionPage', () => {
     expect(sent).toMatch(/^Explica em linguagem simples/)
     // The question on screen goes once: the typed path's addition is not appended to the explanation.
     expect(sent.match(/«/g)).toHaveLength(1)
-    expect(screen.getByRole('link', { name: 'Falar com a equipa de consultoria' }))
-      .toHaveAttribute('href', expect.stringContaining('mailto:consultor@exemplo.pt'))
+    expect(screen.queryByRole('link', { name: /mailto|e-mail/i })).not.toBeInTheDocument()
     expect(putCalls(fn)).toEqual([])
   })
 

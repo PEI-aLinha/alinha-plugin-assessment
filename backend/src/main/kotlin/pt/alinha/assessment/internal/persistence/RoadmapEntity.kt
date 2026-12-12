@@ -23,7 +23,11 @@ class RoadmapEntity(
     @Column(name = "assessment_id", updatable = false) val assessmentId: UUID,
     @Column(name = "rules_version", updatable = false) val rulesVersion: String,
     @Column(name = "generated_at", updatable = false) val generatedAt: Instant,
-) : TenantOwnedEntity()
+) : TenantOwnedEntity() {
+    /** The consultant's plain-text message to the client, set once when the plan is validated; untrusted text. */
+    @Column(name = "validation_note")
+    var validationNote: String? = null
+}
 
 /** One action of a [RoadmapEntity]. */
 @Entity
