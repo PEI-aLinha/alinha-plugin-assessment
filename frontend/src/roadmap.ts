@@ -81,8 +81,3 @@ export const PRIORITY_LABEL: Record<RoadmapAction['priority'], string> = {
   medium: 'Prioridade média',
   low: 'Prioridade baixa',
 }
-
-export const OWNER_LABEL: Record<string, string> = {
-  responsible: 'Responsável pela organização',
-  technical: 'Equipa técnica',
-}

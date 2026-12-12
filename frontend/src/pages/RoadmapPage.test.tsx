@@ -56,8 +56,8 @@ describe('RoadmapPage', () => {
     const withDue = { ...action('a-1', 'Fazer cópias de segurança', 1), owner: 'technical', dueOn: '2027-01-31' }
     renderAt(ROADMAP_URL, { host: { api: fakeApi(() => roadmap({ validated: true, actions: [withDue] })), can: () => false } })
 
-    expect(await screen.findByText(/Responsável: Equipa técnica/)).toBeInTheDocument()
-    expect(screen.getByText(/Prazo: 31\/01\/2027/)).toBeInTheDocument()
+    expect(await screen.findByText('Equipa técnica')).toBeInTheDocument()
+    expect(screen.getByText('31/01/2027')).toBeInTheDocument()
   })
 
   it('without the review permission there is no validate button', async () => {
