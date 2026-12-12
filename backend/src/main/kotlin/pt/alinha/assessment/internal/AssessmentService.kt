@@ -240,6 +240,7 @@ class AssessmentService(
                 coverage = evaluation.coverage,
                 openGaps = evaluation.gaps.size,
                 engineVersion = evaluation.engineVersion,
+                evaluatedControls = evaluation.controls.size,
             ),
         )
         return toSummary(assessment, progress)

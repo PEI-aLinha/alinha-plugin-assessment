@@ -26,6 +26,8 @@ data class AssessmentSubmitted(
  * evaluation, so a read model can copy them from the event: a replay then rebuilds them, and an event delivered late
  * never takes a newer evaluation's figures (dashboard-reports#26). Counts and a share only, no personal data. Added
  * after the event was first published, so they default to null for anyone who builds the event without them.
+ * [evaluatedControls] is how many controls the engine evaluated, the denominator of [coverage] and of [openGaps]
+ * ("N of M controls"); null when the publisher does not say.
  */
 data class AssessmentEvaluated(
     override val tenantId: TenantId,
@@ -37,6 +39,7 @@ data class AssessmentEvaluated(
     val coverage: Double? = null,
     val openGaps: Int? = null,
     val engineVersion: String? = null,
+    val evaluatedControls: Int? = null,
 ) : DomainEvent
 
 /**

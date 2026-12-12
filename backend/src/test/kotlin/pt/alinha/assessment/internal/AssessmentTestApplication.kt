@@ -73,6 +73,7 @@ import tools.jackson.databind.json.JsonMapper
     AiSuggestionService::class, AiSuggestionController::class,
     ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
     LiveStateService::class, LiveStateScheduler::class, RoadmapProgressService::class, AiTenantContext::class, CurrentEvidence::class,
+    RoadmapDeadlinesService::class,
 )
 class AssessmentTestApplication {
     @Bean
@@ -115,14 +116,17 @@ class AssessmentTestApplication {
 }
 
 object AssessmentDatabase {
-    val postgres: PostgreSQLContainer = PostgreSQLContainer("postgres:17").apply { start() }
+    // max_connections raised above the default 100: every test class has its own context and pool (see register), and the
+    // number of classes keeps growing.
+    val postgres: PostgreSQLContainer =
+        PostgreSQLContainer("postgres:17").withCommand("postgres", "-c", "max_connections=300").apply { start() }
 
     fun register(registry: DynamicPropertyRegistry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl)
         registry.add("spring.datasource.username", postgres::getUsername)
         registry.add("spring.datasource.password", postgres::getPassword)
         // Each test class registers these properties itself, so each gets its own context and connection pool, all on
-        // this one container (max_connections 100): a small pool keeps every class under that limit.
+        // this one container (max_connections 300, see above): a small pool keeps every class well under that limit.
         registry.add("spring.datasource.hikari.maximum-pool-size") { "4" }
         registry.add("spring.jpa.hibernate.ddl-auto") { "validate" }
         // As in the application: a session opened before the tenant is known would keep "no tenant".
