@@ -6,6 +6,7 @@ import { AIBadge, AnswerSources, AskConsultant, Badge, Button, Card, EmptyState,
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
+import { useRefetchOnWindowFocus } from '../refetchOnWindowFocus'
 import { DelegationPanel } from './DelegationPanel'
 import type { SectionReturn } from './QuestionList'
 import { VerificationNote } from './Verification'
@@ -41,6 +42,8 @@ function AssessmentQuestion() {
   const { assessmentId = '', questionId = '' } = useParams()
   const { api, can } = useHost()
   const detail = useAssessmentDetail(assessmentId)
+  // Back to this window: show what other tabs or people answered meanwhile (a stale page would keep its own answer).
+  useRefetchOnWindowFocus(detail.refetch)
   const back = <BackLink to={OVERVIEW} prefix="Voltar à" label="Avaliação" />
 
   if (detail.isError) return <>{back}<ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></>
@@ -132,6 +135,7 @@ function withQuestion(typed: string, question: string) {
 function AssignedQuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const assigned = useAssignedQuestion(assessmentId, questionId)
+  useRefetchOnWindowFocus(assigned.refetch)
   const { api, can } = useHost()
   const back = (
     <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
