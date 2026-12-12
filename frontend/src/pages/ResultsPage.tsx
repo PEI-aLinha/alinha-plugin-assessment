@@ -4,6 +4,9 @@ import { formatPercent } from '@alinha/plugin-sdk'
 import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, SkeletonRows, StatCard } from '@alinha/ui'
 import { FRAMEWORK, type AssessmentDetail } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
+import { TalkToTeam } from '../components/TalkToTeam'
+import { TeamMessage } from '../components/TeamMessage'
+import { useRoadmap } from '../roadmapQueries'
 import { ApprovedAiPriorities } from '../components/ApprovedAiPriorities'
 import { buildResults, levelLabel, STATUS_LABEL, type AssessmentResults } from '../results'
 
@@ -49,7 +52,7 @@ export function ResultsPage() {
     return (
       <>
         {header}
-        <EmptyState icon={<Hourglass className="size-5" aria-hidden />} title="Em revisão">
+        <EmptyState icon={<Hourglass className="size-5" aria-hidden />} title="Em revisão" action={<TalkToTeam />}>
           A avaliação foi submetida e os resultados e o plano de ação estão a ser revistos. Não precisa de fazer nada:
           os resultados aparecem aqui depois de serem validados.
         </EmptyState>
@@ -63,6 +66,7 @@ export function ResultsPage() {
   return (
     <>
       {header}
+      <ValidatedNote assessmentId={current.id} />
       <Results assessment={detail.data} results={results.data} />
       <div className="mt-6 max-w-[960px]"><ApprovedAiPriorities assessmentId={current.id} /></div>
     </>
@@ -139,4 +143,12 @@ export function Results({ assessment, results }: { assessment: AssessmentDetail 
       </section>
     </div>
   )
+}
+
+/** The team's message, when the current roadmap is the one of these results. The results never wait for it. */
+function ValidatedNote({ assessmentId }: { assessmentId: string }) {
+  const roadmap = useRoadmap()
+  // A roadmap that failed to load shows nothing: the note is an extra, and the error is not worth hiding results for.
+  if (roadmap.isError || roadmap.data?.assessmentId !== assessmentId) return null
+  return <div className="mb-6"><TeamMessage note={roadmap.data.note} /></div>
 }

@@ -235,18 +235,27 @@ class AssessmentService(
      * The consultant validates the results and the roadmap (assessment#8, FR11/FR14): evaluated -> validated, once.
      * Audited with the consultant as actor and the roadmap id only (RNF04), and published as [RoadmapValidated] so the
      * client is told. [validatedBy] is the token's subject, the same id the audit trail records. The row lock makes a
-     * second, concurrent validation wait and then fail on the status.
+     * second, concurrent validation wait and then fail on the status. The optional [note] to the client is trimmed
+     * (blank = none) and stored with the roadmap; audit and event say only whether there is one.
      */
     @Transactional
-    fun validate(id: UUID, validatedBy: String): AssessmentSummary {
+    fun validate(id: UUID, validatedBy: String, note: String? = null): AssessmentSummary {
+        val text = note?.trim()?.ifEmpty { null }
+        if (text != null && text.length > VALIDATION_NOTE_MAX) throw InvalidValidationNoteException()
         val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
         if (assessment.status != AssessmentStatus.EVALUATED) throw AssessmentNotValidatableException(assessment.status)
         val roadmap = roadmaps.plannedFor(id) ?: throw RoadmapNotPlannedException()
 
         val now = now()
         assessment.moveTo(AssessmentStatus.VALIDATED, now)
-        audit.record("assessment.validate", ENTITY_TYPE, id.toString(), mapOf("roadmapId" to roadmap.id.toString()))
-        events.publishEvent(RoadmapValidated(tenants.current(), correlation.current(), id, roadmap.id, validatedBy, now))
+        roadmap.validationNote = text
+        audit.record(
+            "assessment.validate", ENTITY_TYPE, id.toString(),
+            mapOf("roadmapId" to roadmap.id.toString(), "hasNote" to (text != null)),
+        )
+        events.publishEvent(
+            RoadmapValidated(tenants.current(), correlation.current(), id, roadmap.id, validatedBy, now, hasNote = text != null),
+        )
         val questionnaire = questionnaire(assessment)
         return toSummary(assessment, progress(answers.findAllByAssessmentId(id).map { it.questionId }, questionnaire))
     }

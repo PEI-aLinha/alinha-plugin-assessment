@@ -31,6 +31,8 @@ import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
 import java.util.UUID
 
+/** Longest note the consultant can leave for the client when validating. */
+const val VALIDATION_NOTE_MAX = 1000
 const val PROPOSAL_TITLE_MIN = 5
 const val PROPOSAL_TITLE_MAX = 1000
 
@@ -259,6 +261,7 @@ class RoadmapReader(
             rankingVersion = signals.rankingVersion,
             rankingApplied = signals.rankingVersion == RoadmapRanking.VERSION,
             validated = validated,
+            note = roadmap.validationNote.takeIf { validated },
             actions = ranked.map { byId.getValue(it.id).toView(it.baseRank, it.rank, it.linkedRisks) },
         )
     }
@@ -319,6 +322,8 @@ data class RoadmapView(
      * AI's suggested order is not here: it is the consultant's AI suggestions (`/ai-suggestions`).
      */
     val validated: Boolean = false,
+    /** The consultant's message to the client, once validated: untrusted plain text, to be shown as text only. */
+    val note: String? = null,
 )
 
 /** `RoadmapAction` in the contract. */

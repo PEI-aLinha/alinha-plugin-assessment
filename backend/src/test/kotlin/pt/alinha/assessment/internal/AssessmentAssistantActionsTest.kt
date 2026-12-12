@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import pt.alinha.assessment.AssessmentPlugin
+import pt.alinha.assessment.internal.web.AiSuggestionController
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.core.access.RequiresPermission
 import pt.alinha.core.aigateway.AssistantActionKind
@@ -22,9 +23,11 @@ class AssessmentAssistantActionsTest {
     /** The `/api` prefix is the shell's: a spec's path is relative to it. */
     private data class Endpoint(val method: Method, val verb: String, val path: String, val permission: String)
 
-    private val endpoints: List<Endpoint> = AssessmentController::class.java.methods.mapNotNull { method ->
+    private val controllers = listOf(AssessmentController::class.java, AiSuggestionController::class.java)
+
+    private val endpoints: List<Endpoint> = controllers.flatMap { controller -> controller.methods.mapNotNull { method ->
         val required = method.getAnnotation(RequiresPermission::class.java) ?: return@mapNotNull null
-        val base = AssessmentController::class.java.getAnnotation(RequestMapping::class.java).value.single().removePrefix("/api")
+        val base = controller.getAnnotation(RequestMapping::class.java).value.single().removePrefix("/api")
         val (verb, path) = listOf(
             method.getAnnotation(GetMapping::class.java)?.let { "GET" to it.value.single() },
             method.getAnnotation(PostMapping::class.java)?.let { "POST" to it.value.single() },
@@ -33,11 +36,11 @@ class AssessmentAssistantActionsTest {
             method.getAnnotation(DeleteMapping::class.java)?.let { "DELETE" to it.value.single() },
         ).firstNotNullOfOrNull { it } ?: return@mapNotNull null
         Endpoint(method, verb, base + path, "${required.resource}:${required.action}")
-    }
+    } }
 
     @Test
-    fun `the only action is submit-assessment, a write, never an answer (RNF05)`() {
-        assertThat(specs.map { it.id }).containsExactly("submit-assessment")
+    fun `the actions are submit-assessment and request-ai-roadmap, writes, never an answer (RNF05)`() {
+        assertThat(specs.map { it.id }).containsExactly("submit-assessment", "request-ai-roadmap")
         assertThat(specs.map { it.kind }).containsOnly(AssistantActionKind.WRITE)
     }
 
@@ -62,7 +65,7 @@ class AssessmentAssistantActionsTest {
                 .describedAs(spec.id).isEqualTo(endpoint!!.permission)
         }
         assertThat(specs.map { it.permission!!.let { p -> "${p.resource}:${p.action}" } })
-            .containsExactly(AssessmentPlugin.SUBMIT)
+            .containsExactly(AssessmentPlugin.SUBMIT, AssessmentPlugin.REVIEW)
     }
 
     @Test
@@ -88,7 +91,7 @@ class AssessmentAssistantActionsTest {
     }
 
     @Test
-    fun `limits of the core's validation hold, summaries only use known placeholders, nothing validates for a consultant`() {
+    fun `limits of the core's validation hold, summaries only use known placeholders, nothing validates (RNF12)`() {
         specs.forEach { spec ->
             assertThat(spec.label).isNotBlank.hasSizeLessThanOrEqualTo(120)
             assertThat(spec.description.length).isLessThanOrEqualTo(400)
@@ -104,8 +107,15 @@ class AssessmentAssistantActionsTest {
             val placeholders = Regex("\\{([A-Za-z]+)}").findAll(spec.summary!!).map { it.groupValues[1] }
             assertThat(placeholders.toList()).isSubsetOf(spec.params.map { it.name })
             assertThat(spec.request!!.path).doesNotContain("validate")
-            assertThat(spec.permission!!.action).isNotEqualTo("review")
         }
+    }
+
+    @Test
+    fun `the AI roadmap request is the review permission's, only asks for suggestions and sends no body`() {
+        val spec = specs.single { it.id == "request-ai-roadmap" }
+        assertThat(spec.permission!!.action).isEqualTo("review")
+        assertThat(spec.request!!.path).endsWith("/ai-suggestions").doesNotContain("validate")
+        assertThat(spec.params.map { it.name }).containsExactly("assessmentId")
     }
 
     @Test

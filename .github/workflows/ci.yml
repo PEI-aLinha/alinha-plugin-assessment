@@ -14,9 +14,10 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/assistant-chat-improvements
     with:
       plugin-path: plugins/feature/assessment
+      main-ref: feat/assistant-chat-improvements   # TEMPORARY: coordinated change, back to main after PEI-aLinha/alinha#417
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
     secrets:

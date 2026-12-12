@@ -71,7 +71,7 @@ class AssessmentAssistantContext(
         return listOf(
             AssistantFact("Avaliação mais recente", "${titleOf(latest)}: ${STATUS_LABELS.getValue(latest.status)}"),
             AssistantFact("Versão do catálogo", "${latest.framework} v${latest.catalogueVersion}"),
-        ) + openAssessmentFacts(caller, all) + summaries.map { it.fact } + gaps
+        ) + openAssessmentFacts(caller, all) + reviewFacts(caller, all) + summaries.map { it.fact } + gaps
     }
 
     /**
@@ -93,6 +93,16 @@ class AssessmentAssistantContext(
                 "${questionnaire.questionCount - unanswered} de ${questionnaire.questionCount} perguntas respondidas",
             ),
         )
+    }
+
+    /**
+     * What `request-ai-roadmap` needs: the id of the newest assessment waiting for review (EVALUATED), which the model
+     * copies exactly. Only for a caller who reviews (the endpoint's own permission).
+     */
+    private fun reviewFacts(caller: AssistantCaller, all: List<AssessmentEntity>): List<AssistantFact> {
+        if (!caller.has(AssessmentPlugin.REVIEW)) return emptyList()
+        val waiting = all.firstOrNull { it.status == AssessmentStatus.EVALUATED } ?: return emptyList()
+        return listOf(AssistantFact("Avaliação em revisão (id)", "id=${waiting.id}; ${titleOf(waiting)}"))
     }
 
     private data class FrameworkSummary(val fact: AssistantFact, val gaps: List<Pair<String, String>>)

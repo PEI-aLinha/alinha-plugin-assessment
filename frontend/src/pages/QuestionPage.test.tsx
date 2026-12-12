@@ -53,7 +53,6 @@ const assistantAnswer = (): AssistantAnswer => ({
   notAnswered: false,
   aiGenerated: true,
   generatedAt: '2026-12-02T10:00:00Z',
-  consultantEmail: 'consultor@exemplo.pt',
 })
 
 const putCalls = (fn: ReturnType<typeof vi.fn>) =>
@@ -61,27 +60,6 @@ const putCalls = (fn: ReturnType<typeof vi.fn>) =>
     .map(([path, init]) => [path, JSON.parse((init as RequestInit).body as string).answer])
 
 describe('QuestionPage', () => {
-  it('the assistant is opened with the current control and its catalogue version', async () => {
-    const fn = api()
-    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Perguntar ao assistente' }))
-    fireEvent.change(screen.getByLabelText('A sua pergunta'), { target: { value: 'O que é a autenticação multifator?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-
-    await waitFor(() => expect(fn.mock.calls.map(([path]) => path)).toContain(ASSISTANT_PATH))
-    const [, init] = fn.mock.calls.find(([path]) => path === ASSISTANT_PATH)!
-    expect((init as RequestInit).method).toBe('POST')
-    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
-      // The typed words first, then the question on screen, which the assistant would not otherwise get.
-      question: expect.stringMatching(/^O que é a autenticação multifator\?\n\nPergunta do questionário em que estou: «.+»$/),
-      framework: 'nis2-qnrcs',
-      controlId: 'PR.GA-3-B',
-      catalogueVersion: 1,
-    })
-    expect(await screen.findByText(/segundo fator \[Decreto-Lei n.º 125\/2025/)).toBeInTheDocument()
-  })
-
   it('«Explicar com IA» sends the question on screen and shows the labelled answer beside it, with no choice made', async () => {
     const fn = api()
     renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
@@ -94,12 +72,11 @@ describe('QuestionPage', () => {
     expect(sent).toMatch(/^Explica em linguagem simples/)
     // The question on screen goes once: the typed path's addition is not appended to the explanation.
     expect(sent.match(/«/g)).toHaveLength(1)
-    expect(screen.getByRole('link', { name: 'Falar com a equipa de consultoria' }))
-      .toHaveAttribute('href', expect.stringContaining('mailto:consultor@exemplo.pt'))
+    expect(screen.queryByRole('link', { name: /mailto|e-mail/i })).not.toBeInTheDocument()
     expect(putCalls(fn)).toEqual([])
   })
 
-  it('cuts a long question, not the words around it, to fit the assistant limit', async () => {
+  it('cuts a long question to fit the assistant limit', async () => {
     const detail = assessmentDetail()
     const long = { ...detail, controls: detail.controls.map((c) => ({ ...c, questions: c.questions.map((q) => ({ ...q, text: 'a'.repeat(1200) })) })) }
     const fn = api(long)
@@ -109,16 +86,11 @@ describe('QuestionPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Explicar com IA' }))
     await waitFor(() => expect(sent()).toHaveLength(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Perguntar ao assistente' }))
-    fireEvent.change(screen.getByLabelText('A sua pergunta'), { target: { value: 'O que é isto?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-    await waitFor(() => expect(sent()).toHaveLength(2))
 
     for (const question of sent()) {
       expect(question).toHaveLength(1000)
       expect(question).toMatch(/«a+…»$/)
     }
-    expect(sent()[1]).toMatch(/^O que é isto\?\n\nPergunta do questionário em que estou: «/)
   })
 
   it('says why an explanation failed and lets the person try again', async () => {
@@ -136,6 +108,13 @@ describe('QuestionPage', () => {
     expect(screen.getByRole('button', { name: 'Explicar com IA' })).toBeEnabled()
   })
 
+  it('no longer offers the «Perguntar ao assistente» button: the chat widget replaces it', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: api() } })
+
+    await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 1' })
+    expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
+  })
+
   it('does not offer the assistant to someone without assistant:ask', async () => {
     renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), {
       host: { api: api(), can: (resource) => resource !== 'assistant' },
@@ -144,23 +123,6 @@ describe('QuestionPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 1' })
     expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Explicar com IA' })).not.toBeInTheDocument()
-  })
-
-  it('shows the message the backend sent when the assistant fails', async () => {
-    const unavailable = 'O assistente não está disponível de momento. Tente mais tarde ou pergunte ao seu consultor.'
-    const fn = vi.fn(async (path: string, init?: RequestInit) => {
-      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return assessmentDetail()
-      if (path === ASSISTANT_PATH) throw new ApiError(503, path, undefined, { code: 'ASSISTANT_UNAVAILABLE', detail: unavailable })
-      throw new Error(`unexpected API call: ${path}`)
-    }) as unknown as PluginHost['api']
-    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Perguntar ao assistente' }))
-    fireEvent.change(screen.getByLabelText('A sua pergunta'), { target: { value: 'O que é a autenticação multifator?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-
-    expect(await screen.findByText(unavailable)).toBeInTheDocument()
-    expect(screen.getByLabelText('A sua pergunta')).toBeEnabled()
   })
 
   it('shows the question, its position, the explanation and the example', async () => {
