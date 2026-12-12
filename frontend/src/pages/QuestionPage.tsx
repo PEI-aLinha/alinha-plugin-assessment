@@ -268,6 +268,7 @@ type SaveState = 'idle' | 'saving' | 'failed'
  * answer the server has. The page keeps the save state so it can hold navigation until the last choice is saved.
  * Each save sends the version of the answer it replaces; when the assessment is reloaded (the tab gets focus again,
  * or a save was refused because the answer changed elsewhere) the options follow the answer the server has (as#38).
+ * Every pick is sent, also the one already shown, so a stale tab finds out (409) instead of keeping its own answer.
  */
 function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState }: {
   question: QuestionnaireQuestion
@@ -320,7 +321,7 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
   const choose = (answer: AnswerValue) => {
     setChoice(answer)
     wanted.current = answer
-    if (!inFlight.current && answer !== serverAnswer.current) send(answer)
+    if (!inFlight.current) send(answer)
   }
   // The digit keys pick the options in the order they are shown, as many as there are (at most 4 today).
   useAnswerKeys({
@@ -335,7 +336,7 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
 
   return (
     <div className="flex flex-col gap-2">
-      <RadioGroup name="resposta" legend="A sua resposta" value={choice} onChange={choose} columns={2}
+      <RadioGroup name="resposta" legend="A sua resposta" value={choice} onChange={choose} onReselect={choose} columns={2}
         options={question.options.map((o) => ({ value: o, label: ANSWER_LABEL[o], hint: ANSWER_HINT[o] }))} />
       {question.options.length > 1 && (
         <p className="text-[0.75rem] text-muted max-md:hidden">Pelo teclado: 1 a {question.options.length} escolhem a resposta, Enter passa à seguinte.</p>
