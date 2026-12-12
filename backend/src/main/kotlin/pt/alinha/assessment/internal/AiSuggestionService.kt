@@ -36,10 +36,13 @@ import java.util.UUID
 private const val MAX_RATIONALE = 4000
 
 /**
- * The AI ranks only the first actions of the rules' order; the rest keep it (alinha#322). The whole call is one request
- * with a 120 s limit (about 28 actions took 50-100 s), and the gateway refuses more than 100.
+ * The AI ranks the first 200 actions of the rules' order (the core's `MAX_DRAFT_ACTIONS`); the rest keep it. The core
+ * sends them to the AI Service in parallel requests of at most 25 actions each (alinha#322 capped this at 25 when it
+ * was a single request), so the whole draft fits one read timeout.
+ * Within a group the order is the AI's; across groups it is the catalogue's level order, and a rationale's "first"
+ * means first in its group.
  */
-private const val AI_RANKED_ACTIONS = 25
+private const val AI_RANKED_ACTIONS = 200
 
 /**
  * The AI's suggested order of a roadmap (FR21, FR22). The Compliance Engine's order stays the source of truth (RNF05):
@@ -97,7 +100,7 @@ class AiSuggestionService(
             log.warn("AI suggestions rejected (reason={})", e.reason)
             return unavailable(ask.actions)
         } catch (e: IllegalArgumentException) {
-            // shortcut: the gateway refuses to send a request it cannot (no gaps, over the AI Service's size limit) with
+            // shortcut: the gateway refuses to send a request it cannot (no gaps, over the gateway's limit of 200 actions per draft) with
             // an IllegalArgumentException: the same outcome for the consultant as an AI that did not answer, and its
             // limits stay the core's. Any other IllegalArgumentException from the gateway also ends here, so the stack
             // trace is logged to keep a real bug visible.

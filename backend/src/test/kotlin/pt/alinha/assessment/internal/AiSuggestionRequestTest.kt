@@ -466,14 +466,14 @@ class AiSuggestionRequestTest {
         unavailableOrder(id)
     }
 
-    @Test
-    fun `with more actions than the AI ranks, only the first of the rules' order are sent and ranked`() {
-        val id = evaluated()
+    /** Adds [count] roadmap actions (and their gaps) after the existing ones; returns how many actions have a control. */
+    private fun addExtraActions(id: String, count: Int): Int {
         val roadmap = roadmapId(id)
+        val before = roadmapActionCount(id)
         val evaluation = storedEvaluation(id)
         val gap = evaluation.gaps.first()
         val control = evaluation.controls.first { it.controlId == gap.controlId }
-        val extras = (100..129).map { "EXTRA-$it" }
+        val extras = (1..count).map { "EXTRA-${1000 + it}" }
         jdbc.update(
             "update assessment.result set evaluation = ?::jsonb where assessment_id = ?::uuid",
             json.writeValueAsString(
@@ -484,25 +484,50 @@ class AiSuggestionRequestTest {
             ),
             id,
         )
-        (100..129).forEach { position ->
+        extras.forEachIndexed { index, controlId ->
             jdbc.update(
                 """insert into assessment.roadmap_action (id, tenant_id, roadmap_id, position, control_id, title, priority,
                    owner, due_on, legal_references, evidence)
                    values (?, ?, ?, ?, ?, 'Extra', 'LOW', 'TECHNICAL', current_date, '[]'::jsonb, '[]'::jsonb)""",
-                UUID.randomUUID(), tenant, roadmap, position, "EXTRA-$position",
+                UUID.randomUUID(), tenant, roadmap, 1000 + index, controlId,
             )
         }
+        return before + count
+    }
+
+    @Test
+    fun `a roadmap of more than 25 actions is ranked whole`() {
+        val id = evaluated()
+        val total = addExtraActions(id, 30)
+        assertThat(total).isBetween(26, 200)
 
         request(id).andExpect {
             status { isOk() }
             jsonPath("$.status") { value("ready") }
-            jsonPath("$.items.length()") { value(25) }
+            jsonPath("$.items.length()") { value(total) }
+        }
+
+        val all = jdbc.queryForList(
+            "select control_id from assessment.roadmap_action where roadmap_id = ?", String::class.java, roadmapId(id),
+        )
+        assertThat(gateway.requests.single().evaluation.gaps.map { it.controlId }).containsExactlyInAnyOrderElementsOf(all)
+    }
+
+    @Test
+    fun `with more actions than the AI ranks, only the first of the rules' order are sent and ranked`() {
+        val id = evaluated()
+        addExtraActions(id, 210)
+
+        request(id).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("ready") }
+            jsonPath("$.items.length()") { value(200) }
             jsonPath("$.order") { value(deterministicOrder(id)) }
         }
 
         val ranked = jdbc.queryForList(
-            "select control_id from assessment.roadmap_action where roadmap_id = ? order by position limit 25",
-            String::class.java, roadmap,
+            "select control_id from assessment.roadmap_action where roadmap_id = ? order by position limit 200",
+            String::class.java, roadmapId(id),
         )
         assertThat(gateway.requests.single().evaluation.gaps.map { it.controlId }).containsExactlyInAnyOrderElementsOf(ranked)
     }
