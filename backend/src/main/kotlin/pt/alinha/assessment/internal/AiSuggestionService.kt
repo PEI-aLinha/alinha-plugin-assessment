@@ -36,10 +36,11 @@ import java.util.UUID
 private const val MAX_RATIONALE = 4000
 
 /**
- * The AI ranks only the first actions of the rules' order; the rest keep it (alinha#322). The whole call is one request
- * with a 120 s limit (about 28 actions took 50-100 s), and the gateway refuses more than 100.
+ * The AI ranks the first 200 actions of the rules' order (the core's `MAX_DRAFT_ACTIONS`); the rest keep it. The core
+ * sends them to the AI Service in parallel requests of at most 25 actions each (alinha#322 capped this at 25 when it
+ * was a single request), so the whole draft fits one read timeout.
  */
-private const val AI_RANKED_ACTIONS = 25
+private const val AI_RANKED_ACTIONS = 200
 
 /**
  * The AI's suggested order of a roadmap (FR21, FR22). The Compliance Engine's order stays the source of truth (RNF05):
