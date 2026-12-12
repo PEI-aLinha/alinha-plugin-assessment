@@ -413,6 +413,57 @@ describe('QuestionPage', () => {
     await waitFor(() => expect(putBodies(fn)).toEqual([{ answer: 'partial', version: 1 }, { answer: 'no', version: 2 }]))
   })
 
+  it('two tabs: picking the answer this tab still shows gets 409 and shows the answer the server has', async () => {
+    let detail = assessmentDetail()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+      detail = changedElsewhere('GR.CO-3-B-Q1', 'partial')
+      throw new ApiError(409, path, undefined, { code: 'ANSWER_CHANGED', detail: 'Alterada.' })
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+
+    // This tab shows "Sim" (version 1); another tab already saved "Em parte".
+    fireEvent.click(await screen.findByRole('radio', { name: /^Sim/ }))
+
+    await waitFor(() => expect(putBodies(fn)).toEqual([{ answer: 'yes', version: 1 }]))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked())
+  })
+
+  it('picking the answer already shown, when nothing changed, saves it and keeps it', async () => {
+    const fn = api(assessmentDetail(), async (id, a) => ({ ...saved(id, a), version: 1 }))
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Sim/ }))
+
+    await screen.findByText(/Resposta guardada/)
+    expect(putBodies(fn)).toEqual([{ answer: 'yes', version: 1 }])
+    expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked()
+  })
+
+  it('the digit key of the answer already shown saves it too', async () => {
+    const fn = api(assessmentDetail(), async (id, a) => ({ ...saved(id, a), version: 1 }))
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    expect(await screen.findByRole('radio', { name: /^Sim/ })).toBeChecked()
+
+    fireEvent.keyDown(document.body, { key: '1' })
+
+    await waitFor(() => expect(putBodies(fn)).toEqual([{ answer: 'yes', version: 1 }]))
+  })
+
+  it('picking the answer shown again while its save is on its way sends nothing more', async () => {
+    let release = () => {}
+    const fn = api(assessmentDetail(), (id, a) => new Promise((resolve) => { release = () => resolve(saved(id, a)) }))
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+    await waitFor(() => expect(putBodies(fn)).toHaveLength(1))
+
+    fireEvent.click(screen.getByRole('radio', { name: /^Não(?! sei)/ }))
+    await act(async () => { release() })
+
+    await screen.findByText(/Resposta guardada/)
+    expect(putBodies(fn)).toEqual([{ answer: 'no', version: 1 }])
+  })
+
   it('on a save refused because the answer changed elsewhere, says so and shows the answer the server has (as#38)', async () => {
     let detail = assessmentDetail()
     const fn = vi.fn(async (path: string, init?: RequestInit) => {
