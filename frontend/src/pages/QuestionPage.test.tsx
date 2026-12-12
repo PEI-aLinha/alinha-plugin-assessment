@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
+import { ApiError, type PluginHost, type Problem } from '@alinha/plugin-sdk'
 import type { AssistantAnswer } from '@alinha/ui'
 import { answerPath, assessmentPath, type AnswerValue, type SavedAnswer } from '../api'
 import { ASSESSMENT_ID, assessmentDetail, withoutVersion } from '../test/fixtures'
@@ -24,16 +24,42 @@ function api(detail = assessmentDetail(), onSave?: (questionId: string, answer: 
   }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
 }
 
-/** The detail with one question's answer replaced, as another tab or person left it. */
-const changedElsewhere = (questionId: string, answer: AnswerValue) => {
+/** The detail with one question's answer replaced, as another tab or person ([answeredBy], when given) left it. */
+const changedElsewhere = (questionId: string, answer: AnswerValue, answeredBy?: string | null) => {
   const detail = assessmentDetail()
+  const by = answeredBy === undefined ? {} : { answeredBy, answeredAt: '2026-11-22T15:44:00Z' }
   return {
     ...detail,
     controls: detail.controls.map((c) => ({
       ...c,
-      questions: c.questions.map((q) => (q.id === questionId ? { ...q, answer, version: q.version + 1 } : q)),
+      questions: c.questions.map((q) => (q.id === questionId ? { ...q, answer, version: q.version + 1, ...by } : q)),
     })),
   }
+}
+
+/**
+ * A server where [answeredBy] already saved "Em parte" on GR.CO-3-B-Q1 (version 2): the first save is refused with
+ * 409 and the saved answer in the body, later ones are stored. Names resolve `u2` to Ana Costa unless [namesDown].
+ */
+function changedByApi(answeredBy: string | null, { namesDown = false } = {}) {
+  let detail = assessmentDetail()
+  let refused = false
+  return vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/users/names') {
+      if (namesDown) throw new ApiError(503, path, undefined, { code: 'IDENTITY_UNAVAILABLE' })
+      return { names: { u2: { name: 'Ana Costa', kind: 'person' } } }
+    }
+    if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+    if (init?.method === 'PUT') {
+      const { answer } = JSON.parse(init.body as string) as { answer: AnswerValue }
+      if (refused) return { ...saved('GR.CO-3-B-Q1', answer), version: 3 }
+      refused = true
+      detail = changedElsewhere('GR.CO-3-B-Q1', 'partial', answeredBy)
+      const problem = { code: 'ANSWER_CHANGED', detail: 'Alterada.', answer: 'partial', answeredAt: '2026-11-22T15:44:00Z', version: 2 }
+      throw new ApiError(409, path, undefined, problem as Problem)
+    }
+    throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
+  }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
 }
 
 const putBodies = (fn: ReturnType<typeof vi.fn>) =>
@@ -475,8 +501,48 @@ describe('QuestionPage', () => {
 
     fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
 
-    expect(await screen.findByText('Esta resposta foi alterada entretanto.')).toBeInTheDocument()
+    // This 409 has no saved answer in its body: the notice waits for the reload, which has no author.
+    expect(await screen.findByText('Esta resposta foi alterada entretanto. A resposta guardada é «Em parte».')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked())
+  })
+
+  it('on 409, says who changed the answer and which answer is saved', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: changedByApi('u2') } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+
+    expect(await screen.findByText(/^Ana Costa alterou esta resposta às \d{2}:\d{2}\. A resposta guardada é «Em parte»\.$/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked()
+  })
+
+  it('on 409 caused by another tab of the same person, says so', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: changedByApi('u1') } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+
+    expect(await screen.findByText(/^Mudou esta resposta noutro separador às \d{2}:\d{2}\. A resposta guardada é «Em parte»\.$/)).toBeInTheDocument()
+  })
+
+  it('on 409, still says the answer changed when names cannot be loaded, never with the account id', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: changedByApi('u2', { namesDown: true }) } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+
+    expect(await screen.findByText(/^Utilizador alterou esta resposta às \d{2}:\d{2}\. A resposta guardada é «Em parte»\.$/)).toBeInTheDocument()
+    expect(screen.queryByText(/u2/)).not.toBeInTheDocument()
+  })
+
+  it('after the notice, picking an answer again sends the new version and clears the notice', async () => {
+    const fn = changedByApi('u2')
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+    await screen.findByText(/alterou esta resposta/)
+
+    fireEvent.click(screen.getByRole('radio', { name: /^Não(?! sei)/ }))
+
+    await waitFor(() => expect(putBodies(fn)).toEqual([{ answer: 'no', version: 1 }, { answer: 'no', version: 2 }]))
+    await waitFor(() => expect(screen.queryByText(/alterou esta resposta/)).not.toBeInTheDocument())
+    expect(screen.getByRole('radio', { name: /^Não(?! sei)/ })).toBeChecked()
   })
 
   it('catches up with an answer reloaded while its own save was still on its way', async () => {
