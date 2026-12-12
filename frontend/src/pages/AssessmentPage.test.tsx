@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
-import { ASSESSMENTS_PATH, assessmentPath, submitPath, type AssessmentPage as Page } from '../api'
+import { ASSESSMENTS_PATH, assessmentPath, delegationsPath, submitPath, type AssessmentPage as Page } from '../api'
 import { ASSESSMENT_ID, assessmentDetail, assessmentPage } from '../test/fixtures'
 import { BASE, renderAt } from '../test/renderWithHost'
 
@@ -428,5 +428,38 @@ describe('AssessmentPage submit', () => {
 
     expect(await screen.findByText(/A pessoa responsável pela organização pode agora enviar a avaliação/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Enviar avaliação' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AssessmentPage reached from the team page to delegate', () => {
+  const HINT = /Abra uma secção e escolha «Ver todas as perguntas»/
+  const api = (detail = assessmentDetail()) => fakeApi({
+    [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage([detail]),
+    [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => detail,
+    [`GET ${delegationsPath(ASSESSMENT_ID)}`]: () => [],
+  })
+
+  it('opens the sections and says how to pick the questions', async () => {
+    renderAt(`${BASE}?delegate=1`, { host: { api: api() } })
+
+    expect(await screen.findByText(HINT)).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Secções da avaliação' })).toBeInTheDocument()
+  })
+
+  it('says there is nothing to delegate when every question is answered', async () => {
+    const detail = assessmentDetail()
+    const answered = { ...detail, controls: detail.controls.map((c) => ({ ...c, questions: c.questions.map((q) => ({ ...q, answer: 'yes' as const, version: 1 })) })) }
+    renderAt(`${BASE}?delegate=1`, { host: { api: api(answered) } })
+
+    expect(await screen.findByText('Não há perguntas por responder para delegar.')).toBeInTheDocument()
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+  })
+
+  it('ignores the request without `assessment:delegate`', async () => {
+    renderAt(`${BASE}?delegate=1`, { host: { api: api(), can: (_r: string, action?: string) => action !== 'delegate' } })
+
+    await screen.findByText('de 5 perguntas respondidas')
+    expect(screen.queryByText(HINT)).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Secções da avaliação' })).not.toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ArrowRight, CheckCircle2, ChevronDown, Clock } from 'lucide-react'
 import { errorMessage, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows, useToast } from '@alinha/ui'
@@ -56,6 +56,9 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
   const resume = resumeStep(questionnaire)
   const draft = assessment.status === 'draft'
   const validated = assessment.status === 'validated'
+  // From the team page's "Atribuir perguntas" (`?delegate=1`): questions are picked inside each section.
+  const [params] = useSearchParams()
+  const delegating = params.has('delegate') && draft && can('assessment', 'delegate')
   const cta = !draft ? 'ver respostas' : answered < total ? 'responder à próxima pergunta' : 'rever respostas'
   const questionLink = (questionId: string) => `${assessment.id}/questions/${encodeURIComponent(questionId)}`
   const thread = useReviewThread(assessment.id)
@@ -95,6 +98,13 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
             Ajuste as respostas e volte a submeter.
           </Note>
         )}
+        {delegating && (
+          <Note>
+            {answered < total
+              ? 'Abra uma secção e escolha «Ver todas as perguntas» para selecionar as que quer delegar.'
+              : 'Não há perguntas por responder para delegar.'}
+          </Note>
+        )}
         {draft && waiting > 0 && (
           <Note>
             {waiting === 1 ? '1 pergunta delegada ainda não tem resposta.' : `${waiting} perguntas delegadas ainda não têm resposta.`}
@@ -116,6 +126,7 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
           questionLink={questionLink}
           sectionLink={(id) => `${assessment.id}/sections/${encodeURIComponent(id)}`}
           current={resume?.section.id}
+          startOpen={delegating}
         />
       </div>
       <aside className="flex flex-col gap-4">
@@ -225,13 +236,14 @@ function ProgressCard({ to, label, children }: { to?: string; label: string; chi
  * The sections, folded by default (Inês's usability change). Opened, the list starts on the section in progress so the
  * person sees where they are (as#36), and each row opens to its progress and links.
  */
-function SectionsTable({ questionnaire, questionLink, sectionLink, current }: {
+function SectionsTable({ questionnaire, questionLink, sectionLink, current, startOpen }: {
   questionnaire: Questionnaire
   questionLink: (questionId: string) => string
   sectionLink: (sectionId: string) => string
   current?: string
+  startOpen: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   // Follows the section in progress until the person picks one, so a later `current` does not leave it stale.
   const [picked, setPicked] = useState<string | null | undefined>(undefined)
   const expanded = picked === undefined ? (current ?? null) : picked

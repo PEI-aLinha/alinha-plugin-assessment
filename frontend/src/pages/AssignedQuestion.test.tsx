@@ -90,6 +90,21 @@ describe('QuestionPage for an analyst (a delegated question)', () => {
       .toEqual([[assignedAnswerPath(ASSESSMENT_ID, QUESTION_ID), { answer: 'partial', version: 0 }]])
   })
 
+  it('explains the delegated question with AI, grounded on its control', async () => {
+    const base = api()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => path === '/ai/assistant/ask'
+      ? { text: 'Pede um segundo fator.', sources: [], notAnswered: false, aiGenerated: true, generatedAt: '2026-12-02T10:00:00Z', consultantEmail: null }
+      : base(path, init))
+    const can: PluginHost['can'] = (resource, action) => analystCan(resource, action) || (resource === 'assistant' && action === 'ask')
+    renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), { host: { api: fn as unknown as PluginHost['api'], can } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Explicar com IA' }))
+
+    expect(await screen.findByText('Pede um segundo fator.')).toBeInTheDocument()
+    const [, init] = fn.mock.calls.find(([path]) => path === '/ai/assistant/ask')!
+    expect(JSON.parse((init as RequestInit).body as string)).toMatchObject({ framework: 'nis2-qnrcs', controlId: 'PR.GA-3-B' })
+  })
+
   it('shows the newer answer when the one on screen changed elsewhere', async () => {
     let current = assigned()
     const fn = vi.fn(async (path: string, init?: RequestInit) => {

@@ -79,6 +79,24 @@ class AssignedQuestionService(
         }
     }
 
+    /**
+     * The questions with an open task assigned to [assignee] in the current organization, as (assessment id, question
+     * id): the same test as [requireDelegated], for the assistant's list (ADR 0023). A task whose reference is not
+     * `<assessmentId>/<questionId>` is skipped.
+     */
+    @Transactional(readOnly = true)
+    fun delegatedTo(assignee: String): List<Pair<UUID, String>> =
+        tasks.tasks(QuestionTask.TYPE)
+            .filter { it.assigneeId == assignee && it.status == TaskStatus.OPEN }
+            .mapNotNull { parseReference(it.reference) }
+            .distinct()
+
+    private fun parseReference(reference: String): Pair<UUID, String>? {
+        val assessmentId = runCatching { UUID.fromString(reference.substringBefore('/')) }.getOrNull() ?: return null
+        val questionId = reference.substringAfter('/', "").takeIf { it.isNotEmpty() } ?: return null
+        return assessmentId to questionId
+    }
+
     private fun requireDelegated(assessmentId: UUID, questionId: String, assignee: String) {
         val reference = QuestionTask.reference(assessmentId, questionId)
         val delegated = tasks.tasks(QuestionTask.TYPE).any {
