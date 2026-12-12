@@ -45,6 +45,21 @@ them there can fail the tests here.
 - Migrations: `V<yyyyMMddHHmmss>__<description>.sql` (the timestamp avoids collisions between plugins).
 - Keep `plugin.yaml` and `*Plugin.kt` in sync (published/consumed events, permissions).
 
+## Conversation with the client (consultant review)
+
+On «Revisão» the last section, «Conversa com o cliente», is collapsible: open when the assistant handed a conversation
+over (badge «À espera»; closed if the assessment is already validated), closed otherwise. Order of the page: results,
+answers, plan, AI suggestions, validation, conversation.
+
+- It uses `GET /assistant/conversations/active-handoff` (polled every 5 s while the tab is visible), the conversation
+  itself (also 5 s) and `POST /assistant/conversations/{id}/reply`. Types come from `@alinha/api-client`.
+- Typing: while the consultant writes, `POST .../typing` (at most every 3 s); `GET .../typing` is polled every 2 s and
+  shows «O cliente está a escrever…». After a reply it calls `DELETE .../typing`, ignoring any failure.
+- When the conversation is no longer `handed_off` the reply box is disabled with «A conversa foi devolvida ao
+  assistente.». A 404, 409 or other failure of a reply gets its own plain message and keeps the text.
+- The look comes from `MessageBubble` and `ChatComposer` in `@alinha/ui`. «Falar com a equipa» (client side) needs
+  `conversation:write`.
+
 ## Delegated questions (analysts)
 
 An analyst never opens the whole assessment (assessment#37). They read and answer only the questions delegated to

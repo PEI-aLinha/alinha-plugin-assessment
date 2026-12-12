@@ -93,7 +93,7 @@ describe('RoadmapPage', () => {
     const underReview = () => {
       throw new ApiError(409, ROADMAP_PATH, undefined, { code: 'ROADMAP_UNDER_REVIEW', title: 'Em revisão' })
     }
-    renderAt(ROADMAP_URL, { host: { api: fakeApi(underReview), can: () => false } })
+    renderAt(ROADMAP_URL, { host: { api: fakeApi(underReview), can: (resource) => resource === 'conversation' } })
 
     expect(await screen.findByRole('heading', { name: 'Em revisão' })).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Ações do roadmap' })).not.toBeInTheDocument()

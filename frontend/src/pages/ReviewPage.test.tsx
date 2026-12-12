@@ -43,6 +43,10 @@ function fakeApi(statuses: AssessmentStatus[], actions: unknown[] = [action], ha
 
 const asked = (api: ReturnType<typeof vi.fn>, wanted: string) => api.mock.calls.some(([path]) => path === wanted)
 
+// The first render of the file also pays the cold import of the page's modules, which takes over the default 5 s
+// when the whole workspace's tests run in parallel (the test itself needs ~0.2 s alone).
+const FIRST_RENDER_TIMEOUT_MS = 20_000
+
 describe('ReviewPage', () => {
   it('shows the AI suggestions of the latest evaluated assessment, skipping a newer draft', async () => {
     const api = fakeApi(['draft', 'evaluated', 'validated'])
@@ -52,7 +56,7 @@ describe('ReviewPage', () => {
     expect(await screen.findByText('Ativar autenticação multifator')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Aceitar' })).toHaveLength(3)
     expect(asked(api, aiSuggestionsPath(`${OLDER_ID.slice(0, -1)}1`))).toBe(true)
-  })
+  }, FIRST_RENDER_TIMEOUT_MS)
 
   it('with every control met it offers validation and no AI panel', async () => {
     const api = fakeApi(['evaluated'], [])
@@ -119,9 +123,19 @@ describe('ReviewPage', () => {
   it('without a handed-off conversation it says so and offers no reply box', async () => {
     renderAt(REVIEW_URL, { host: { api: fakeApi(['evaluated']) } })
 
-    expect(await screen.findByRole('heading', { name: 'Conversa com o cliente' })).toBeInTheDocument()
+    const toggle = await screen.findByRole('button', { name: /Conversa com o cliente/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
     expect(await screen.findByText(/não pediu para falar com a equipa/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Enviar ao cliente' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'A sua resposta ao cliente' })).not.toBeInTheDocument()
+  })
+
+  it('puts the conversation after the validation card', async () => {
+    renderAt(REVIEW_URL, { host: { api: fakeApi(['evaluated'], [action], true) } })
+
+    const validation = await screen.findByRole('heading', { name: 'Validar avaliação e plano' })
+    const conversation = await screen.findByRole('button', { name: /Conversa com o cliente/ })
+    expect(validation.compareDocumentPosition(conversation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it("shows the client's conversation and sends the consultant's reply", async () => {
@@ -129,10 +143,11 @@ describe('ReviewPage', () => {
     renderAt(REVIEW_URL, { host: { api } })
 
     expect(await screen.findByText('Não percebo a medida de cópias')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('A sua resposta ao cliente'), { target: { value: 'Já lhe explico' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar ao cliente' }))
+    expect(screen.getByText('À espera')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox', { name: 'A sua resposta ao cliente' }), { target: { value: 'Já lhe explico' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar mensagem' }))
 
-    expect(await screen.findByText('Já lhe explico', { selector: 'p' })).toBeInTheDocument()
+    expect(await screen.findByText('Já lhe explico', { selector: 'div' })).toBeInTheDocument()
     const call = api.mock.calls.find(([path]) => path === replyPath(CONVERSATION_ID))
     expect(JSON.parse((call?.[1] as RequestInit).body as string)).toEqual({ text: 'Já lhe explico' })
   })

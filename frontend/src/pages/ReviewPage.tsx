@@ -73,10 +73,10 @@ function Review({ assessmentId, validated }: { assessmentId: string; validated: 
         <AiSuggestionsPanel assessmentId={assessmentId} validated={validated} />
       )}
 
-      <ClientConversation />
-
       {validated && <Card><p className="text-sm font-semibold">Avaliação validada. O cliente já vê os resultados e o plano.</p></Card>}
       {!validated && plan && <ValidationCard roadmap={plan} />}
+
+      <ClientConversation validated={validated} />
     </div>
   )
 }

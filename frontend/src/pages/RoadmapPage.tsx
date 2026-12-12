@@ -22,9 +22,8 @@ export function RoadmapPage() {
   if (roadmap.isError) {
     const code = problemCode(roadmap.error)
     if (code === ROADMAP_UNDER_REVIEW) {
-      return <>{header}<EmptyState icon={<MapIcon className="size-5" aria-hidden />} title="Em revisão">
+      return <>{header}<EmptyState icon={<MapIcon className="size-5" aria-hidden />} title="Em revisão" action={<TalkToTeam />}>
         A equipa de consultoria está a rever o roadmap. Aparece aqui depois de ser validado.
-        <span className="mt-4 flex justify-center"><TalkToTeam /></span>
       </EmptyState></>
     }
     if (code === ROADMAP_NOT_FOUND) {

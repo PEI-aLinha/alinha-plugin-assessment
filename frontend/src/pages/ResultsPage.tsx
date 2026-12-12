@@ -52,10 +52,9 @@ export function ResultsPage() {
     return (
       <>
         {header}
-        <EmptyState icon={<Hourglass className="size-5" aria-hidden />} title="Em revisão">
+        <EmptyState icon={<Hourglass className="size-5" aria-hidden />} title="Em revisão" action={<TalkToTeam />}>
           A avaliação foi submetida e os resultados e o plano de ação estão a ser revistos. Não precisa de fazer nada:
           os resultados aparecem aqui depois de serem validados.
-          <span className="mt-4 flex justify-center"><TalkToTeam /></span>
         </EmptyState>
       </>
     )
@@ -149,6 +148,7 @@ export function Results({ assessment, results }: { assessment: AssessmentDetail 
 /** The team's message, when the current roadmap is the one of these results. The results never wait for it. */
 function ValidatedNote({ assessmentId }: { assessmentId: string }) {
   const roadmap = useRoadmap()
-  if (roadmap.data?.assessmentId !== assessmentId) return null
+  // A roadmap that failed to load shows nothing: the note is an extra, and the error is not worth hiding results for.
+  if (roadmap.isError || roadmap.data?.assessmentId !== assessmentId) return null
   return <div className="mb-6"><TeamMessage note={roadmap.data.note} /></div>
 }
