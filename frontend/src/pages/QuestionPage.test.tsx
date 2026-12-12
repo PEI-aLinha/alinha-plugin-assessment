@@ -488,6 +488,49 @@ describe('QuestionPage', () => {
     act(() => { focusManager.setFocused(undefined) })
   })
 
+  it('shows an answer changed elsewhere when the window gets focus back (windows side by side)', async () => {
+    let detail = assessmentDetail()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+      throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    expect(await screen.findByRole('radio', { name: /^Sim/ })).toBeChecked()
+
+    // Both windows stay visible: only the window's focus event says the person is back.
+    detail = changedElsewhere('GR.CO-3-B-Q1', 'no')
+    act(() => { window.dispatchEvent(new Event('focus')) })
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Não(?! sei)/ })).toBeChecked())
+  })
+
+  it('reads the assessment once when the tab becomes visible and the window gets focus together', async () => {
+    let pending = false
+    let release = () => {}
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) {
+        if (!pending) return assessmentDetail()
+        return new Promise((resolve) => { release = () => resolve(changedElsewhere('GR.CO-3-B-Q1', 'no')) })
+      }
+      throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    expect(await screen.findByRole('radio', { name: /^Sim/ })).toBeChecked()
+    const before = detailGets(fn)
+
+    // Switching tabs: visibilitychange first (TanStack's own read starts), then the window's focus, which must join it.
+    pending = true
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true) })
+    await waitFor(() => expect(detailGets(fn)).toBe(before + 1))
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    expect(detailGets(fn)).toBe(before + 1)
+
+    await act(async () => { release() })
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Não(?! sei)/ })).toBeChecked())
+    act(() => { focusManager.setFocused(undefined) })
+  })
+
   it('moves through every question in order, across sections, and ends at the overview', async () => {
     const { router } = renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: api() } })
 

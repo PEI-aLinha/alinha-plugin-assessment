@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { assignedAnswerPath, assignedQuestionPath, type AnswerValue, type AssignedQuestion, type SavedAnswer } from '../api'
@@ -115,6 +115,21 @@ describe('QuestionPage for an analyst (a delegated question)', () => {
     renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), analyst(fn))
 
     fireEvent.click(await screen.findByRole('radio', { name: /^Não$|^Não / }))
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked())
+  })
+
+  it('shows an answer changed elsewhere when the window gets focus back', async () => {
+    let current = assigned()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assignedQuestionPath(ASSESSMENT_ID, QUESTION_ID) && !init?.method) return current
+      throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
+    }) as unknown as PluginHost['api']
+    renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), analyst(fn))
+    expect(await screen.findByRole('radio', { name: /^Sim/ })).not.toBeChecked()
+
+    current = assigned({ question: { ...assigned().question, answer: 'yes', answeredAt: '2026-11-22T15:00:00Z', version: 1 } })
+    act(() => { window.dispatchEvent(new Event('focus')) })
 
     await waitFor(() => expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked())
   })
