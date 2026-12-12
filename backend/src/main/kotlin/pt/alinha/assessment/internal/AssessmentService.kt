@@ -73,6 +73,7 @@ class AssessmentService(
     private val roadmaps: RoadmapService,
     private val currentEvidence: CurrentEvidence,
     private val controlStates: ControlStateRepository,
+    private val renewals: RenewalTasks,
     transactionManager: PlatformTransactionManager,
 ) {
     private val log = LoggerFactory.getLogger(AssessmentService::class.java)
@@ -272,6 +273,7 @@ class AssessmentService(
             RoadmapValidated(tenants.current(), correlation.current(), id, roadmap.id, validatedBy, now, hasNote = text != null),
         )
         val questionnaire = questionnaire(assessment)
+        renewals.schedule(assessment.framework, questionnaire.catalogue.title, now)
         return toSummary(assessment, progress(answers.findAllByAssessmentId(id).map { it.questionId }, questionnaire))
     }
 

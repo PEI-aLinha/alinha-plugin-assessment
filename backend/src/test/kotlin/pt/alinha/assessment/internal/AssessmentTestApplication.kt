@@ -72,7 +72,7 @@ import tools.jackson.databind.json.JsonMapper
     RoadmapController::class, AssessmentEvaluationResults::class, AssessmentAssistantContext::class, AssessmentBriefing::class,
     AiSuggestionService::class, AiSuggestionController::class,
     ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
-    LiveStateService::class, LiveStateScheduler::class, RoadmapProgressService::class, AiTenantContext::class, CurrentEvidence::class,
+    LiveStateService::class, LiveStateScheduler::class, RoadmapProgressService::class, RenewalTasks::class, AiTenantContext::class, CurrentEvidence::class,
     RoadmapDeadlinesService::class,
 )
 class AssessmentTestApplication {

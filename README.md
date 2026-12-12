@@ -60,6 +60,15 @@ answers, plan, AI suggestions, validation, conversation.
 - The look comes from `MessageBubble` and `ChatComposer` in `@alinha/ui`. «Falar com a equipa» (client side) needs
   `conversation:write`.
 
+## Renewal task
+
+Validating an assessment gives the Designated Officer a task `assessment-renewal` («Refazer a avaliação <framework>»),
+due 12 months after the validation (`RENEWAL_MONTHS` in `RenewalTasks.kt`, the same rule as `RENEWAL_MONTHS` in the
+calendar, `plugin-sdk/src/calendar.ts`; `RenewalRuleTest` keeps them equal). Reference: the framework id, so there is
+one task per framework: validating it again moves the same task to the new date (and reopens it if it was done).
+Being an ordinary task, notifications' deadline reminders pick it up and the calendar shows it once. No Designated
+Officer, no task. Validation never fails because of it.
+
 ## Delegated questions (analysts)
 
 An analyst never opens the whole assessment (assessment#37). They read and answer only the questions delegated to
