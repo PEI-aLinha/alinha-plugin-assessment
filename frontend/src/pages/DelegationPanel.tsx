@@ -1,15 +1,9 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
-import { errorMessage, fieldErrors, formatDate, TIME_ZONE, useUserNames } from '@alinha/plugin-sdk'
-import { Button, Card, DateInput, Field, Modal, Select, useToast } from '@alinha/ui'
+import { errorMessage, fieldErrors, formatDate, useUserNames } from '@alinha/plugin-sdk'
+import { Button, Card, Modal, useToast } from '@alinha/ui'
 import type { AssessmentDetail, QuestionDelegation } from '../api'
-import { useDelegateQuestion, useDelegations, useMembers, useUndelegateQuestion } from '../assessmentQueries'
-
-/** The organization plugin's team page, from the question page (`…/assessment/:assessmentId/questions/:questionId`). */
-const TEAM = '../../../../team'
-
-/** Today in Lisbon, as `yyyy-mm-dd`: a due date cannot be earlier. */
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date())
+import { useDelegateQuestion, useDelegations, useUndelegateQuestion } from '../assessmentQueries'
+import { analystLabel, DelegationFields, useAnalysts } from './DelegationFields'
 
 /**
  * The Designated Officer gives a question to an analyst of the team, or takes it back (assessment#4, FR08, US14).
@@ -72,13 +66,12 @@ function DelegateModal({ open, onClose, assessmentId, questionId, current }: {
   current?: QuestionDelegation
 }) {
   const toast = useToast()
-  const members = useMembers(open)
+  const team = useAnalysts(open)
+  const { analysts } = team
   const delegate = useDelegateQuestion(assessmentId, questionId)
   const [assignee, setAssignee] = useState(current?.status === 'open' ? current.assigneeId : '')
   const [dueDate, setDueDate] = useState(current?.dueDate ?? '')
   const [error, setError] = useState<string | undefined>()
-  const analysts = (members.data ?? []).filter((m) => m.role === 'analyst')
-  const label = (m: (typeof analysts)[number]) => m.name ?? m.email ?? 'Analista sem nome'
 
   const close = () => { if (!delegate.isPending) { setError(undefined); onClose() } }
   const submit = () => {
@@ -86,7 +79,7 @@ function DelegateModal({ open, onClose, assessmentId, questionId, current }: {
     delegate.mutateAsync({ assigneeId: assignee, dueDate: dueDate || null })
       .then(() => {
         const who = analysts.find((m) => m.id === assignee)
-        toast.show(`Pergunta delegada${who ? ` a ${label(who)}` : ''}. Vai recebê-la nas suas tarefas.`, 'success')
+        toast.show(`Pergunta delegada${who ? ` a ${analystLabel(who)}` : ''}. Vai recebê-la nas suas tarefas.`, 'success')
         close()
       })
       .catch((e: unknown) => {
@@ -103,28 +96,8 @@ function DelegateModal({ open, onClose, assessmentId, questionId, current }: {
         <Button variant="secondary" disabled={delegate.isPending} onClick={close}>Cancelar</Button>
         <Button loading={delegate.isPending} onClick={submit}>Delegar</Button>
       </>}>
-      {members.isPending && <p className="text-sm text-ink-soft">A carregar a equipa…</p>}
-      {members.isError && <p role="alert" className="text-sm font-semibold text-danger">{errorMessage(members.error)}</p>}
-      {members.data && analysts.length === 0 && (
-        <p className="text-[0.9375rem]">
-          Ainda não há analistas na sua equipa.{' '}
-          <Link to={TEAM} relative="path" className="font-bold text-brand hover:underline">Convidar alguém na Equipa</Link>
-        </p>
-      )}
-      {analysts.length > 0 && (
-        <>
-          <Field label="Analista" error={error}>
-            {(props) => (
-              <Select id={props.id} describedBy={props.describedBy} invalid={props.invalid} required value={assignee}
-                onChange={(v) => { setAssignee(v); setError(undefined) }}
-                options={analysts.map((m) => ({ value: m.id, label: label(m) }))} />
-            )}
-          </Field>
-          <Field label="Responder até" optional>
-            {(props) => <DateInput id={props.id} describedBy={props.describedBy} value={dueDate} onChange={setDueDate} min={today()} />}
-          </Field>
-        </>
-      )}
+      <DelegationFields team={team} assignee={assignee} dueDate={dueDate} onDueDate={setDueDate} error={error}
+        onAssignee={(v) => { setAssignee(v); setError(undefined) }} />
     </Modal>
   )
 }

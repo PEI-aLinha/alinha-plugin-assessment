@@ -36,6 +36,7 @@ import pt.alinha.core.compliance.ApplicabilityRules
 import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.compliance.ControlRules
 import pt.alinha.core.registry.PluginRegistry
+import pt.alinha.core.tenant.internal.AsyncListenersConfig
 import pt.alinha.core.tenant.internal.CorrelationIdFilter
 import pt.alinha.core.tenant.internal.HibernateTenantResolver
 import pt.alinha.core.tenant.internal.JwtTenantContext
@@ -68,6 +69,7 @@ import tools.jackson.databind.json.JsonMapper
     AssessmentAssistantReader::class, GetAssessmentStatusTool::class, ListAssessmentResultsTool::class, GetRoadmapTool::class,
     RoadmapController::class, AssessmentEvaluationResults::class, AssessmentAssistantContext::class, AssessmentBriefing::class,
     AiSuggestionService::class, AiSuggestionController::class,
+    ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
 )
 class AssessmentTestApplication {
     @Bean

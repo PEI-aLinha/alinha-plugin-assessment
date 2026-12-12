@@ -26,6 +26,9 @@ export type SavedAnswer = Schemas['SavedAnswer']
  * else of the assessment (other questions, answers, progress).
  */
 export type AssignedQuestion = Omit<Schemas['AssignedQuestion'], 'question'> & { question: QuestionnaireQuestion }
+/** What the evidence providers say about a question's control (as#10). Never a control status (RNF05). */
+export type QuestionVerification = Schemas['QuestionVerification']
+export type QuestionEvidence = Schemas['QuestionEvidence']
 /** A question the Designated Officer delegated to an analyst (as#4): `GET …/delegations`. */
 export type QuestionDelegation = Schemas['QuestionDelegation']
 export type DelegateQuestionRequest = Schemas['DelegateQuestionRequest']

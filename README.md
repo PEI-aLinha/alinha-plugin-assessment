@@ -68,6 +68,10 @@ The Designated Officer delegates (assessment#4, permission `assessment:delegate`
   (`TenantMembership.members()`), otherwise `422` on `assigneeId`; only while the assessment is a draft.
 - `DELETE .../delegations/{questionId}`: removes the task; the analyst can no longer open the question.
 
+The section page lets the Designated Officer pick several unanswered questions and delegate them at once: one `PUT`
+per question, in order, stopping at the first failure. Each one notifies the analyst. The team page links to the
+overview with `?delegate=1`, which opens the sections.
+
 Both writes are audited on the assessment (`assessment.question.delegated` / `undelegated`) with the question and task
 ids only: who got the task is in the organization plugin's own entry, and a `sub` in `details` would escape the yearly
 pseudonymisation (RNF15). Each answer keeps who saved it (`answeredBy`), so the questionnaire says "Resposta dada por
@@ -88,6 +92,29 @@ The question page's route names no permission: it serves both the Designated Off
 only one. The endpoints enforce the permissions.
 Delegation (assessment#4) must create the tasks with exactly this type and reference (`QuestionTask` in
 `internal/AssignedQuestionService.kt`).
+
+## Provider evidence (assessment#10)
+
+The plugin consumes `EvidenceCollected` (`internal/ProviderEvidence.kt`): `@Async @TransactionalEventListener`, then
+`ProviderEvidenceRecorder`, which runs `TenantContext.runAs(event)` and its own transaction (docs/tenancy.md rule 4).
+Each event is kept as one row per control in `assessment.evidence`.
+
+- The event has no check id, and a provider gives each run new evidence ids. A tenant has one connection per provider and
+  every event of a run has the same `occurredAt`, so a provider's latest run is its current state: a newer run removes
+  all the provider's older rows, for every control (a control it no longer covers keeps no old result), and an event
+  older than what is kept is ignored. A run with no event at all leaves the previous one in place.
+- Events of one run handled at once may collide on the rows they delete: the transaction is retried (concurrency
+  failure or unique violation, 3 attempts).
+- The same event twice writes nothing (unique `tenant_id, provider, evidence_id, control_id`).
+- Each question of the assessment's questionnaire gets `verification`: `verified` when nothing failed and at least one
+  result was `TECHNICALLY_VERIFIED` or `CONTINUOUSLY_VERIFIED`, `not-satisfied` when a result failed (whatever its
+  strength), and `conflict` when the answer is "yes" but a result failed. Weaker results that passed show nothing. A control that
+  is not in this assessment's questionnaire (another catalogue version, above its level) is never shown.
+- The event carries no catalogue version, so evidence is matched by control id alone. That holds while a control id
+  keeps its meaning across catalogue versions; a new `vN/` that reuses an id for a different control would show that
+  evidence on older assessments too.
+- Evidence sets no answer and no control status (RNF05). It is a copy of what the provider stored and audited, so it is
+  not audited again. Passing it to the Compliance Engine on submit (`EVIDENCE_FAILED`, `WEAK_EVIDENCE`) is a follow-up.
 
 ## Assistant actions (ADR 0019)
 
