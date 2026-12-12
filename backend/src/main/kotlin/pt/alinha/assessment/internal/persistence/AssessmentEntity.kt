@@ -53,6 +53,13 @@ class AssessmentEntity(
         updatedAt = now
     }
 
+    /** The consultant gave the assessment back to the client (only from evaluated): answers can change again. */
+    fun reopen(now: Instant) {
+        if (!status.canBeReturned) throw IllegalStatusTransitionException(status, AssessmentStatus.DRAFT)
+        status = AssessmentStatus.DRAFT
+        updatedAt = now
+    }
+
     fun touch(now: Instant) {
         updatedAt = now
     }

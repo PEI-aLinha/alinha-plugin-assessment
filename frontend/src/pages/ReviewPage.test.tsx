@@ -9,7 +9,7 @@ import { REVIEW_URL, renderAt } from '../test/renderWithHost'
 
 const OLDER_ID = '9e9e9e9e-0000-4000-8000-000000000009'
 
-const action = { id: 'a-1', controlId: 'CTRL-A', title: 'Fazer cópias de segurança', priority: 'high', owner: 'responsible', dueOn: null, baseRank: 1, rank: 1, proposed: false }
+const action = { id: 'a-1', controlId: 'CTRL-A', title: 'Fazer cópias de segurança', priority: 'high', owner: 'responsible', dueOn: null, baseRank: 1, rank: 1, proposed: false, legalReferences: [], evidence: [], linkedRisks: [] }
 
 function fakeApi(statuses: AssessmentStatus[], actions: unknown[] = [action]) {
   // The list is newest first; the first one has ASSESSMENT_ID, the others get other ids.

@@ -95,14 +95,20 @@ Delegation (assessment#4) must create the tasks with exactly this type and refer
 
 ## Provider evidence (assessment#10)
 
-The plugin consumes `EvidenceCollected` (`internal/ProviderEvidence.kt`): `@Async @TransactionalEventListener`, then
+The plugin consumes `EvidenceCollected` and `EvidenceWithdrawn` (`internal/ProviderEvidence.kt`): `@Async @TransactionalEventListener`, then
 `ProviderEvidenceRecorder`, which runs `TenantContext.runAs(event)` and its own transaction (docs/tenancy.md rule 4).
 Each event is kept as one row per control in `assessment.evidence`.
 
 - The event has no check id, and a provider gives each run new evidence ids. A tenant has one connection per provider and
-  every event of a run has the same `occurredAt`, so a provider's latest run is its current state: a newer run removes
-  all the provider's older rows, for every control (a control it no longer covers keeps no old result), and an event
-  older than what is kept is ignored. A run with no event at all leaves the previous one in place.
+  every event of a run has the same `occurredAt`. Of each provider and control only the newest results are kept, so an
+  event arriving late is ignored for the controls that have newer ones.
+- What counts (`standing` in `internal/EngineEvidence.kt`): the results of the provider's latest run, plus older
+  failures of controls that run says nothing about. A check that could not be read, or a partial collection, never
+  recovers a control: only a `SATISFIED` result of the same provider does. An old pass the latest run does not repeat
+  counts for nothing. The other side of this: a failure of a control the provider stopped covering stays until it
+  reports the control again.
+- `EvidenceWithdrawn` (a provider was disconnected or deactivated, or its targets were replaced) removes that provider's
+  rows and records when (`assessment.evidence_withdrawal`), so a result collected before and delivered after never counts.
 - Events of one run handled at once may collide on the rows they delete: the transaction is retried (concurrency
   failure or unique violation, 3 attempts).
 - The same event twice writes nothing (unique `tenant_id, provider, evidence_id, control_id`).
@@ -113,8 +119,37 @@ Each event is kept as one row per control in `assessment.evidence`.
 - The event carries no catalogue version, so evidence is matched by control id alone. That holds while a control id
   keeps its meaning across catalogue versions; a new `vN/` that reuses an id for a different control would show that
   evidence on older assessments too.
-- Evidence sets no answer and no control status (RNF05). It is a copy of what the provider stored and audited, so it is
-  not audited again. Passing it to the Compliance Engine on submit (`EVIDENCE_FAILED`, `WEAK_EVIDENCE`) is a follow-up.
+- Evidence sets no answer. It is a copy of what the provider stored and audited, so it is not audited again.
+- On submit, the latest run of each provider, for the questionnaire's controls, goes to the Compliance Engine
+  (assessment#70) and is kept with the result (`assessment.result.evidence`), so a later run never changes it. The
+  results give each control's `reason` and, for `evidence-failed`, the `evidenceProviders`.
+
+## Live state
+
+New evidence (and a validation) re-runs the Compliance Engine, shortly after (`alinha.assessment.live-state-delay`,
+default `PT5S`, so the events of one run are evaluated together), over the latest validated assessment of each
+framework and a newer one under review. The state of each control is in `assessment.control_state`; the results show
+what differs from the stored result as `liveState`. The client sees it only once validated.
+
+For a validated assessment, a control that evidence now fails, and that was not already a gap in the result:
+
+- is published once in `ComplianceStateChanged` (`newlyFailing`; `recovered` when it passes again), ids only;
+- becomes a task of the Designated Officer: type `assessment-control-fix`, reference `<framework>/<controlId>`,
+  link `assessment/results`, closed when the control recovers and reopened if it fails again.
+
+A control that fails by evidence recovers only with a pass of the same provider ("Provider evidence" above). When the
+failure is withdrawn instead, it is not in `recovered`, and the fix task is taken back rather than completed. "Already a
+gap in the result" stops applying once the live state has had the control as something else: fixed and broken again, it
+is announced.
+
+## Following up the plan
+
+Once validated, the Designated Officer (`roadmap:progress`) sets each action's state (`todo`, `in-progress`, `done`),
+assignee (a member of the organization) and date: `PUT /api/assessment/roadmap/actions/{actionId}/progress`. The
+assignee gets a task of type `assessment-roadmap-action` (reference: the action id), closed when the action is done.
+Marking that task as done in the task list closes the action; cancelling it removes the assignee. A new submission of
+the framework cancels the open tasks of the earlier plans' actions, except those of proposed actions, which carry over. The state belongs to
+the action: a new submission plans a new roadmap, with its actions to do (proposed actions keep theirs).
 
 ## Assistant actions (ADR 0019)
 

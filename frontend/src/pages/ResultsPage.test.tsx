@@ -182,3 +182,47 @@ describe('ResultsPage', () => {
     expect(asked(api, aiSuggestionsPath(ASSESSMENT_ID))).toBe(false)
   })
 })
+
+describe('ResultsPage, reasons and current state', () => {
+  const withEvidence = () => {
+    const results = assessmentResults()
+    return assessmentResults({
+      controls: results.controls.map((c) => c.status === 'gap'
+        ? { ...c, reason: 'evidence-failed' as const, evidenceProviders: ['code-repository'] }
+        : c.status === 'partial' ? { ...c, reason: 'answered-partial' as const, evidenceProviders: [] } : c),
+      liveState: {
+        controls: [{
+          controlId: 'GV.OC-1-B', title: 'Contexto da organização', status: 'gap', reason: 'evidence-failed',
+          evidenceProviders: ['external-surface'], changedAt: '2026-12-10T10:00:00Z',
+        }],
+      },
+    })
+  }
+
+  it('says why each measure is missing', async () => {
+    renderAt(RESULTS_URL, { host: { api: fakeApi('validated', withEvidence) } })
+
+    const missing = within(await screen.findByRole('list', { name: 'Medidas por cumprir' })).getAllByRole('listitem')
+    expect(missing[0]).toHaveTextContent('Uma verificação automática (repositório de código) encontrou um problema.')
+    expect(missing[1]).toHaveTextContent('Respondeu «Em parte».')
+  })
+
+  it('shows what today differs from the validated result, with the cause', async () => {
+    renderAt(RESULTS_URL, { host: { api: fakeApi('validated', withEvidence) } })
+
+    const current = within(await screen.findByRole('list', { name: 'Alterações desde a avaliação' })).getAllByRole('listitem')
+    expect(current).toHaveLength(1)
+    expect(current[0]).toHaveTextContent('Contexto da organização')
+    expect(current[0]).toHaveTextContent('Não cumpre')
+    expect(current[0]).toHaveTextContent('análise do site e domínio')
+    expect(current[0]).toHaveTextContent('10/12/2026')
+    expect(screen.getByRole('heading', { name: 'Estado atual' })).toBeInTheDocument()
+  })
+
+  it('shows no current state when nothing differs', async () => {
+    renderAt(RESULTS_URL, { host: { api: fakeApi('validated') } })
+
+    expect(await screen.findByRole('list', { name: 'Medidas por cumprir' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Estado atual' })).not.toBeInTheDocument()
+  })
+})

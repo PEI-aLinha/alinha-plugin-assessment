@@ -258,16 +258,21 @@ class ProviderEvidenceTest {
     }
 
     @Test
-    fun `a newer run drops the provider's results for controls it no longer covers`() {
+    fun `a newer run drops old passes it does not repeat, but keeps a failure it does not answer`() {
         answer("CTRL-B-Q1", "yes")
         record(event("CTRL-A"), event("CTRL-B", outcome = EvidenceOutcome.NOT_SATISFIED))
         assertThat(verification("CTRL-B-Q1")!!["conflict"]).isEqualTo(true)
 
-        record(event("CTRL-A", at = run.plusSeconds(60)))
+        record(event("CTRL-D", at = run.plusSeconds(60)))
 
-        assertThat(rows()).isEqualTo(1L)
-        assertThat(verification("CTRL-B-Q1")).isNull()
-        assertThat(verification("CTRL-A-Q1")!!["status"]).isEqualTo("verified")
+        assertThat(verification("CTRL-A-Q1")).isNull()
+        assertThat(verification("CTRL-B-Q1")!!["conflict"]).isEqualTo(true)
+        assertThat(verification("CTRL-D-Q1")!!["status"]).isEqualTo("verified")
+
+        record(event("CTRL-B", at = run.plusSeconds(120)))
+
+        assertThat(verification("CTRL-B-Q1")!!["status"]).isEqualTo("verified")
+        assertThat(verification("CTRL-D-Q1")).isNull()
     }
 
     @Test

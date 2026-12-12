@@ -17,6 +17,7 @@ import pt.alinha.assessment.AssessmentPlugin
 import pt.alinha.assessment.internal.web.AiSuggestionController
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.assessment.internal.web.AssessmentProblems
+import pt.alinha.assessment.internal.web.ReviewController
 import pt.alinha.assessment.internal.web.RoadmapController
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.pluginapi.TenantId
@@ -65,12 +66,14 @@ import tools.jackson.databind.json.JsonMapper
     AuditActor::class, JpaAuditTrail::class, ProblemWebConfig::class,
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, DelegationService::class, RoadmapService::class,
-    AssessmentController::class, AssessmentProblems::class, RoadmapReader::class, CurrentRoadmaps::class,
+    AssessmentController::class, AssessmentProblems::class, ReviewService::class, ReviewController::class, RoadmapReader::class, CurrentRoadmaps::class,
     AssessmentAssistantReader::class, GetAssessmentStatusTool::class, ListAssessmentResultsTool::class, GetRoadmapTool::class,
     AssignedQuestionReader::class, ListAssignedQuestionsTool::class, ExplainAssignedQuestionTool::class, GetControlTool::class,
     RoadmapController::class, AssessmentEvaluationResults::class, AssessmentAssistantContext::class, AssessmentBriefing::class,
     AiSuggestionService::class, AiSuggestionController::class,
     ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
+    LiveStateService::class, LiveStateScheduler::class, RoadmapProgressService::class, AiTenantContext::class, CurrentEvidence::class,
+    RoadmapDeadlinesService::class,
 )
 class AssessmentTestApplication {
     @Bean
@@ -87,6 +90,10 @@ class AssessmentTestApplication {
     /** The core's members (TenantMembership), which say who is an analyst a question may be delegated to. */
     @Bean
     fun fakeTenantMembership(tenants: TenantContext) = FakeTenantMembership(tenants)
+
+    /** The organization plugin's profile (OrganizationApi), which the AI suggestions' context reads. */
+    @Bean
+    fun fakeOrganizationApi(tenants: TenantContext) = FakeOrganizationApi(tenants)
 
     /** The AI Gateway without the AI Service, so a test chooses what the AI answers. */
     @Bean
@@ -109,14 +116,17 @@ class AssessmentTestApplication {
 }
 
 object AssessmentDatabase {
-    val postgres: PostgreSQLContainer = PostgreSQLContainer("postgres:17").apply { start() }
+    // max_connections raised above the default 100: every test class has its own context and pool (see register), and the
+    // number of classes keeps growing.
+    val postgres: PostgreSQLContainer =
+        PostgreSQLContainer("postgres:17").withCommand("postgres", "-c", "max_connections=300").apply { start() }
 
     fun register(registry: DynamicPropertyRegistry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl)
         registry.add("spring.datasource.username", postgres::getUsername)
         registry.add("spring.datasource.password", postgres::getPassword)
         // Each test class registers these properties itself, so each gets its own context and connection pool, all on
-        // this one container (max_connections 100): a small pool keeps every class under that limit.
+        // this one container (max_connections 300, see above): a small pool keeps every class well under that limit.
         registry.add("spring.datasource.hikari.maximum-pool-size") { "4" }
         registry.add("spring.jpa.hibernate.ddl-auto") { "validate" }
         // As in the application: a session opened before the tenant is known would keep "no tenant".
@@ -124,6 +134,8 @@ object AssessmentDatabase {
         registry.add("spring.flyway.locations") { "classpath:db/migration" }
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri") { "https://keycloak.test/realms/alinha" }
         registry.add("spring.security.oauth2.resourceserver.jwt.audiences") { "alinha-api" }
+        // No background re-evaluation unless a test asks for it: tests call LiveStateService.refresh() themselves.
+        registry.add("alinha.assessment.live-state-delay") { "PT1H" }
         // The test catalogues, not the main repo's frameworks/ folder.
         registry.add("alinha.frameworks.dir") { ClassPathResource("frameworks").file.absolutePath }
     }

@@ -2,14 +2,7 @@ import { AlertTriangle, ShieldCheck } from 'lucide-react'
 import { formatDate } from '@alinha/plugin-sdk'
 import { Badge } from '@alinha/ui'
 import type { AnswerValue, QuestionVerification } from '../api'
-
-/** The providers the client may connect, by plugin id; any other is "uma verificação automática". */
-const PROVIDER_LABEL: Record<string, string> = {
-  'code-repository': 'repositório de código',
-  'external-surface': 'análise do site e domínio',
-}
-
-const providerName = (id: string) => PROVIDER_LABEL[id] ?? 'verificação automática'
+import { providerName } from '../reasons'
 
 const TECHNICAL = new Set(['technically-verified', 'continuously-verified'])
 

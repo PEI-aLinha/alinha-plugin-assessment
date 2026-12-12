@@ -26,12 +26,14 @@ export type SavedAnswer = Schemas['SavedAnswer']
  * else of the assessment (other questions, answers, progress).
  */
 export type AssignedQuestion = Omit<Schemas['AssignedQuestion'], 'question'> & { question: QuestionnaireQuestion }
-/** What the evidence providers say about a question's control (as#10). Never a control status (RNF05). */
-export type QuestionVerification = Schemas['QuestionVerification']
-export type QuestionEvidence = Schemas['QuestionEvidence']
 /** A question the Designated Officer delegated to an analyst (as#4): `GET …/delegations`. */
 export type QuestionDelegation = Schemas['QuestionDelegation']
 export type DelegateQuestionRequest = Schemas['DelegateQuestionRequest']
+/** What the evidence providers say about a question's control (as#10). Never a control status (RNF05). */
+export type QuestionVerification = Schemas['QuestionVerification']
+export type QuestionEvidence = Schemas['QuestionEvidence']
+/** An answer suggested from a provider's results (item 18): confirmed or ignored by the person, never applied. */
+export type AnswerSuggestion = Schemas['AnswerSuggestion']
 
 /**
  * Checks, when the data arrives, that every question has its `version`. A missing one is a server bug, not an
@@ -56,6 +58,13 @@ function checkVersion(question: QuestionnaireQuestion) {
 
 /** The only framework this screen asks about for now. */
 export const FRAMEWORK = 'nis2-qnrcs'
+/**
+ * The short checklist for organizations outside NIS2 (item 19): not an obligation, a recommendation. It flows through
+ * the same assessment, results and plan as NIS2.
+ */
+export const ESSENTIAL_FRAMEWORK = 'essential-practices'
+/** The frameworks this screen works with, NIS2 first. */
+export const ASSESSMENT_FRAMEWORKS: readonly string[] = [FRAMEWORK, ESSENTIAL_FRAMEWORK]
 
 export const ASSESSMENTS_PATH = '/assessment/assessments'
 export const assessmentPath = (id: string) => `${ASSESSMENTS_PATH}/${id}`

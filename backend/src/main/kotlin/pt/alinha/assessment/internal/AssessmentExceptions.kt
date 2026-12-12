@@ -122,3 +122,25 @@ class InvalidSuggestionDecisionException(
 
 /** The client's people asked for a roadmap the consultant has not validated yet (RF22, RNF12). */
 class RoadmapUnderReviewException : RuntimeException("Roadmap is under review by the consultant")
+
+/** No such action in the current plan of the organization (also for another organization's id). */
+class RoadmapActionNotFoundException : RuntimeException("Roadmap action not found")
+
+/** A follow-up of an action with a value that is not accepted: [field] is `status` or `assigneeId`. */
+class InvalidActionProgressException(val field: String) : RuntimeException("Invalid $field")
+
+/** Only an evaluated assessment can be returned to the client. */
+class AssessmentNotReturnableException(val status: AssessmentStatus) :
+    RuntimeException("Assessment is $status: only an evaluated assessment can be returned")
+
+/** The comment names a control or question that is not in the assessment's questionnaire. */
+class CommentTargetNotFoundException : RuntimeException("Comment target not found in the assessment")
+
+/** [field] of a review comment is empty or too long. */
+class InvalidReviewCommentException(val field: String) : RuntimeException("Invalid $field")
+
+/** A reminder was asked for an action nobody has. */
+class NobodyToRemindException : RuntimeException("The action has no assignee to remind")
+
+/** The action's assignee was reminded less than a day ago. */
+class ReminderTooSoonException : RuntimeException("The assignee was reminded recently")

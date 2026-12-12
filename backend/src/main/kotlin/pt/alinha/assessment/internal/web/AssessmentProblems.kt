@@ -14,12 +14,19 @@ import pt.alinha.assessment.internal.AnswerNotOfferedException
 import pt.alinha.assessment.internal.AssessmentAlreadyOpenException
 import pt.alinha.assessment.internal.AssessmentIncompleteException
 import pt.alinha.assessment.internal.AssigneeNotAnalystException
+import pt.alinha.assessment.internal.InvalidActionProgressException
+import pt.alinha.assessment.internal.RoadmapActionNotFoundException
 import pt.alinha.assessment.internal.ResultsNotAvailableException
 import pt.alinha.assessment.internal.InvalidProposalException
 import pt.alinha.assessment.internal.RoadmapNotFoundException
 import pt.alinha.assessment.internal.AssessmentNotEditableException
 import pt.alinha.assessment.internal.AssessmentNotFoundException
 import pt.alinha.assessment.internal.AssessmentNotValidatableException
+import pt.alinha.assessment.internal.AssessmentNotReturnableException
+import pt.alinha.assessment.internal.CommentTargetNotFoundException
+import pt.alinha.assessment.internal.InvalidReviewCommentException
+import pt.alinha.assessment.internal.NobodyToRemindException
+import pt.alinha.assessment.internal.ReminderTooSoonException
 import pt.alinha.assessment.internal.ResultsUnderReviewException
 import pt.alinha.assessment.internal.RoadmapNotPlannedException
 import pt.alinha.assessment.internal.RoadmapUnderReviewException
@@ -208,6 +215,41 @@ class AssessmentProblems {
     fun invalidProposal(e: InvalidProposalException) =
         problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA)
             .apply { setProperty("errors", listOf(error("title", "Descreva a ação em poucas palavras."))) }
+
+    @ExceptionHandler
+    fun actionNotFound(e: RoadmapActionNotFoundException) =
+        problem(HttpStatus.NOT_FOUND, "ROADMAP_ACTION_NOT_FOUND", "Esta ação não existe no plano.")
+
+    @ExceptionHandler
+    fun invalidProgress(e: InvalidActionProgressException) =
+        problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA).apply {
+            val message = if (e.field == "assigneeId") "Escolha uma pessoa da sua equipa." else INVALID_VALUE
+            setProperty("errors", listOf(error(e.field, message)))
+        }
+
+    @ExceptionHandler
+    fun notReturnable(e: AssessmentNotReturnableException) = problem(
+        HttpStatus.CONFLICT, "ASSESSMENT_NOT_RETURNABLE",
+        "Só pode devolver ao cliente uma avaliação submetida que ainda não foi aprovada.",
+    ).apply { setProperty("assessmentStatus", e.status.apiValue()) }
+
+    @ExceptionHandler
+    fun commentTargetNotFound(e: CommentTargetNotFoundException) =
+        problem(HttpStatus.NOT_FOUND, "COMMENT_TARGET_NOT_FOUND", "Esta medida ou pergunta não existe nesta avaliação.")
+
+    @ExceptionHandler
+    fun invalidComment(e: InvalidReviewCommentException) =
+        problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA).apply {
+            setProperty("errors", listOf(error(e.field, "Escreva um comentário com até 1000 caracteres.")))
+        }
+
+    @ExceptionHandler
+    fun nobodyToRemind(e: NobodyToRemindException) =
+        problem(HttpStatus.CONFLICT, "NOBODY_TO_REMIND", "Atribua primeiro a ação a uma pessoa.")
+
+    @ExceptionHandler
+    fun reminderTooSoon(e: ReminderTooSoonException) =
+        problem(HttpStatus.CONFLICT, "REMINDER_TOO_SOON", "Esta pessoa já foi lembrada hoje.")
 
     private fun problem(status: HttpStatus, code: String, detail: String) =
         ProblemDetail.forStatusAndDetail(status, detail).apply { setProperty("code", code) }

@@ -6,6 +6,7 @@ import { AIBadge, AnswerSources, AskConsultant, Badge, Button, Card, EmptyState,
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
+import { AnswerSuggestionChip } from '../components/AnswerSuggestionChip'
 import { DelegationPanel } from './DelegationPanel'
 import type { SectionReturn } from './QuestionList'
 import { VerificationNote } from './Verification'
@@ -329,8 +330,14 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
     },
   })
 
+  // Ignored for this page only: the next visit offers it again while the results still say so.
+  const [ignored, setIgnored] = useState(false)
+  const suggestion = question.suggestion
+  const offered = suggestion && !ignored && choice !== suggestion.answer ? suggestion : undefined
+
   return (
     <div className="flex flex-col gap-2">
+      {offered && <AnswerSuggestionChip suggestion={offered} onConfirm={() => choose(offered.answer)} onIgnore={() => setIgnored(true)} />}
       <RadioGroup name="resposta" legend="A sua resposta" value={choice} onChange={choose} columns={2}
         options={question.options.map((o) => ({ value: o, label: ANSWER_LABEL[o], hint: ANSWER_HINT[o] }))} />
       {question.options.length > 1 && (
