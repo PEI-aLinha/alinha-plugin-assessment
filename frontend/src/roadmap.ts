@@ -22,6 +22,39 @@ export interface RoadmapAction {
   baseRank: number
   rank: number
   proposed: boolean
+  legalReferences: string[]
+  evidence: string[]
+  linkedRisks: { riskId: string; level: 'high' | 'medium' | 'low'; title: string; plainLanguage?: string | null }[]
+  status?: ActionStatus
+  assigneeId?: string | null
+}
+
+export type ActionStatus = 'todo' | 'in-progress' | 'done'
+
+/** The body of the follow-up (`PUT`): it replaces the three. */
+export interface ActionProgress {
+  status: ActionStatus
+  assigneeId: string | null
+  dueDate: string | null
+}
+
+export const progressPath = (actionId: string) => `${ROADMAP_PATH}/actions/${actionId}/progress`
+
+export const STATUS_OPTIONS: { value: ActionStatus; label: string }[] = [
+  { value: 'todo', label: 'Por fazer' },
+  { value: 'in-progress', label: 'Em curso' },
+  { value: 'done', label: 'Feito' },
+]
+
+export const OWNER_LABEL: Record<string, string> = {
+  responsible: 'Responsável da organização',
+  technical: 'Equipa técnica',
+}
+
+export const RISK_LEVEL_LABEL: Record<'high' | 'medium' | 'low', string> = {
+  high: 'Risco alto',
+  medium: 'Risco médio',
+  low: 'Risco baixo',
 }
 
 export interface Roadmap {

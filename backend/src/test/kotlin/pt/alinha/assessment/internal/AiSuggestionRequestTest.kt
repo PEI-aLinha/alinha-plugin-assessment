@@ -30,6 +30,7 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import pt.alinha.core.aigateway.AiTask
+import pt.alinha.core.aigateway.ClientDataKind
 import tools.jackson.databind.json.JsonMapper
 import pt.alinha.core.compliance.Evaluation
 import java.util.UUID
@@ -237,13 +238,15 @@ class AiSuggestionRequestTest {
     }
 
     @Test
-    fun `only the catalogue and the stored evaluation are sent, no client data or personal data`() {
+    fun `besides the catalogue and the stored evaluation only the organization's context is sent, no personal data`() {
         val id = evaluated()
         request(id).andExpect { status { isOk() } }
 
         val sent = gateway.requests.single()
         assertThat(sent.task).isEqualTo(AiTask.ROADMAP)
-        assertThat(sent.clientData).isEmpty()
+        // No answers, names or documents: the scope's class is all this organization has to tell (AiTenantContextTest).
+        assertThat(sent.clientData.map { it.kind to it.content })
+            .containsExactly(ClientDataKind.PROFILE to mapOf("nis2Classification" to "important"))
         assertThat(sent.personalData).isEmpty()
         assertThat(sent.evaluation).isEqualTo(storedEvaluation(id))
         assertThat(sent.catalogue.framework).isEqualTo("nis2-qnrcs")

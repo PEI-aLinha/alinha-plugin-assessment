@@ -55,3 +55,32 @@ data class RoadmapValidated(
     val validatedBy: String,
     override val occurredAt: Instant = Instant.now(),
 ) : DomainEvent
+
+/**
+ * New evidence changed what holds for a validated assessment of [framework]: the controls it now fails
+ * ([newlyFailing], told once until they recover) and those it no longer fails ([recovered]). Ids only. Published in
+ * the transaction that stored the live state; the stored results are unchanged.
+ */
+data class ComplianceStateChanged(
+    override val tenantId: TenantId,
+    override val correlationId: UUID,
+    override val occurredAt: Instant,
+    val assessmentId: UUID,
+    val framework: String,
+    val newlyFailing: Set<String>,
+    val recovered: Set<String>,
+) : DomainEvent
+
+/**
+ * The consultant gave an evaluated assessment back to the client with a comment: its answers can change again, its
+ * unvalidated results and roadmap are discarded and a new submission recomputes them. The reason is a comment of the
+ * assessment's review thread (read it through the API); the event carries ids only, so notifications can tell the
+ * client's responsible person. [returnedBy] is the consultant's token `sub`.
+ */
+data class AssessmentReturned(
+    override val tenantId: TenantId,
+    override val correlationId: UUID,
+    val assessmentId: UUID,
+    val returnedBy: String,
+    override val occurredAt: Instant = Instant.now(),
+) : DomainEvent

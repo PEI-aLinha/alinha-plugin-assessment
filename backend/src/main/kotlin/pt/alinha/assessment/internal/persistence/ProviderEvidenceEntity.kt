@@ -35,9 +35,25 @@ interface ProviderEvidenceRepository : Repository<ProviderEvidenceEntity, UUID> 
 
     fun delete(entity: ProviderEvidenceEntity)
 
-    /** Every control's rows of one provider, so a newer run can replace all of them. */
-    fun findAllByProviderOrderByIdAsc(provider: String): List<ProviderEvidenceEntity>
+    /** Every row of the organization: a few per provider and control. */
+    fun findAllBy(): List<ProviderEvidenceEntity>
 
-    /** The evidence of a questionnaire's controls, in one query. */
-    fun findAllByControlIdIn(controlIds: Collection<String>): List<ProviderEvidenceEntity>
+    /** Every control's rows of one provider, so a newer result can replace the older ones. */
+    fun findAllByProviderOrderByIdAsc(provider: String): List<ProviderEvidenceEntity>
+}
+
+/** The last time a provider withdrew its evidence: nothing it collected up to then counts (EvidenceWithdrawn). */
+@Entity
+@Table(schema = "assessment", name = "evidence_withdrawal")
+class EvidenceWithdrawalEntity(
+    @Id val id: UUID,
+    @Column(nullable = false, updatable = false) val provider: String,
+    @Column(name = "withdrawn_at", nullable = false) var withdrawnAt: Instant,
+) : TenantOwnedEntity()
+
+/** Same rule as AssessmentRepository: derived queries only, always filtered by tenant. */
+interface EvidenceWithdrawalRepository : Repository<EvidenceWithdrawalEntity, UUID> {
+    fun save(entity: EvidenceWithdrawalEntity): EvidenceWithdrawalEntity
+
+    fun findAllBy(): List<EvidenceWithdrawalEntity>
 }

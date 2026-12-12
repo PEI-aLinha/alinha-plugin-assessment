@@ -287,12 +287,14 @@ class RoadmapReader(
         title = title,
         priority = priority.name.lowercase(),
         owner = owner.name.lowercase(),
-        dueOn = dueOn,
+        dueOn = clientDueOn ?: dueOn,
         legalReferences = json.readValue(legalReferences, STRINGS),
         evidence = json.readValue(evidence, STRINGS),
         baseRank = baseRank,
         rank = rank,
         proposed = proposed,
+        status = status.wire,
+        assigneeId = assigneeId,
         linkedRisks = linked.map { LinkedRiskView(it.riskId, it.level.name.lowercase(), it.title, it.plainLanguage) },
     )
 
@@ -335,6 +337,9 @@ data class RoadmapActionView(
     val rank: Int,
     val proposed: Boolean,
     val linkedRisks: List<LinkedRiskView>,
+    /** `todo`, `in-progress` or `done`: the organization's follow-up. */
+    val status: String,
+    val assigneeId: String?,
 )
 
 /** `LinkedRisk` in the contract. */

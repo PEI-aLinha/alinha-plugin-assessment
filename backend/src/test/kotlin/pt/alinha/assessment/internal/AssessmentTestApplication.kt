@@ -17,6 +17,7 @@ import pt.alinha.assessment.AssessmentPlugin
 import pt.alinha.assessment.internal.web.AiSuggestionController
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.assessment.internal.web.AssessmentProblems
+import pt.alinha.assessment.internal.web.ReviewController
 import pt.alinha.assessment.internal.web.RoadmapController
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.pluginapi.TenantId
@@ -65,10 +66,11 @@ import tools.jackson.databind.json.JsonMapper
     AuditActor::class, JpaAuditTrail::class, ProblemWebConfig::class,
     CatalogueRegistry::class, ApplicabilityRules::class, ControlRules::class,
     AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, DelegationService::class, RoadmapService::class,
-    AssessmentController::class, AssessmentProblems::class, RoadmapReader::class, CurrentRoadmaps::class,
+    AssessmentController::class, AssessmentProblems::class, ReviewService::class, ReviewController::class, RoadmapReader::class, CurrentRoadmaps::class,
     RoadmapController::class, AssessmentEvaluationResults::class, AssessmentAssistantContext::class,
     AiSuggestionService::class, AiSuggestionController::class,
     ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
+    LiveStateService::class, LiveStateScheduler::class, RoadmapProgressService::class, AiTenantContext::class, CurrentEvidence::class,
 )
 class AssessmentTestApplication {
     @Bean
@@ -85,6 +87,10 @@ class AssessmentTestApplication {
     /** The core's members (TenantMembership), which say who is an analyst a question may be delegated to. */
     @Bean
     fun fakeTenantMembership(tenants: TenantContext) = FakeTenantMembership(tenants)
+
+    /** The organization plugin's profile (OrganizationApi), which the AI suggestions' context reads. */
+    @Bean
+    fun fakeOrganizationApi(tenants: TenantContext) = FakeOrganizationApi(tenants)
 
     /** The AI Gateway without the AI Service, so a test chooses what the AI answers. */
     @Bean
@@ -122,6 +128,8 @@ object AssessmentDatabase {
         registry.add("spring.flyway.locations") { "classpath:db/migration" }
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri") { "https://keycloak.test/realms/alinha" }
         registry.add("spring.security.oauth2.resourceserver.jwt.audiences") { "alinha-api" }
+        // No background re-evaluation unless a test asks for it: tests call LiveStateService.refresh() themselves.
+        registry.add("alinha.assessment.live-state-delay") { "PT1H" }
         // The test catalogues, not the main repo's frameworks/ folder.
         registry.add("alinha.frameworks.dir") { ClassPathResource("frameworks").file.absolutePath }
     }

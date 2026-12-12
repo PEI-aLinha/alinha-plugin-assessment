@@ -1,9 +1,12 @@
 import { ClipboardCheck } from 'lucide-react'
 import { Card, EmptyState, ErrorState, PageHeader, SkeletonRows } from '@alinha/ui'
-import { FRAMEWORK } from '../api'
+import { ASSESSMENT_FRAMEWORKS } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
+import { ActionAssignments } from '../components/ActionAssignments'
 import { AiSuggestionsPanel } from '../components/AiSuggestionsPanel'
 import { ClientAnswers } from '../components/ClientAnswers'
+import { ReturnCard } from '../components/ReturnCard'
+import { ReviewThread } from '../components/ReviewThread'
 import { useRoadmap } from '../roadmapQueries'
 import { Results } from './ResultsPage'
 import { ActionList, ValidateBar } from './RoadmapPage'
@@ -19,7 +22,7 @@ const header = (
  */
 export function ReviewPage() {
   const list = useAssessmentList()
-  const ofFramework = list.data?.items.filter((a) => a.framework === FRAMEWORK) ?? []
+  const ofFramework = list.data?.items.filter((a) => ASSESSMENT_FRAMEWORKS.includes(a.framework)) ?? []
   const current = ofFramework.find((a) => a.status === 'evaluated') ?? ofFramework.find((a) => a.status === 'validated')
 
   if (list.isError) return <>{header}<ErrorState error={list.error} onRetry={() => void list.refetch()} /></>
@@ -71,7 +74,11 @@ function Review({ assessmentId, validated }: { assessmentId: string; validated: 
         <AiSuggestionsPanel assessmentId={assessmentId} validated={validated} />
       )}
 
+      {detail.data && <ReviewThread assessmentId={assessmentId} controls={detail.data.controls} />}
+
       {validated && <Card><p className="text-sm font-semibold">Avaliação validada. O cliente já vê os resultados e o plano.</p></Card>}
+      {validated && plan && <ActionAssignments actions={plan.actions} />}
+      {!validated && <ReturnCard assessmentId={assessmentId} />}
       {!validated && plan && <ValidateBar roadmap={plan} />}
     </div>
   )

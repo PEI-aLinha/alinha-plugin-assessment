@@ -4,7 +4,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import pt.alinha.assessment.internal.persistence.AnswerRepository
 import pt.alinha.assessment.internal.persistence.AssessmentRepository
-import pt.alinha.assessment.internal.persistence.ProviderEvidenceRepository
 import pt.alinha.core.compliance.Answer
 import pt.alinha.organization.api.TaskApi
 import pt.alinha.organization.api.TaskStatus
@@ -41,7 +40,7 @@ class AssignedQuestionService(
     private val assessmentRepository: AssessmentRepository,
     private val answers: AnswerRepository,
     private val tasks: TaskApi,
-    private val evidence: ProviderEvidenceRepository,
+    private val currentEvidence: CurrentEvidence,
 ) {
 
     /**
@@ -63,7 +62,7 @@ class AssignedQuestionService(
             control = AssignedControl(control.id, control.title, control.technical),
             question = question.toView(
                 answers.findOneByAssessmentIdAndQuestionId(assessmentId, questionId),
-                evidence.findAllByControlIdIn(listOf(control.id)),
+                currentEvidence.rows(listOf(control.id)),
             ),
         )
     }

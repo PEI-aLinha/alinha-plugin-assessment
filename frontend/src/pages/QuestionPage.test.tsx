@@ -138,6 +138,54 @@ describe('QuestionPage', () => {
     expect(screen.getByRole('progressbar', { name: 'Progresso da avaliação' })).toHaveAttribute('aria-valuenow', '2')
   })
 
+  describe('a suggested answer from a provider (item 18)', () => {
+    const withSuggestion = () => {
+      const detail = assessmentDetail()
+      return {
+        ...detail,
+        controls: detail.controls.map((c) => ({
+          ...c,
+          questions: c.questions.map((q) => (q.id === 'GR.CO-3-B-Q2'
+            ? { ...q, suggestion: { answer: 'partial' as const, provider: 'external-surface', basis: 'passed' as const, basedOn: '2026-12-11T10:00:00Z' } }
+            : q)),
+        })),
+      }
+    }
+
+    it('shows where it comes from and saves nothing until the person confirms', async () => {
+      const fn = api(withSuggestion())
+      renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: fn } })
+
+      const note = await screen.findByRole('note')
+      expect(note).toHaveTextContent('Sugerido pela verificação do site em')
+      expect(note).toHaveTextContent('Em parte')
+      expect(putCalls(fn)).toEqual([])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }))
+
+      await waitFor(() => expect(putCalls(fn)).toEqual([[answerPath(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), 'partial']]))
+      expect(screen.queryByRole('note')).not.toBeInTheDocument()
+    })
+
+    it('goes away when ignored, and the question stays unanswered', async () => {
+      const fn = api(withSuggestion())
+      renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: fn } })
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ignorar' }))
+
+      expect(screen.queryByRole('note')).not.toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: /^Em parte/ })).not.toBeChecked()
+      expect(putCalls(fn)).toEqual([])
+    })
+
+    it('is not shown on a question without one', async () => {
+      renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: api() } })
+
+      await screen.findByRole('radio', { name: /^Sim/ })
+      expect(screen.queryByRole('note')).not.toBeInTheDocument()
+    })
+  })
+
   it('sends quick changes one at a time and keeps the last one', async () => {
     let release: () => void = () => {}
     const first = new Promise<void>((resolve) => { release = resolve })

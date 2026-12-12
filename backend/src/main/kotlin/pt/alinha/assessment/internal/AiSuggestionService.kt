@@ -15,6 +15,7 @@ import pt.alinha.assessment.internal.persistence.AssessmentRepository
 import pt.alinha.assessment.internal.persistence.ResultRepository
 import pt.alinha.assessment.internal.persistence.RoadmapActionEntity
 import pt.alinha.assessment.internal.persistence.RoadmapActionRepository
+import pt.alinha.assessment.internal.persistence.StoredEvidence
 import pt.alinha.assessment.internal.persistence.SuggestionDecision
 import pt.alinha.core.aigateway.AiDraft
 import pt.alinha.core.aigateway.AiDraftRejectedException
@@ -27,6 +28,7 @@ import pt.alinha.core.compliance.Catalogue
 import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Evaluation
+import pt.alinha.core.compliance.Nis2Classification
 import tools.jackson.core.JacksonException
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.json.JsonMapper
@@ -56,6 +58,8 @@ class AiSuggestionService(
     private val roadmaps: RoadmapService,
     private val catalogues: CatalogueRegistry,
     private val gateway: AiGateway,
+    private val tenantContext: AiTenantContext,
+    private val currentEvidence: CurrentEvidence,
     private val audit: AuditTrail,
     private val entities: EntityManager,
     private val json: JsonMapper,
@@ -73,6 +77,8 @@ class AiSuggestionService(
             val actions: List<RoadmapActionEntity>,
             val catalogue: Catalogue,
             val evaluation: Evaluation,
+            val classification: Nis2Classification,
+            val evidence: List<StoredEvidence>,
         ) : Prepared
     }
 
@@ -87,9 +93,10 @@ class AiSuggestionService(
             is Prepared.Done -> return prepared.view
             is Prepared.Ask -> prepared
         }
-        // Only the catalogue and the stored evaluation leave: no client data, no personal data (RNF13).
+        // Codes, ids and levels about the organization only: no free text and no personal data (RNF13).
+        val clientData = tenantContext.build(ask.classification, rankedControls(ask.actions), ask.evidence)
         val draft = try {
-            gateway.draft(AiRequest(AiTask.ROADMAP, ask.catalogue, ask.evaluation))
+            gateway.draft(AiRequest(AiTask.ROADMAP, ask.catalogue, ask.evaluation, clientData))
         } catch (e: AiServiceUnavailableException) {
             log.warn("AI suggestions unavailable (code={})", e.code)
             return unavailable(ask.actions)
@@ -192,7 +199,10 @@ class AiSuggestionService(
         val evaluation = storedEvaluation(assessmentId) ?: return Prepared.Done(unavailable(stored))
         val catalogue = catalogues.get(assessment.framework, assessment.catalogueVersion)
             ?: error("Catalogue ${assessment.framework} v${assessment.catalogueVersion} is missing")
-        return Prepared.Ask(roadmap.id, stored, catalogue, limitedToRanked(evaluation, stored))
+        return Prepared.Ask(
+            roadmap.id, stored, catalogue, limitedToRanked(evaluation, stored),
+            assessment.nis2Classification, currentEvidence.of(rankedControls(stored)),
+        )
     }
 
     /** The controls of the actions the AI ranks: the first [AI_RANKED_ACTIONS] that have a control. */

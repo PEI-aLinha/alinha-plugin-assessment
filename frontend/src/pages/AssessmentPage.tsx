@@ -3,8 +3,11 @@ import { Link } from 'react-router'
 import { ArrowRight, CheckCircle2, ChevronDown, Clock } from 'lucide-react'
 import { errorMessage, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows, useToast } from '@alinha/ui'
-import { FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
+import { ESSENTIAL_FRAMEWORK, FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
 import { useAssessmentDetail, useAssessmentList, useDelegations, useSubmitAssessment } from '../assessmentQueries'
+import { ReviewThread } from '../components/ReviewThread'
+import { useReviewThread } from '../reviewQueries'
+import { latestReturn } from '../review'
 import { buildQuestionnaire, CLASSIFICATION_LABEL, openDelegations, resumeStep, type Questionnaire } from '../questionnaire'
 import { StartAssessment } from './StartAssessment'
 
@@ -25,10 +28,14 @@ export const STATUS_LABEL: Record<AssessmentStatus, string> = {
 export function AssessmentPage() {
   const list = useAssessmentList()
   // Newest first (the API sorts by updatedAt): the one the user worked on last.
+  // NIS2 first; an organization outside it works on the essential practices instead (item 19).
   const current = list.data?.items.find((a) => a.framework === FRAMEWORK)
+    ?? list.data?.items.find((a) => a.framework === ESSENTIAL_FRAMEWORK)
   const detail = useAssessmentDetail(current?.id)
 
-  const header = <PageHeader title={TITLE} subtitle="Questionário sobre as práticas de cibersegurança da organização, alinhado com o regime NIS2." />
+  const header = <PageHeader title={TITLE} subtitle={current?.framework === ESSENTIAL_FRAMEWORK
+    ? 'Questionário com as boas práticas essenciais de cibersegurança para a sua organização.'
+    : 'Questionário sobre as práticas de cibersegurança da organização, alinhado com o regime NIS2.'} />
   if (list.isError) return <>{header}<ErrorState error={list.error} onRetry={() => void list.refetch()} /></>
   if (list.isPending) return <>{header}<SkeletonRows rows={6} label="A carregar a avaliação…" /></>
 
@@ -51,6 +58,9 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
   const validated = assessment.status === 'validated'
   const cta = !draft ? 'ver respostas' : answered < total ? 'responder à próxima pergunta' : 'rever respostas'
   const questionLink = (questionId: string) => `${assessment.id}/questions/${encodeURIComponent(questionId)}`
+  const thread = useReviewThread(assessment.id)
+  // Only while the answers are open again: after the next submission the reason is history, read in the thread.
+  const returned = draft ? latestReturn(thread.data ?? []) : undefined
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -64,14 +74,27 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
             {answered} <span className="text-base font-semibold text-ink-soft">de {total} perguntas respondidas</span>
           </p>
           <ProgressBar value={answered} max={total} label="Progresso da avaliação" />
-          <p className="text-sm text-ink-soft">
-            {assessment.nis2ClassificationOfficial ? 'Classificação NIS2 oficial (CNCS)' : 'Classificação NIS2 indicativa'}:{' '}
-            <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por isso, as perguntas vão até ao
-            nível {assessment.maxScaleLevel.label.toLocaleLowerCase('pt-PT')}.
-            {!assessment.nis2ClassificationOfficial && ' A classificação oficial é feita pelo CNCS.'}
-          </p>
+          {assessment.framework === ESSENTIAL_FRAMEWORK ? (
+            <p className="text-sm text-ink-soft">
+              A organização não está obrigada ao regime NIS2. Estas boas práticas não são uma obrigação, mas protegem
+              qualquer empresa. Têm um nível base e um nível recomendado, e dão-lhe um plano de ação como o de qualquer avaliação.
+            </p>
+          ) : (
+            <p className="text-sm text-ink-soft">
+              {assessment.nis2ClassificationOfficial ? 'Classificação NIS2 oficial (CNCS)' : 'Classificação NIS2 indicativa'}:{' '}
+              <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por isso, as perguntas vão até ao
+              nível {assessment.maxScaleLevel.label.toLocaleLowerCase('pt-PT')}.
+              {!assessment.nis2ClassificationOfficial && ' A classificação oficial é feita pelo CNCS.'}
+            </p>
+          )}
         </ProgressCard>
 
+        {returned && (
+          <Note>
+            <strong>A equipa de consultoria devolveu a avaliação.</strong> {returned.body}{' '}
+            Ajuste as respostas e volte a submeter.
+          </Note>
+        )}
         {draft && waiting > 0 && (
           <Note>
             {waiting === 1 ? '1 pergunta delegada ainda não tem resposta.' : `${waiting} perguntas delegadas ainda não têm resposta.`}
@@ -85,6 +108,8 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
           </Link>
         )}
         {draft && total > 0 && answered === total && <SubmitCard assessmentId={assessment.id} />}
+
+        <ReviewThread assessmentId={assessment.id} controls={assessment.controls} />
 
         <SectionsTable
           questionnaire={questionnaire}
@@ -116,11 +141,10 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
             label: 'Pôr em prática o plano de ação',
             done: false,
             hint: validated ? undefined : 'Fica disponível quando a equipa de consultoria aprovar o plano de ação.',
-            // The approval notice says "Já pode ver os riscos" and links to the register (risk-assets). The plan
-            // itself needs roadmap:read, which `responsible` does not hold yet (follow-up: assessment#67).
-            action: (
-              <Link to="../risks" relative="path" className="text-sm font-bold text-brand hover:underline">Ver riscos</Link>
-            ),
+            // The client reads the plan only once validated (assessment#67): the backend answers 409 before.
+            action: validated ? (
+              <Link to="roadmap" relative="path" className="text-sm font-bold text-brand hover:underline">Ver plano de ação</Link>
+            ) : undefined,
           },
         ]} />
       </aside>
