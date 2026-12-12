@@ -124,9 +124,12 @@ confirms a card and the shell calls the endpoint with their own session (permiss
 | Action id | Endpoint | Permission | Params |
 |-----------|----------|------------|--------|
 | `submit-assessment` | `POST /assessment/assessments/{assessmentId}/submit` | `assessment:submit` | `assessmentId` |
+| `request-ai-roadmap` | `POST /assessment/assessments/{assessmentId}/ai-suggestions` | `assessment:review` | `assessmentId` |
 
 - The id comes from `AssessmentAssistantContext`: for a caller with `assessment:submit`, the open (DRAFT) assessment's id
-  and progress.
+  and progress. For `request-ai-roadmap`, a caller with `assessment:review` gets the id of the assessment waiting for review.
+- `request-ai-roadmap` is the same call as «Pedir sugestões à IA» on «Revisão»: it only stores a draft the consultant
+  accepts or rejects item by item. It needs `contracts/assistant/actions.v2.yaml` of the main repo to be loaded by the core.
 - A wrong or invented id only gets a `404` (`ASSESSMENT_NOT_FOUND`), a malformed one a `400`.
 - Never proposed: answering a question (the answers are the Compliance Engine's input, RNF05), and validating results or
   the roadmap (RNF12). No navigation to one assessment: the core's `navigate` takes a closed list of pages (the shared

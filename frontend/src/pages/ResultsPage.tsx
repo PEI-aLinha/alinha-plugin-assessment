@@ -4,6 +4,7 @@ import { formatPercent } from '@alinha/plugin-sdk'
 import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, SkeletonRows, StatCard } from '@alinha/ui'
 import { FRAMEWORK, type AssessmentDetail } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
+import { TalkToTeam } from '../components/TalkToTeam'
 import { ApprovedAiPriorities } from '../components/ApprovedAiPriorities'
 import { buildResults, levelLabel, STATUS_LABEL, type AssessmentResults } from '../results'
 
@@ -52,6 +53,7 @@ export function ResultsPage() {
         <EmptyState icon={<Hourglass className="size-5" aria-hidden />} title="Em revisão">
           A avaliação foi submetida e os resultados e o plano de ação estão a ser revistos. Não precisa de fazer nada:
           os resultados aparecem aqui depois de serem validados.
+          <span className="mt-4 flex justify-center"><TalkToTeam /></span>
         </EmptyState>
       </>
     )

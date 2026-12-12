@@ -48,6 +48,7 @@ describe('ResultsPage', () => {
       renderAt(RESULTS_URL, { host: { api } })
 
       expect(await screen.findByRole('heading', { name: 'Em revisão' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Falar com a equipa' })).toHaveAttribute('href', '/org/comp-agueda/assistant')
       expect(screen.queryByText(/%/)).not.toBeInTheDocument()
       expect(screen.queryByText('Nível atual')).not.toBeInTheDocument()
       expect(askedForResults(api)).toBe(false)

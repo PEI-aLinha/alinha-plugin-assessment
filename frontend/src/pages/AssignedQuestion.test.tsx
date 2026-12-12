@@ -93,7 +93,7 @@ describe('QuestionPage for an analyst (a delegated question)', () => {
   it('explains the delegated question with AI, grounded on its control', async () => {
     const base = api()
     const fn = vi.fn(async (path: string, init?: RequestInit) => path === '/ai/assistant/ask'
-      ? { text: 'Pede um segundo fator.', sources: [], notAnswered: false, aiGenerated: true, generatedAt: '2026-12-02T10:00:00Z', consultantEmail: null }
+      ? { text: 'Pede um segundo fator.', sources: [], notAnswered: false, aiGenerated: true, generatedAt: '2026-12-02T10:00:00Z' }
       : base(path, init))
     const can: PluginHost['can'] = (resource, action) => analystCan(resource, action) || (resource === 'assistant' && action === 'ask')
     renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), { host: { api: fn as unknown as PluginHost['api'], can } })

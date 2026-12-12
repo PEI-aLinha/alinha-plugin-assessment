@@ -1,0 +1,46 @@
+import { useState } from 'react'
+import { CheckCircle2 } from 'lucide-react'
+import { errorMessage } from '@alinha/plugin-sdk'
+import { Button, Card, Modal } from '@alinha/ui'
+import type { Roadmap } from '../roadmap'
+import { useValidateRoadmap } from '../roadmapQueries'
+
+/**
+ * The consultant's last step and the only place to validate (RNF12: never the AI). Validation is what releases results
+ * to the client, so it is offered even with no actions (all controls met) and asks for a confirmation first.
+ */
+export function ValidationCard({ roadmap }: { roadmap: Roadmap }) {
+  const [confirming, setConfirming] = useState(false)
+  const validate = useValidateRoadmap(roadmap.assessmentId)
+  const confirm = () => validate.mutate(undefined, { onSuccess: () => setConfirming(false) })
+
+  return (
+    <Card className="flex flex-col gap-3">
+      <h2 className="text-lg font-bold">Validar avaliação e plano</h2>
+      <p className="text-sm text-ink-soft">
+        {roadmap.actions.length === 0
+          ? 'Não há medidas em falta. Confirme as respostas e valide: só então o cliente vê os resultados.'
+          : 'Depois de rever os resultados, as respostas, o plano e as sugestões da IA, valide: só então o cliente vê os resultados e o plano.'}
+      </p>
+      <div>
+        <Button icon={<CheckCircle2 className="size-4" aria-hidden />} onClick={() => setConfirming(true)}>
+          Validar avaliação e plano
+        </Button>
+      </div>
+      <Modal
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Validar a avaliação e o plano?"
+        description="O cliente passa a ver os resultados e o plano de ação, e as sugestões da IA que aceitou. Não é possível desfazer."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirming(false)}>Cancelar</Button>
+            <Button loading={validate.isPending} onClick={confirm}>Sim, validar</Button>
+          </>
+        }
+      >
+        {validate.isError && <p role="alert" className="text-sm">{errorMessage(validate.error)}</p>}
+      </Modal>
+    </Card>
+  )
+}
