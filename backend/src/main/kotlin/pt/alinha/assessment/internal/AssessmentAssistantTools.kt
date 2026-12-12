@@ -46,7 +46,7 @@ private val STATUS_LABEL = mapOf(
     AssessmentStatus.EVALUATED to "avaliada, a aguardar validação",
     AssessmentStatus.VALIDATED to "validada",
 )
-private val CONTROL_STATUS_LABEL = mapOf(
+internal val CONTROL_STATUS_LABEL = mapOf(
     ControlStatus.COMPLIANT to "conforme",
     ControlStatus.PARTIAL to "parcial",
     ControlStatus.GAP to "lacuna",
