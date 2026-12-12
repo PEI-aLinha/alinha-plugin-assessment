@@ -39,7 +39,7 @@ export function AiSuggestionsPanel({ assessmentId, validated = false }: { assess
         <Badge tone="outline" icon={<Bot className="size-3.5" aria-hidden />}>{AI_LABEL}</Badge>
       </div>
       <p className="text-sm text-ink-soft">
-        A IA propõe uma ordem para as primeiras ações do plano (até 200) e explica porquê. É só uma proposta: o cliente só vê as sugestões que aceitar,
+        A IA propõe uma ordem para as ações do plano em grupos de até 25, do nível mais básico para o mais exigente, e explica porquê. É só uma proposta: o cliente só vê as sugestões que aceitar,
         depois de validar o plano.
       </p>
     </>
