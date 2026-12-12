@@ -4,12 +4,14 @@ import { ASSESSMENT_FRAMEWORKS } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
 import { ActionAssignments } from '../components/ActionAssignments'
 import { AiSuggestionsPanel } from '../components/AiSuggestionsPanel'
+import { ClientConversation } from '../components/ClientConversation'
 import { ClientAnswers } from '../components/ClientAnswers'
 import { ReturnCard } from '../components/ReturnCard'
 import { ReviewThread } from '../components/ReviewThread'
+import { ValidationCard } from '../components/ValidationCard'
 import { useRoadmap } from '../roadmapQueries'
 import { Results } from './ResultsPage'
-import { ActionList, ValidateBar } from './RoadmapPage'
+import { ActionList } from './RoadmapPage'
 
 const header = (
   <PageHeader title="Revisão" subtitle="Veja os resultados, as respostas e o plano do cliente e valide a avaliação." />
@@ -79,7 +81,9 @@ function Review({ assessmentId, validated }: { assessmentId: string; validated: 
       {validated && <Card><p className="text-sm font-semibold">Avaliação validada. O cliente já vê os resultados e o plano.</p></Card>}
       {validated && plan && <ActionAssignments actions={plan.actions} />}
       {!validated && <ReturnCard assessmentId={assessmentId} />}
-      {!validated && plan && <ValidateBar roadmap={plan} />}
+      {!validated && plan && <ValidationCard roadmap={plan} />}
+
+      <ClientConversation validated={validated} />
     </div>
   )
 }

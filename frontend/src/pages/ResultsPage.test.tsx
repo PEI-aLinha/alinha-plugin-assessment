@@ -48,12 +48,63 @@ describe('ResultsPage', () => {
       renderAt(RESULTS_URL, { host: { api } })
 
       expect(await screen.findByRole('heading', { name: 'Em revisão' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Falar com a equipa' })).toHaveAttribute('href', '/org/comp-agueda/assistant')
       expect(screen.queryByText(/%/)).not.toBeInTheDocument()
       expect(screen.queryByText('Nível atual')).not.toBeInTheDocument()
       expect(askedForResults(api)).toBe(false)
       expect(asked(api, assessmentPath(ASSESSMENT_ID))).toBe(false)
     },
   )
+
+  it('shows the team message with the validated results, as plain text', async () => {
+    const base = fakeApi('validated')
+    const api = vi.fn(async (path: string) => path === '/assessment/roadmap'
+      ? { id: 'rm-1', assessmentId: ASSESSMENT_ID, framework: 'nis2-qnrcs', generatedAt: '2026-12-07T10:00:00Z', validated: true, actions: [], note: 'Veja <i>isto</i>' }
+      : base(path)) as unknown as PluginHost['api']
+    renderAt(RESULTS_URL, { host: { api } })
+
+    expect(await screen.findByRole('heading', { name: 'Mensagem da equipa' })).toBeInTheDocument()
+    expect(screen.getByText('Veja <i>isto</i>')).toBeInTheDocument()
+  })
+
+  const withRoadmap = (roadmap: () => unknown) => {
+    const base = fakeApi('validated')
+    return vi.fn(async (path: string) => path === '/assessment/roadmap' ? roadmap() : base(path)) as unknown as PluginHost['api']
+  }
+
+  it('with no roadmap (204) it shows the results and no team message', async () => {
+    renderAt(RESULTS_URL, { host: { api: withRoadmap(() => undefined) } })
+
+    expect(await screen.findByText('Nenhum nível atingido')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Mensagem da equipa' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument()
+  })
+
+  it('when the roadmap fails the results still show, with nothing said about it', async () => {
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    renderAt(RESULTS_URL, { host: { api: withRoadmap(() => { throw new ApiError(500, '/assessment/roadmap') }) } })
+
+    expect(await screen.findByText('Nenhum nível atingido')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Mensagem da equipa' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument()
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it("does not show the note of a newer assessment's roadmap", async () => {
+    const roadmap = { id: 'rm', assessmentId: 'ffffffff-0000-4000-8000-000000000001', framework: 'nis2-qnrcs', generatedAt: '2026-12-07T10:00:00Z', validated: true, actions: [], note: 'Para outra' }
+    renderAt(RESULTS_URL, { host: { api: withRoadmap(() => roadmap) } })
+
+    expect(await screen.findByText('Nenhum nível atingido')).toBeInTheDocument()
+    expect(screen.queryByText('Para outra')).not.toBeInTheDocument()
+  })
+
+  it('without the right to write in conversations the review offers no link to the team', async () => {
+    renderAt(RESULTS_URL, { host: { api: fakeApi('submitted'), can: () => false } })
+
+    expect(await screen.findByRole('heading', { name: 'Em revisão' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Falar com a equipa' })).not.toBeInTheDocument()
+  })
 
   it("after validation it shows the engine's level against the target, each area's controls, and what is missing", async () => {
     renderAt(RESULTS_URL, { host: { api: fakeApi('validated') } })

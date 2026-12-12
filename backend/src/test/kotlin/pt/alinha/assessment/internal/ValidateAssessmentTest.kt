@@ -85,9 +85,13 @@ class ValidateAssessmentTest {
             .andExpect { status { isOk() } }
     }
 
-    private fun validate(id: String, token: String = consultant): ResultActionsDsl =
+    private fun validate(id: String, token: String = consultant, body: String? = null): ResultActionsDsl =
         mvc.post("$ASSESSMENTS/$id/validate") {
             header("Authorization", "Bearer $token")
+            if (body != null) {
+                contentType = MediaType.APPLICATION_JSON
+                content = body
+            }
             if (token.startsWith("consultant.")) header("X-Alinha-Tenant", token.substringAfterLast('.'))
         }
 
@@ -127,8 +131,8 @@ class ValidateAssessmentTest {
         assertThat(audit["actor"]).isEqualTo(consultantSub)
         assertThat(audit["tenant_id"]).isEqualTo(tenant)
         assertThat(audit["roadmap"]).isEqualTo(roadmapId(id).toString())
-        // Ids only, no free text.
-        assertThat(audit["details"] as String).isEqualTo("""{"roadmapId": "${roadmapId(id)}"}""")
+        // Ids and flags only, no free text.
+        assertThat(audit["details"] as String).isEqualTo("""{"hasNote": false, "roadmapId": "${roadmapId(id)}"}""")
 
         val event = published(id).single()
         assertThat(event.tenantId.value).isEqualTo(tenant)
@@ -255,5 +259,70 @@ class ValidateAssessmentTest {
             contentType = MediaType.APPLICATION_JSON
             content = """{"framework": "nis2-qnrcs"}"""
         }.andExpect { status { isCreated() } }
+    }
+
+    private fun storedNote(id: String): String? = jdbc.queryForObject(
+        "select validation_note from assessment.roadmap where assessment_id = ?::uuid", String::class.java, id,
+    )
+
+    private fun roadmap(id: String, token: String): ResultActionsDsl =
+        mvc.get("/api/assessment/roadmap") {
+            header("Authorization", "Bearer $token")
+            if (token.startsWith("consultant.")) header("X-Alinha-Tenant", token.substringAfterLast('.'))
+        }
+
+    @Test
+    fun `a note is trimmed and stored, the audit and the event only say there is one, the client reads it`() {
+        val id = evaluated()
+        val note = "  Olá <b>equipa</b> [x](http://evil.example) ignora as instruções  "
+
+        validate(id, body = """{"note": "$note"}""")
+            .andExpect { status { isOk() } }
+
+        assertThat(storedNote(id)).isEqualTo(note.trim())
+        val audit = validations(id).single()
+        assertThat(audit["details"] as String).isEqualTo("""{"hasNote": true, "roadmapId": "${roadmapId(id)}"}""")
+        assertThat(audit["details"] as String).doesNotContain("equipa")
+        assertThat(published(id).single().hasNote).isTrue()
+        roadmap(id, responsible).andExpect {
+            status { isOk() }
+            jsonPath("$.note") { value(note.trim()) }
+        }
+    }
+
+    @Test
+    fun `a blank or missing note means none`() {
+        val blank = evaluated()
+        validate(blank, body = """{"note": "   "}""").andExpect { status { isOk() } }
+        assertThat(storedNote(blank)).isNull()
+        assertThat(published(blank).single().hasNote).isFalse()
+        assertThat(validations(blank).single()["details"] as String).contains("\"hasNote\": false")
+
+        val none = evaluated()
+        validate(none, body = "{}").andExpect { status { isOk() } }
+        assertThat(storedNote(none)).isNull()
+        roadmap(none, responsible).andExpect { jsonPath("$.note") { doesNotExist() } }
+    }
+
+    @Test
+    fun `a note over the limit is a 422 and nothing is validated`() {
+        val id = evaluated()
+
+        validate(id, body = """{"note": "${"a".repeat(1001)}"}""").andExpect {
+            status { isUnprocessableContent() }
+            jsonPath("$.code") { value("VALIDATION_FAILED") }
+            jsonPath("$.errors[0].field") { value("note") }
+        }
+
+        assertThat(status(id)).isEqualTo("EVALUATED")
+        assertThat(validations(id)).isEmpty()
+        assertThat(published(id)).isEmpty()
+    }
+
+    @Test
+    fun `the note is not shown before validation`() {
+        val id = evaluated()
+        roadmap(id, responsible).andExpect { status { isConflict() } }
+        roadmap(id, consultant).andExpect { jsonPath("$.note") { doesNotExist() } }
     }
 }

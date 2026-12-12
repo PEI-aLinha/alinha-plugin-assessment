@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { TalkToTeam } from '../components/TalkToTeam'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, useUserNames, type PluginHost } from '@alinha/plugin-sdk'
-import { AIBadge, AnswerSources, AskConsultant, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, LegalAssistant, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
+import { AIBadge, AnswerSources, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
@@ -77,9 +78,6 @@ function AssessmentQuestion() {
       <PageHeader
         title={`Pergunta ${position} de ${step.section.total}`}
         subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`}
-        actions={can('assistant', 'ask') && (
-          <LegalAssistant key={step.question.id} onAsk={(typed) => ask(withQuestion(typed, step.question.text))} />
-        )}
       />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
       <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -108,22 +106,10 @@ async function askAssistant(api: PluginHost['api'], question: string, page: { fr
   }
 }
 
-/** Below this room, a cut question says too little to be worth sending. */
-const MIN_QUOTED_QUESTION = 40
-
 /** `before` followed by the question in «», cut so that the whole fits the assistant's limit. */
 function quoting(before: string, question: string) {
   const room = MAX_ASSISTANT_QUESTION - before.length - '«»'.length
   return `${before}«${question.length > room ? `${question.slice(0, room - 1)}…` : question}»`
-}
-
-/**
- * The person's words first (only the start reaches the search), then the question they are looking at, which the
- * assistant does not otherwise get. Left as typed when there is hardly any room for it.
- */
-function withQuestion(typed: string, question: string) {
-  const before = `${typed}\n\nPergunta do questionário em que estou: `
-  return MAX_ASSISTANT_QUESTION - before.length < MIN_QUOTED_QUESTION ? typed : quoting(before, question)
 }
 
 /**
@@ -474,8 +460,8 @@ function AiExplanation({ question, ask }: { question: string; ask: (text: string
             <AIBadge kind="info" />
             <Markdown text={answer.text} />
             <AnswerSources sources={answer.sources} />
-            {/* FR21: the consultant one click away, with the question on screen rather than the prompt around it. */}
-            <AskConsultant email={answer.consultantEmail} question={question} />
+            {/* FR21: the team is reached in the chat, never by e-mail (ADR 0025). */}
+            <TalkToTeam />
           </>
         )}
       </div>

@@ -43,6 +43,9 @@ data class StartAssessmentRequest(val framework: String)
 data class SaveAnswerRequest(val answer: Answer, val version: Int? = null)
 
 /** Body of `PUT /assessments/{id}/delegations/{questionId}`: the analyst's `sub` and an optional due date (as#4). */
+/** The optional message to the client; plain text. */
+data class ValidateRoadmapRequest(val note: String? = null)
+
 data class DelegateQuestionRequest(val assigneeId: String, val dueDate: LocalDate? = null)
 
 @RestController
@@ -130,8 +133,12 @@ class AssessmentController(
     /** The consultant validates the results and the roadmap; the client is told through RoadmapValidated (#8). */
     @RequiresPermission("assessment", "review")
     @PostMapping("/assessments/{assessmentId}/validate")
-    fun validate(@PathVariable("assessmentId") assessmentId: UUID, request: HttpServletRequest): AssessmentSummary =
-        assessments.validate(assessmentId, validatedBy = request.userPrincipal.name)
+    fun validate(
+        @PathVariable("assessmentId") assessmentId: UUID,
+        request: HttpServletRequest,
+        @RequestBody(required = false) body: ValidateRoadmapRequest?,
+    ): AssessmentSummary =
+        assessments.validate(assessmentId, validatedBy = request.userPrincipal.name, note = body?.note)
 
     /**
      * Everyone who reads assessments; the client's people only once the results are validated (assessment#8). A

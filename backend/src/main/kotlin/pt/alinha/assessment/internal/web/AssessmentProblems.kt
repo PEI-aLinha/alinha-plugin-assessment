@@ -18,6 +18,7 @@ import pt.alinha.assessment.internal.InvalidActionProgressException
 import pt.alinha.assessment.internal.RoadmapActionNotFoundException
 import pt.alinha.assessment.internal.ResultsNotAvailableException
 import pt.alinha.assessment.internal.InvalidProposalException
+import pt.alinha.assessment.internal.InvalidValidationNoteException
 import pt.alinha.assessment.internal.RoadmapNotFoundException
 import pt.alinha.assessment.internal.AssessmentNotEditableException
 import pt.alinha.assessment.internal.AssessmentNotFoundException
@@ -250,6 +251,10 @@ class AssessmentProblems {
     @ExceptionHandler
     fun reminderTooSoon(e: ReminderTooSoonException) =
         problem(HttpStatus.CONFLICT, "REMINDER_TOO_SOON", "Esta pessoa já foi lembrada hoje.")
+    @ExceptionHandler
+    fun invalidValidationNote(e: InvalidValidationNoteException) =
+        problem(HttpStatus.UNPROCESSABLE_CONTENT, VALIDATION_FAILED, FIX_DATA)
+            .apply { setProperty("errors", listOf(error("note", "A mensagem é demasiado longa."))) }
 
     private fun problem(status: HttpStatus, code: String, detail: String) =
         ProblemDetail.forStatusAndDetail(status, detail).apply { setProperty("code", code) }
