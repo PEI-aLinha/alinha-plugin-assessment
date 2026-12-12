@@ -14,11 +14,11 @@ permissions:
 
 jobs:
   ci:
-    # Coordinated with the main repo's feat/agent-tech (core.aigateway.AssistantTool, AssistantCaller.subject): back to
-    # @main and no main-ref once the root is merged.
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/agent-tech
+    # Coordinated change with the consultant's client briefing (root branch feat/agent-brief, core.aigateway
+    # AssistantBriefingProvider): back to @main, in uses: and main-ref, once the root is merged.
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/agent-brief
     with:
-      main-ref: feat/agent-tech
+      main-ref: feat/agent-brief
       plugin-path: plugins/feature/assessment
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
