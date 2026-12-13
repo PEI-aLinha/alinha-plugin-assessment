@@ -148,6 +148,13 @@ describe('QuestionPage', () => {
     expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
   })
 
+  it('no longer offers the «Perguntar ao assistente» button: the chat widget replaces it', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: api() } })
+
+    await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 1' })
+    expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
+  })
+
   it('does not offer the assistant to someone without assistant:ask', async () => {
     renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), {
       host: { api: api(), can: (resource) => resource !== 'assistant' },

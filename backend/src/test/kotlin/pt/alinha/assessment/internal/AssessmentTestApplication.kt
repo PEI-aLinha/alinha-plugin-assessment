@@ -18,6 +18,7 @@ import pt.alinha.assessment.internal.web.AiSuggestionController
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.assessment.internal.web.AssessmentProblems
 import pt.alinha.assessment.internal.web.ReviewController
+import pt.alinha.assessment.internal.web.TriageController
 import pt.alinha.assessment.internal.web.RoadmapController
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.pluginapi.TenantId
@@ -68,12 +69,14 @@ import tools.jackson.databind.json.JsonMapper
     AssessmentPlugin::class, AssessmentService::class, AssignedQuestionService::class, DelegationService::class, RoadmapService::class,
     AssessmentController::class, AssessmentProblems::class, ReviewService::class, ReviewController::class, RoadmapReader::class, CurrentRoadmaps::class,
     AssessmentAssistantReader::class, GetAssessmentStatusTool::class, ListAssessmentResultsTool::class, GetRoadmapTool::class,
+    ListQuestionnaireTool::class, ListAssignableAnalystsTool::class, AssessmentChatActions::class, AssessmentAssistantActions::class,
     AssignedQuestionReader::class, ListAssignedQuestionsTool::class, ExplainAssignedQuestionTool::class, GetControlTool::class,
     RoadmapController::class, AssessmentEvaluationResults::class, AssessmentAssistantContext::class, AssessmentBriefing::class,
     AiSuggestionService::class, AiSuggestionController::class,
     ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
     LiveStateService::class, LiveStateScheduler::class, RoadmapProgressService::class, RenewalTasks::class, AiTenantContext::class, CurrentEvidence::class,
-    RoadmapDeadlinesService::class,
+    RoadmapDeadlinesService::class, ListRoadmapActionsTool::class, ListRoadmapAssigneesTool::class,
+    ReviewTriageService::class, TriageController::class, TriageAssessmentTool::class, TriageRoadmapTool::class,
 )
 class AssessmentTestApplication {
     @Bean

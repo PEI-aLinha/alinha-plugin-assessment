@@ -76,8 +76,8 @@ class AssessmentAssistantContext(
 
     /**
      * What the assistant's `submit-assessment` action needs (ADR 0019), as short facts: the newest open (DRAFT)
-     * assessment's id, which the model copies exactly, and its progress. No question ids: the model never proposes
-     * answers (RNF05). Only for a caller who may submit (the endpoint's own permission).
+     * assessment's id, which the model copies exactly, and its progress. Question ids come from the `list_questionnaire`
+     * tool, not from here. Only for a caller who may submit (the endpoint's own permission).
      */
     private fun openAssessmentFacts(caller: AssistantCaller, all: List<AssessmentEntity>): List<AssistantFact> {
         if (!caller.has(AssessmentPlugin.SUBMIT)) return emptyList()
@@ -88,6 +88,11 @@ class AssessmentAssistantContext(
         val unanswered = questionnaire.controls.flatMap { it.questions }.count { it.id !in answered }
         return listOf(
             AssistantFact("Avaliação em curso (id)", "id=${open.id}; ${titleOf(open)}"),
+            AssistantFact(
+                "Respostas",
+                "as perguntas e os seus ids vêm da ferramenta list_questionnaire; o assistente só propõe respostas, " +
+                    "que só ficam guardadas depois de a pessoa confirmar o cartão",
+            ),
             AssistantFact(
                 "Progresso da avaliação em curso",
                 "${questionnaire.questionCount - unanswered} de ${questionnaire.questionCount} perguntas respondidas",

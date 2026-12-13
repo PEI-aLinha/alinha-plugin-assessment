@@ -98,7 +98,7 @@ class AssessmentAssistantReader(
 /**
  * The state of the organization's assessments (ADR 0023), as `GET /api/assessment/assessments` shows it to whoever reads
  * them (`assessment:read`): per framework the newest assessment, its state, progress, and which controls still have
- * questions to answer. The catalogue has no domains: its controls stand for them. No answers, no question ids (RNF05).
+ * questions to answer. The catalogue has no domains: its controls stand for them. No answers and no question ids: `list_questionnaire` gives those to who answers; the control status is only the engine's (RNF05).
  * The day it was submitted only for who may see the results (the consultant, or anyone once they are validated).
  */
 @Component

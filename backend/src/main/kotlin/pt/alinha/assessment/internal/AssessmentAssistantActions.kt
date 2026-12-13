@@ -19,9 +19,10 @@ import pt.alinha.core.aigateway.AssistantRequestSpec
  * Safety of the id: the model may copy it wrongly or invent it. Nothing breaks: the endpoint filters by tenant, so an
  * unknown assessment is a 404 `ASSESSMENT_NOT_FOUND` (a malformed id a 400).
  *
- * Deliberately not here: answering a question, because the answers are the Compliance Engine's input and the model must
- * not propose them (RNF05); validating results or the roadmap (the AI only drafts a suggested order), which stay a consultant's own step (RNF12); and a
- * navigation to one assessment's page, because the core's `navigate` actions take a closed list of pages, not ids.
+ * Answering questions, delegating and the roadmap are in [AssessmentChatActions]: the AI may propose an answer, and only
+ * the person's confirmation on the card saves it (control status still comes only from the Compliance Engine, RNF05).
+ * Deliberately not here: validating results or the roadmap (the AI only drafts a suggested order), which stay a
+ * consultant's own step (RNF12); and a navigation to one assessment's page, because the core's `navigate` actions take a closed list of pages, not ids.
  * The shared `open-page` already opens `assessment` and `assessment/results`.
  */
 @Component

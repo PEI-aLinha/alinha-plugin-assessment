@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional
 import pt.alinha.assessment.internal.persistence.AnswerRepository
 import pt.alinha.assessment.internal.persistence.AssessmentRepository
 import pt.alinha.core.aigateway.AssistantCaller
+import pt.alinha.core.aigateway.AssistantEntity
 import pt.alinha.core.aigateway.AssistantFact
 import pt.alinha.core.aigateway.AssistantParamSpec
 import pt.alinha.core.aigateway.AssistantParamType
@@ -12,6 +13,7 @@ import pt.alinha.core.aigateway.AssistantPermissionSpec
 import pt.alinha.core.aigateway.AssistantTool
 import pt.alinha.core.aigateway.AssistantToolResult
 import pt.alinha.core.aigateway.AssistantToolSpec
+import pt.alinha.core.compliance.Answer
 import pt.alinha.core.compliance.Control
 import pt.alinha.core.compliance.Question
 import java.util.UUID
@@ -24,8 +26,27 @@ private val STATES = listOf("answered", "unanswered")
 
 private fun AssistantCaller.can(permission: AssistantPermissionSpec) = can(permission.resource, permission.action)
 
-/** A question delegated to the caller, with the control it belongs to and whether it already has an answer. */
-internal data class AssignedItem(val control: Control, val question: Question, val answered: Boolean) {
+/** The entity type the assistant's `save-assigned-answer` names its question by. */
+internal const val ASSIGNED_QUESTION_ENTITY = "assigned-question"
+private const val ENTITY_LABEL_MAX = 80
+
+/** What the person reads on a card for [text]: the question itself, short. */
+internal fun shortLabel(text: String): String =
+    text.trim().let { if (it.length <= ENTITY_LABEL_MAX) it else it.take(ENTITY_LABEL_MAX - 1).trimEnd() + "…" }
+
+/** The answer as the person reads it (pt-PT). */
+internal fun Answer.label(): String = when (this) {
+    Answer.YES -> "Sim"
+    Answer.PARTIAL -> "Em parte"
+    Answer.NO -> "Não"
+    Answer.UNKNOWN -> "Não sei"
+}
+
+/** A question delegated to the caller, with the control it belongs to and its current answer, if any. */
+internal data class AssignedItem(val assessmentId: UUID, val control: Control, val question: Question, val answer: Answer?) {
+    val answered: Boolean get() = answer != null
+    val entity: AssistantEntity get() = AssistantEntity(ASSIGNED_QUESTION_ENTITY, question.id, shortLabel(question.text))
+
     /** The catalogue has no domains: the control id's part before the first hyphen (`GR.CO-1-S` -> `GR.CO`). */
     val domain: String get() = control.id.substringBefore('-')
 }
@@ -45,14 +66,14 @@ internal class AssignedQuestionReader(
 ) {
     @Transactional(readOnly = true)
     fun of(subject: String): List<AssignedItem> {
-        val answered = HashMap<UUID, Set<String>>()
+        val answered = HashMap<UUID, Map<String, Answer>>()
         return assigned.delegatedTo(subject).mapNotNull { (assessmentId, questionId) ->
             val assessment = assessments.findOneById(assessmentId) ?: return@mapNotNull null
             val questionnaire = service.questionnaire(assessment)
             val question = questionnaire.question(questionId) ?: return@mapNotNull null
             val control = questionnaire.controls.first { c -> c.questions.any { it.id == questionId } }
-            val done = answered.getOrPut(assessmentId) { answers.findAllByAssessmentId(assessmentId).map { it.questionId }.toSet() }
-            AssignedItem(control, question, questionId in done)
+            val done = answered.getOrPut(assessmentId) { answers.findAllByAssessmentId(assessmentId).associate { it.questionId to it.value } }
+            AssignedItem(assessmentId, control, question, done[questionId])
         }.sortedWith(compareBy({ it.control.id }, { it.question.id }))
     }
 }
@@ -71,7 +92,7 @@ internal class ListAssignedQuestionsTool(
         name = "list_assigned_questions",
         label = "As minhas perguntas atribuídas",
         description = "Lists the questions of an assessment that the Designated Officer delegated to the signed-in " +
-            "analyst: question id, control id and title, domain and whether it is already answered. Only the " +
+            "analyst: question id, assessmentId, control id and title, domain, whether it is already answered and its current answer. Only the " +
             "caller's own; never other people's questions, answers or any assessment result.",
         permission = ANSWER_ASSIGNED,
         params = listOf(
@@ -99,9 +120,17 @@ internal class ListAssignedQuestionsTool(
         if (found.isEmpty()) return null
         val items = found.take(args["limit"] as Int? ?: MAX_QUESTIONS).map {
             val state = if (it.answered) "já respondida" else "por responder"
-            AssistantFact(it.question.id, "controlo ${it.control.id}: ${it.control.title}; domínio: ${it.domain}; $state")
+            val current = it.answer?.let { answer -> "; resposta atual: ${answer.label()}" }.orEmpty()
+            AssistantFact(
+                it.question.id,
+                "avaliação (assessmentId): ${it.assessmentId}; controlo ${it.control.id}: ${it.control.title}; " +
+                    "domínio: ${it.domain}; $state$current",
+            )
         }
-        return AssistantToolResult(listOf(AssistantFact("Perguntas atribuídas", found.size.toString())) + items)
+        return AssistantToolResult(
+            listOf(AssistantFact("Perguntas atribuídas", found.size.toString())) + items,
+            found.take(args["limit"] as Int? ?: MAX_QUESTIONS).map { it.entity },
+        )
     }
 }
 
@@ -141,12 +170,15 @@ internal class ExplainAssignedQuestionTool(
         return AssistantToolResult(
             listOfNotNull(
                 AssistantFact("Pergunta", item.question.text),
+                AssistantFact("Avaliação (assessmentId)", item.assessmentId.toString()),
+                AssistantFact("Resposta atual", item.answer?.label() ?: "por responder"),
                 AssistantFact("Porque importa", item.question.explanation),
                 AssistantFact("Exemplo", item.question.example).takeIf { item.question.example.isNotBlank() },
                 AssistantFact("Controlo", "${control.id}: ${control.title}"),
                 AssistantFact("Tipo de controlo", if (control.technical) "técnico" else "organizacional"),
                 AssistantFact("Evidência normalmente necessária", control.evidence.joinToString("; ")).takeIf { control.evidence.isNotEmpty() },
             ),
+            listOf(item.entity),
         )
     }
 }

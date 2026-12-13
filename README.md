@@ -184,14 +184,26 @@ confirms a card and the shell calls the endpoint with their own session (permiss
 |-----------|----------|------------|--------|
 | `submit-assessment` | `POST /assessment/assessments/{assessmentId}/submit` | `assessment:submit` | `assessmentId` |
 | `request-ai-roadmap` | `POST /assessment/assessments/{assessmentId}/ai-suggestions` | `assessment:review` | `assessmentId` |
+| `save-answer` | `PUT /assessment/assessments/{assessmentId}/answers/{questionId}` | `assessment:answer` | `assessmentId`, `questionId` (entity `question`), `answer` |
+| `save-assigned-answer` | `PUT /assessment/assessments/{assessmentId}/assigned-questions/{questionId}/answer` | `assessment:answer-assigned` | `assessmentId`, `questionId` (entity `assigned-question`), `answer` |
+| `delegate-question` | `PUT /assessment/assessments/{assessmentId}/delegations/{questionId}` | `assessment:delegate` | `assessmentId`, `questionId`, `assigneeId` (entity `analyst`), `dueDate?` |
+| `undelegate-question` | `DELETE /assessment/assessments/{assessmentId}/delegations/{questionId}` | `assessment:delegate` | `assessmentId`, `questionId` |
+| `create-roadmap-action` | `POST /assessment/roadmap/actions` | `roadmap:edit` | `title`, `framework?` |
+| `assign-roadmap-action` | `PUT /assessment/roadmap/actions/{actionId}/assignment` | `roadmap:assign` | `actionId` (entity `roadmap_action`), `assigneeId` (entity `analyst`), `dueDate?` |
+| `update-roadmap-progress` | `PUT /assessment/roadmap/actions/{actionId}/status` | `roadmap:progress` | `actionId`, `status` (`todo`/`in-progress`/`done`) |
+| `remind-roadmap-action` | `POST /assessment/roadmap/actions/{actionId}/remind` | `roadmap:assign` | `actionId` |
+
+The eight last ones are in `AssessmentChatActions`. `update-roadmap-progress` uses `.../status`, not `.../progress`: the latter replaces state, assignee and date together, so a state-only card would clear the assignee. The roadmap action records come from `list_roadmap_actions` (validated plan only for the client; assignee by first name) and the people from `list_roadmap_assignees` (`roadmap:assign`). The question and analyst records come from the tools
+`list_questionnaire` (25 per call, `section`/`status`/`offset` filters), `list_assigned_questions` /
+`explain_assigned_question` and `list_assignable_analysts` (first name and role only, never the e-mail).
 
 - The id comes from `AssessmentAssistantContext`: for a caller with `assessment:submit`, the open (DRAFT) assessment's id
   and progress. For `request-ai-roadmap`, a caller with `assessment:review` gets the id of the assessment waiting for review.
 - `request-ai-roadmap` is the same call as «Pedir sugestões à IA» on «Revisão»: it only stores a draft the consultant
   accepts or rejects item by item. It needs `contracts/assistant/actions.v2.yaml` of the main repo to be loaded by the core.
 - A wrong or invented id only gets a `404` (`ASSESSMENT_NOT_FOUND`), a malformed one a `400`.
-- Never proposed: answering a question (the answers are the Compliance Engine's input, RNF05), and validating results or
-  the roadmap (RNF12). No navigation to one assessment: the core's `navigate` takes a closed list of pages (the shared
+- Answers are proposed by the AI and saved only when the person confirms the card (no `version` is sent); the control
+  status still comes only from the Compliance Engine (RNF05). Never proposed: validating results or the roadmap (RNF12). No navigation to one assessment: the core's `navigate` takes a closed list of pages (the shared
   `open-page` already opens `assessment` and `assessment/results`).
 - `AssessmentAssistantActionsTest` checks the spec against the controller's `@RequiresPermission` and mappings by reflection.
 
@@ -201,3 +213,13 @@ confirms a card and the shell calls the endpoint with their own session (permiss
 - [ ] Writes go to the Audit Trail in the same transaction
 - [ ] Queries are filtered by `TenantContext`
 - [ ] Tests pass and CI is green (including the main repo's `ModularityTest`)
+
+## Triage for the consultant (read-only)
+
+`GET /assessment/assessments/{id}/triage` (`assessment:review`) and `GET /assessment/roadmap/triage` (`roadmap:edit`) give the
+consultant a deterministic first look (`domain/ReviewTriage`): counts of blocking / attention / ok items and at most 25
+findings per list. Assessment: unanswered, «não sei», and «sim» contradicted by a provider (`verificationOf().conflict`).
+Roadmap: overdue, no due date, high priority ranked behind a less urgent action, control already compliant. There is no
+verdict, no «ready» flag and no validate/return action anywhere (RNF12): the decision is the consultant's click. The
+tools `triage_assessment` and `triage_roadmap` give the same facts to the assistant (and, as every read tool, to the
+portfolio assistant per client, ADR 0029); the review page shows them in «Triagem com IA» with the button «Fazer a triagem».
