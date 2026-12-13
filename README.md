@@ -213,3 +213,13 @@ The eight last ones are in `AssessmentChatActions`. `update-roadmap-progress` us
 - [ ] Writes go to the Audit Trail in the same transaction
 - [ ] Queries are filtered by `TenantContext`
 - [ ] Tests pass and CI is green (including the main repo's `ModularityTest`)
+
+## Triage for the consultant (read-only)
+
+`GET /assessment/assessments/{id}/triage` (`assessment:review`) and `GET /assessment/roadmap/triage` (`roadmap:edit`) give the
+consultant a deterministic first look (`domain/ReviewTriage`): counts of blocking / attention / ok items and at most 25
+findings per list. Assessment: unanswered, «não sei», and «sim» contradicted by a provider (`verificationOf().conflict`).
+Roadmap: overdue, no due date, high priority ranked behind a less urgent action, control already compliant. There is no
+verdict, no «ready» flag and no validate/return action anywhere (RNF12): the decision is the consultant's click. The
+tools `triage_assessment` and `triage_roadmap` give the same facts to the assistant (and, as every read tool, to the
+portfolio assistant per client, ADR 0029); the review page shows them in «Triagem com IA» with the button «Fazer a triagem».

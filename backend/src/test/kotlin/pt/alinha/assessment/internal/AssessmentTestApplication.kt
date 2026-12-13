@@ -18,6 +18,7 @@ import pt.alinha.assessment.internal.web.AiSuggestionController
 import pt.alinha.assessment.internal.web.AssessmentController
 import pt.alinha.assessment.internal.web.AssessmentProblems
 import pt.alinha.assessment.internal.web.ReviewController
+import pt.alinha.assessment.internal.web.TriageController
 import pt.alinha.assessment.internal.web.RoadmapController
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.pluginapi.TenantId
@@ -75,6 +76,7 @@ import tools.jackson.databind.json.JsonMapper
     ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
     LiveStateService::class, LiveStateScheduler::class, RoadmapProgressService::class, RenewalTasks::class, AiTenantContext::class, CurrentEvidence::class,
     RoadmapDeadlinesService::class, ListRoadmapActionsTool::class, ListRoadmapAssigneesTool::class,
+    ReviewTriageService::class, TriageController::class, TriageAssessmentTool::class, TriageRoadmapTool::class,
 )
 class AssessmentTestApplication {
     @Bean
