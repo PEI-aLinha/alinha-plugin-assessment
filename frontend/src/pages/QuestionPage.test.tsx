@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
@@ -156,6 +156,18 @@ describe('QuestionPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 1' })
     expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Explicar com IA' })).not.toBeInTheDocument()
+    // The team's explanation stays in the help block.
+    const help = screen.getByRole('region', { name: 'Ajuda com esta pergunta' })
+    expect(within(help).getByText('Explicação de PR.GA-3-B-Q1.')).toBeInTheDocument()
+  })
+
+  it('puts the explanation, example and the AI in one help block', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: api() } })
+
+    const help = await screen.findByRole('region', { name: 'Ajuda com esta pergunta' })
+    expect(within(help).getByRole('heading', { name: 'O que significa esta pergunta?' })).toBeInTheDocument()
+    expect(within(help).getByText('Exemplo de PR.GA-3-B-Q1.')).toBeInTheDocument()
+    expect(within(help).getByRole('button', { name: 'Explicar com IA' })).toBeInTheDocument()
   })
 
   it('shows the question, its position, the explanation and the example', async () => {

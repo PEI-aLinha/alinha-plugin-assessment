@@ -80,13 +80,10 @@ function AssessmentQuestion() {
         subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`}
       />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
-      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
-          {can('assistant', 'ask') && <QuestionAi key={`ai-${step.question.id}`} question={step.question} ask={ask} />}
-          {can('assessment', 'delegate') && <DelegationPanel assessment={detail.data} questionId={step.question.id} />}
-        </div>
-        <Explanation key={`explain-${step.question.id}`} question={step.question} />
+      <div className="mt-4 flex min-w-0 flex-col gap-4">
+        <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
+        <QuestionHelp key={`help-${step.question.id}`} question={step.question} ask={can('assistant', 'ask') ? ask : undefined} />
+        {can('assessment', 'delegate') && <DelegationPanel assessment={detail.data} questionId={step.question.id} />}
       </div>
     </>
   )
@@ -140,17 +137,12 @@ function AssignedQuestionPage() {
     <>
       {back}
       <PageHeader title="Pergunta atribuída" subtitle={`${assigned.data.control.title} · ${assigned.data.catalogueTitle}`} />
-      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <AssignedQuestionCard key={assigned.data.question.id} assigned={assigned.data} />
-          {can('assistant', 'ask') && (
-            <QuestionAi key={`ai-${assigned.data.question.id}`} question={assigned.data.question}
-              // shortcut: no catalogueVersion (AssignedQuestion does not carry it), so the newest catalogue grounds the
-              // explanation. Right while each framework has only v1; add the field to the contract before any v2 (RNF18).
-              ask={(text) => askAssistant(api, text, { framework: assigned.data.framework, controlId: assigned.data.control.id })} />
-          )}
-        </div>
-        <Explanation key={`explain-${assigned.data.question.id}`} question={assigned.data.question} />
+      <div className="mt-4 flex min-w-0 flex-col gap-4">
+        <AssignedQuestionCard key={assigned.data.question.id} assigned={assigned.data} />
+        <QuestionHelp key={`help-${assigned.data.question.id}`} question={assigned.data.question}
+          // shortcut: no catalogueVersion (AssignedQuestion does not carry it), so the newest catalogue grounds the
+          // explanation. Right while each framework has only v1; add the field to the contract before any v2 (RNF18).
+          ask={can('assistant', 'ask') ? (text) => askAssistant(api, text, { framework: assigned.data.framework, controlId: assigned.data.control.id }) : undefined} />
       </div>
     </>
   )
@@ -419,41 +411,42 @@ function ReadOnlyAnswer({ answer, answeredAt }: { answer: AnswerValue | null; an
   )
 }
 
-/** US33: what the question means, with an example, written by the team in the catalogue. */
-function Explanation({ question }: { question: QuestionnaireQuestion }) {
-  return (
-    <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
-      <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
-      <p className="text-[0.9375rem] leading-relaxed text-brand-soft">{question.explanation}</p>
-      <div className="rounded-[12px] bg-brand px-4 py-3.5">
-        <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
-        <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{question.example}</p>
-      </div>
-    </section>
-  )
-}
-
 const STATELESS_CONVERSATION = 'question-page'
 const EXPLAIN_BEFORE = 'Explica em linguagem simples o que quer saber esta pergunta do questionário e o que devo confirmar para responder: '
 const EVIDENCE_BEFORE = 'Que provas ou documentos devo ter à mão para responder com segurança a esta pergunta do questionário: '
 
 /**
- * The AI beside the answer, in the app's own AI look (InlineAi), under the question. It only explains: the answer is
- * the person's (AI drafts, humans decide). Follow-ups ask again, grounded on the same control. The answer scrolls
- * inside its own box, so a long one never pushes the answer options out of view. FR21: the team is reached in the
- * chat, never by e-mail (ADR 0025).
+ * One help block under the answer (US33, FR21): what the question means with an example, written by the team in the
+ * catalogue (always shown), then the AI's explanation inside the same block (InlineAi, with its AI badge) when the
+ * person may ask, and «Falar com a equipa» as the secondary way out. The AI only explains: the answer is the
+ * person's (AI drafts, humans decide). Follow-ups ask again, grounded on the same control. The AI answer scrolls inside
+ * its own box, so a long one never pushes the answer options out of view. The team is reached in the chat, never by
+ * e-mail (ADR 0025).
  */
-function QuestionAi({ question, ask }: { question: QuestionnaireQuestion; ask: (text: string) => Promise<AssistantAnswer> }) {
+function QuestionHelp({ question, ask }: { question: QuestionnaireQuestion; ask?: (text: string) => Promise<AssistantAnswer> }) {
   return (
-    <div className="flex flex-col gap-3 [&_.inline-ai-body]:max-h-[22rem] [&_.inline-ai-body]:overflow-y-auto">
-      <InlineAi
-        label="Explicar com IA"
-        question={quoting(EXPLAIN_BEFORE, question.text)}
-        more={[{ label: 'Que provas devo ter?', question: quoting(EVIDENCE_BEFORE, question.text) }]}
-        // The ask is stateless (ADR 0011): a local id only turns on the follow-up field, which asks again, grounded the same way.
-        onAsk={async (text) => ({ ...(await ask(text)), conversationId: STATELESS_CONVERSATION })} />
+    <Card role="region" aria-labelledby="ajuda-pergunta" className="flex flex-col gap-4 px-7 py-6 max-md:px-5">
+      <h2 id="ajuda-pergunta" className="text-[1.0625rem] font-extrabold leading-snug">Ajuda com esta pergunta</h2>
+      <div className="flex flex-col gap-2.5">
+        <h3 className="text-[0.9375rem] font-bold">O que significa esta pergunta?</h3>
+        <p className="text-[0.9375rem] leading-relaxed text-ink-soft">{question.explanation}</p>
+        <div className="rounded-[12px] bg-paper-soft px-4 py-3">
+          <h4 className="text-[0.8125rem] font-bold">Exemplo</h4>
+          <p className="text-[0.8125rem] leading-relaxed text-ink-soft">{question.example}</p>
+        </div>
+      </div>
+      {ask && (
+        <div className="[&_.inline-ai-body]:max-h-[22rem] [&_.inline-ai-body]:overflow-y-auto">
+          <InlineAi
+            label="Explicar com IA"
+            question={quoting(EXPLAIN_BEFORE, question.text)}
+            more={[{ label: 'Que provas devo ter?', question: quoting(EVIDENCE_BEFORE, question.text) }]}
+            // The ask is stateless (ADR 0011): a local id only turns on the follow-up field, which asks again, grounded the same way.
+            onAsk={async (text) => ({ ...(await ask(text)), conversationId: STATELESS_CONVERSATION })} />
+        </div>
+      )}
       <div className="flex"><TalkToTeam /></div>
-    </div>
+    </Card>
   )
 }
 
