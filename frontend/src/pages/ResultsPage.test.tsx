@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { ASSESSMENTS_PATH, assessmentPath, type AssessmentStatus } from '../api'
@@ -275,5 +275,42 @@ describe('ResultsPage, reasons and current state', () => {
 
     expect(await screen.findByRole('list', { name: 'Medidas por cumprir' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Estado atual' })).not.toBeInTheDocument()
+  })
+})
+
+describe('ResultsPage AI questions', () => {
+  const reply = { id: 'c1', messages: [{ role: 'assistant', text: 'Faltam medidas na área das pessoas.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+  const withAssistant = () => {
+    const base = fakeApi('validated')
+    return vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+      if (path === '/assistant/conversations/c1/messages') return reply
+      return base(path)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+  }
+
+  it('sends the question clicked to the assistant', async () => {
+    const api = withAssistant()
+    renderAt(RESULTS_URL, { host: { api } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'O que falta mais?' }))
+
+    expect(await screen.findByText('Faltam medidas na área das pessoas.')).toBeInTheDocument()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/mais medidas por cumprir/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderAt(RESULTS_URL, { host: { api: withAssistant(), can: (resource) => resource !== 'conversation' } })
+
+    await screen.findByText('Nível atual')
+    expect(screen.queryByRole('button', { name: 'O que falta mais?' })).toBeNull()
+  })
+
+  it('does not offer it while the results are under review', async () => {
+    renderAt(RESULTS_URL, { host: { api: fakeApi('submitted') } })
+
+    await screen.findByRole('heading', { name: 'Em revisão' })
+    expect(screen.queryByRole('button', { name: 'O que falta mais?' })).toBeNull()
   })
 })

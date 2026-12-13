@@ -193,3 +193,40 @@ describe('RoadmapPage, following up the plan', () => {
     expect(screen.queryByText(/Subiu/)).toBeNull()
   })
 })
+
+describe('RoadmapPage AI questions', () => {
+  const reply = { id: 'c1', messages: [{ role: 'assistant', text: 'Comece pelas cópias de segurança.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+  const apiWith = (validated: boolean) => vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === ROADMAP_PATH) return roadmap({ validated })
+    if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+    if (path === '/assistant/conversations/c1/messages') return reply
+    if (path === MEMBERS_PATH) return []
+    throw new Error(`unexpected API call: ${path}`)
+  }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+
+  it('sends the question clicked to the assistant, keeping the list of actions', async () => {
+    const api = apiWith(true)
+    renderAt(ROADMAP_URL, { host: { api } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Por onde começo?' }))
+
+    expect(await screen.findByText('Comece pelas cópias de segurança.')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Ações do roadmap' })).toBeInTheDocument()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/por qual devo começar/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderAt(ROADMAP_URL, { host: { api: apiWith(true), can: (resource) => resource !== 'conversation' } })
+
+    await screen.findByRole('list', { name: 'Ações do roadmap' })
+    expect(screen.queryByRole('button', { name: 'Por onde começo?' })).toBeNull()
+  })
+
+  it('does not offer it before the consultant has validated the roadmap', async () => {
+    renderAt(ROADMAP_URL, { host: { api: apiWith(false) } })
+
+    await screen.findByRole('list', { name: 'Ações do roadmap' })
+    expect(screen.queryByRole('button', { name: 'Por onde começo?' })).toBeNull()
+  })
+})

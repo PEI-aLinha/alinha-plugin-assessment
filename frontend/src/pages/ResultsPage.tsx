@@ -4,6 +4,7 @@ import { formatPercent } from '@alinha/plugin-sdk'
 import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, SkeletonRows, StatCard } from '@alinha/ui'
 import { ASSESSMENT_FRAMEWORKS, type AssessmentDetail } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
+import { PageAi, type AiQuestion } from '../components/PageAi'
 import { TalkToTeam } from '../components/TalkToTeam'
 import { TeamMessage } from '../components/TeamMessage'
 import { useRoadmap } from '../roadmapQueries'
@@ -15,6 +16,11 @@ import { buildResults, levelLabel, STATUS_LABEL, type AssessmentResults } from '
 const header = (
   <PageHeader title="Resultados" subtitle="O nível de cibersegurança da organização e o que falta para chegar ao nível pedido." />
 )
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Explicar os resultados com IA', question: 'Explica-me, em poucas frases e em linguagem simples, o nível de cibersegurança que a minha organização atingiu e o que falta para chegar ao nível pedido.' },
+  { label: 'O que falta mais?', question: 'Em que áreas da avaliação a minha organização tem mais medidas por cumprir e o que isso significa na prática?' },
+]
 
 /**
  * The client's results (assessment#9, US15): current against target level, the controls met per area, and the list of
@@ -68,6 +74,7 @@ export function ResultsPage() {
   return (
     <>
       {header}
+      <PageAi questions={AI_QUESTIONS} />
       <ValidatedNote assessmentId={current.id} />
       <Results assessment={detail.data} results={results.data} />
       <div className="mt-6 max-w-[960px]"><ApprovedAiPriorities assessmentId={current.id} /></div>

@@ -3,12 +3,18 @@ import { ArrowDown, ArrowUp, CheckCircle2, Grid3x3, Map as MapIcon } from 'lucid
 import { Link } from 'react-router'
 import { ApiError, formatDate, useHost, useUserNames } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, cn } from '@alinha/ui'
+import { PageAi, type AiQuestion } from '../components/PageAi'
 import { ProgressModal } from '../components/ProgressModal'
 import { RoadmapMap } from '../components/RoadmapMap'
 import { TalkToTeam } from '../components/TalkToTeam'
 import { TeamMessage } from '../components/TeamMessage'
 import { inOrder, OWNER_LABEL, PRIORITY_LABEL, RISK_LEVEL_LABEL, STATUS_OPTIONS, ROADMAP_NOT_FOUND, ROADMAP_UNDER_REVIEW, type Roadmap, type RoadmapAction } from '../roadmap'
 import { useRoadmap } from '../roadmapQueries'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Explicar o roadmap com IA', question: 'Explica-me, em poucas frases e em linguagem simples, o que diz o roadmap da minha organização e porque é que as ações estão por esta ordem.' },
+  { label: 'Por onde começo?', question: 'Das ações do roadmap que ainda não estão feitas, por qual devo começar esta semana e porquê?' },
+]
 
 const problemCode = (error: unknown) => (error instanceof ApiError ? error.problem?.code : undefined)
 
@@ -36,7 +42,8 @@ export function RoadmapPage() {
     }
     return <>{header}<ErrorState error={roadmap.error} onRetry={() => void roadmap.refetch()} /></>
   }
-  return <>{header}<RoadmapView roadmap={roadmap.data} canValidate={can('assessment', 'review')} /></>
+  // Only a validated roadmap: nothing AI-worded reaches the client before the consultant has approved the plan.
+  return <>{header}{roadmap.data.validated && roadmap.data.actions.length > 0 && <PageAi questions={AI_QUESTIONS} />}<RoadmapView roadmap={roadmap.data} canValidate={can('assessment', 'review')} /></>
 }
 
 function RoadmapView({ roadmap, canValidate }: { roadmap: Roadmap; canValidate: boolean }) {
