@@ -1,3 +1,4 @@
+import { ShowMore } from './ShowMore'
 import { formatPercent } from '@alinha/plugin-sdk'
 import { Badge, ProgressBar } from '@alinha/ui'
 import { reasonText } from '../reasons'
@@ -42,8 +43,9 @@ export function PaneResults({ view, reached, target, label }: {
         {view.gaps.length === 0 ? (
           <p className="text-sm">Todas as medidas avaliadas estão cumpridas.</p>
         ) : (
+          <ShowMore items={view.gaps}>{(shown) => (
           <ul className="flex flex-col gap-1" aria-label="Medidas por cumprir">
-            {view.gaps.map((gap) => (
+            {shown.map((gap) => (
               <li key={gap.controlId}>
                 <details className="rounded-[10px] border border-line-soft bg-paper px-3 py-1.5">
                   <summary className="cursor-pointer list-none">
@@ -57,6 +59,7 @@ export function PaneResults({ view, reached, target, label }: {
               </li>
             ))}
           </ul>
+          )}</ShowMore>
         )}
       </section>
     </div>

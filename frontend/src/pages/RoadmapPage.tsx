@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, CheckCircle2, Grid3x3, Map as MapIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { ApiError, formatDate, useHost, useUserNames } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, cn, usePaneMode } from '@alinha/ui'
 import { PaneActionRow } from '../components/PaneActionRow'
+import { ShowMore } from '../components/ShowMore'
 import { PageAi, type AiQuestion } from '../components/PageAi'
 import { ProgressModal } from '../components/ProgressModal'
 import { RoadmapMap } from '../components/RoadmapMap'
@@ -79,6 +80,11 @@ function RoadmapView({ roadmap, canValidate }: { roadmap: Roadmap; canValidate: 
   )
 }
 
+/** In the side pane a long list shows its first rows and a «Mostrar mais»; on the full page it shows everything. */
+function ShowMoreIf({ on, items, children }: { on: boolean; items: readonly RoadmapAction[]; children: (shown: readonly RoadmapAction[]) => ReactNode }) {
+  return on ? <ShowMore items={items}>{children}</ShowMore> : <>{children(items)}</>
+}
+
 export function ActionList({ actions, editable = false, showMovement = false }: { actions: readonly RoadmapAction[]; editable?: boolean; showMovement?: boolean }) {
   const { nameOf } = useUserNames(actions.map((a) => a.assigneeId))
   const [editing, setEditing] = useState<string | undefined>()
@@ -88,15 +94,18 @@ export function ActionList({ actions, editable = false, showMovement = false }: 
     return <Card><p className="text-sm">Não há ações: todas as medidas avaliadas estão cumpridas.</p></Card>
   }
   const edited = actions.find((a) => a.id === editing)
+  const ordered = inOrder(actions)
   return (
     <>
-      <ol className={cn('flex flex-col', inPane ? 'gap-1.5' : 'gap-2.5')} aria-label="Ações do roadmap">
-        {inOrder(actions).map((action, index) => (
-          <Row key={action.id} action={action} position={index + 1}
-            assignee={action.assigneeId ? nameOf(action.assigneeId) : undefined} showMovement={showMovement}
-            onEdit={editable ? () => setEditing(action.id) : undefined} />
-        ))}
-      </ol>
+      <ShowMoreIf on={inPane} items={ordered}>{(shown) => (
+        <ol className={cn('flex flex-col', inPane ? 'rounded-[12px] border border-line-soft bg-paper px-3' : 'gap-2.5')} aria-label="Ações do roadmap">
+          {shown.map((action) => (
+            <Row key={action.id} action={action} position={ordered.indexOf(action) + 1}
+              assignee={action.assigneeId ? nameOf(action.assigneeId) : undefined} showMovement={showMovement}
+              onEdit={editable ? () => setEditing(action.id) : undefined} />
+          ))}
+        </ol>
+      )}</ShowMoreIf>
       {edited && <ProgressModal key={edited.id} action={edited} onClose={() => setEditing(undefined)} />}
     </>
   )

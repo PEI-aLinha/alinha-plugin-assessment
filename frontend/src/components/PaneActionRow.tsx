@@ -18,7 +18,7 @@ export function PaneActionRow({ action, position, assignee, showMovement, onEdit
   const moved = showMovement ? action.baseRank - action.rank : 0
   const hasDetails = action.legalReferences.length > 0 || action.evidence.length > 0 || action.linkedRisks.length > 0 || moved !== 0 || action.proposed
   return (
-    <li id={`acao-${action.id}`} tabIndex={-1} className="scroll-mt-14 rounded-[12px] border border-line-soft bg-paper px-3 py-2.5">
+    <li id={`acao-${action.id}`} tabIndex={-1} className="scroll-mt-14 border-b border-line-soft py-2.5 last:border-b-0">
       <div className="flex items-start gap-2.5">
         <span className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-paper-soft text-xs font-extrabold text-ink-soft">
           <span className="sr-only">Prioridade </span>{position}
