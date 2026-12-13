@@ -73,7 +73,7 @@ describe('QuestionPage', () => {
     // The question on screen goes once: the typed path's addition is not appended to the explanation.
     expect(sent.match(/«/g)).toHaveLength(1)
     expect(screen.queryByRole('link', { name: /mailto|e-mail/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/Gerado por IA/)).toBeInTheDocument()
+    expect(screen.getByText(/Gerado por IA . apenas informativo/)).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Fontes da resposta' })).toBeInTheDocument()
     expect(putCalls(fn)).toEqual([])
     // The dark card keeps only the meaning and the example, no AI.
