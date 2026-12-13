@@ -165,4 +165,31 @@ describe('RoadmapPage, following up the plan', () => {
     expect(await screen.findByRole('list', { name: 'Ações do roadmap' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Atualizar/ })).not.toBeInTheDocument()
   })
+  it('shows the progress map once something is under way, and the rows jump-target it', async () => {
+    const api = fakeApi(() => roadmap({ validated: true, actions: [action('CTRL-A', 'Inventariar', 1, { status: 'done' }), action('CTRL-B', 'Cópias', 2)] }))
+    renderAt(ROADMAP_URL, { host: { api, can: () => false } })
+
+    const map = await screen.findByRole('list', { name: 'Progresso do plano' })
+    expect(within(map).getAllByRole('button')).toHaveLength(2)
+    expect(document.getElementById('acao-CTRL-A')).not.toBeNull()
+  })
+
+  it('hides the map while nothing started and no deadline is close', async () => {
+    const later = roadmap({ validated: true, actions: [action('CTRL-A', 'Inventariar', 1, { dueOn: null }), action('CTRL-B', 'Cópias', 2, { dueOn: '2099-01-01' })] })
+    renderAt(ROADMAP_URL, { host: { api: fakeApi(() => later), can: () => false } })
+
+    await screen.findByRole('list', { name: 'Ações do roadmap' })
+    expect(screen.queryByRole('list', { name: 'Progresso do plano' })).toBeNull()
+  })
+
+  it('tells the consultant how far the risks moved an action, and not the client', async () => {
+    const moved = roadmap({ actions: [action('CTRL-A', 'Inventariar', 1, { baseRank: 3 }), action('CTRL-B', 'Cópias', 2, { baseRank: 1 })] })
+    const { unmount } = renderAt(ROADMAP_URL, { host: { api: fakeApi(() => moved), can: (resource, action) => resource === 'assessment' && action === 'review' } })
+    expect(await screen.findByText('Subiu 2 posições: era a 3.ª')).toBeInTheDocument()
+    unmount()
+
+    renderAt(ROADMAP_URL, { host: { api: fakeApi(() => ({ ...moved, validated: true })), can: () => false } })
+    await screen.findByRole('list', { name: 'Ações do roadmap' })
+    expect(screen.queryByText(/Subiu/)).toBeNull()
+  })
 })
