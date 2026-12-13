@@ -5,6 +5,7 @@ import { errorMessage, useHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows, useToast, usePaneMode } from '@alinha/ui'
 import { ESSENTIAL_FRAMEWORK, FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
 import { useAssessmentDetail, useAssessmentList, useDelegations, useSubmitAssessment } from '../assessmentQueries'
+import { PageAi, type AiQuestion } from '../components/PageAi'
 import { ReviewThread } from '../components/ReviewThread'
 import { useReviewThread } from '../reviewQueries'
 import { latestReturn } from '../review'
@@ -12,6 +13,11 @@ import { buildQuestionnaire, CLASSIFICATION_LABEL, openDelegations, resumeStep, 
 import { StartAssessment } from './StartAssessment'
 
 const TITLE = 'Avaliação'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Como funciona a avaliação?', question: 'Explica-me, em poucas frases e em linguagem simples, como funciona a avaliação de cibersegurança e como devo responder às perguntas.' },
+  { label: 'Por onde começar?', question: 'Com base no andamento da minha avaliação, por que parte devo continuar e porquê?' },
+]
 
 // `submitted` and `evaluated` share this label on purpose: `evaluated` only means the Compliance Engine has run,
 // which is internal. For the client both are the same thing, the consulting team still reviewing it (as#36).
@@ -43,7 +49,7 @@ export function AssessmentPage() {
 
   if (detail.isError) return <>{header}<ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></>
   if (detail.isPending) return <>{header}<SkeletonRows rows={6} label="A carregar a avaliação…" /></>
-  return <>{header}<Overview assessment={detail.data} /></>
+  return <>{header}<PageAi questions={AI_QUESTIONS} /><Overview assessment={detail.data} /></>
 }
 
 function Overview({ assessment }: { assessment: AssessmentDetail }) {

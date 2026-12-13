@@ -152,3 +152,33 @@ describe('ReviewPage', () => {
     expect(JSON.parse((call?.[1] as RequestInit).body as string)).toEqual({ text: 'Já lhe explico' })
   })
 })
+
+describe('ReviewPage AI questions', () => {
+  const reply = { id: 'c1', messages: [{ role: 'assistant', text: 'Resposta da IA.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+  const withAssistant = () => {
+    const base = fakeApi(['evaluated'])
+    return vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+      if (path === '/assistant/conversations/c1/messages') return reply
+      return base(path)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+  }
+
+  it('sends the question clicked to the assistant', async () => {
+    const api = withAssistant()
+    renderAt(REVIEW_URL, { host: { api } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Resumir o que mudou' }))
+
+    expect(await screen.findByText('Resposta da IA.')).toBeInTheDocument()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/o que mudou/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderAt(REVIEW_URL, { host: { api: withAssistant(), can: (resource) => resource !== 'conversation' } })
+
+    await screen.findByRole('heading', { name: 'Sugestões da IA' })
+    expect(screen.queryByRole('button', { name: 'Resumir o que mudou' })).toBeNull()
+  })
+})

@@ -6,12 +6,18 @@ import { ActionAssignments } from '../components/ActionAssignments'
 import { AiSuggestionsPanel } from '../components/AiSuggestionsPanel'
 import { ClientConversation } from '../components/ClientConversation'
 import { ClientAnswers } from '../components/ClientAnswers'
+import { PageAi, type AiQuestion } from '../components/PageAi'
 import { ReturnCard } from '../components/ReturnCard'
 import { ReviewThread } from '../components/ReviewThread'
 import { ValidationCard } from '../components/ValidationCard'
 import { useRoadmap } from '../roadmapQueries'
 import { Results } from './ResultsPage'
 import { ActionList } from './RoadmapPage'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir o que mudou', question: 'Resume, em poucas frases, o que mudou nesta avaliação do cliente desde a última revisão: respostas novas, resultados e plano de ação.' },
+  { label: 'Onde olhar primeiro?', question: 'Nesta avaliação, em que respostas ou áreas devo concentrar a minha revisão antes de validar e porquê?' },
+]
 
 const header = (
   <PageHeader title="Revisão" subtitle="Veja os resultados, as respostas e o plano do cliente e valide a avaliação." />
@@ -44,6 +50,7 @@ export function ReviewPage() {
   return (
     <>
       {header}
+      <PageAi questions={AI_QUESTIONS} />
       <Review assessmentId={current.id} validated={current.status === 'validated'} />
     </>
   )
