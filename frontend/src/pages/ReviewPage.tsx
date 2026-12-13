@@ -1,12 +1,23 @@
 import { ClipboardCheck } from 'lucide-react'
 import { Card, EmptyState, ErrorState, PageHeader, SkeletonRows } from '@alinha/ui'
-import { FRAMEWORK } from '../api'
+import { ASSESSMENT_FRAMEWORKS } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
+import { ActionAssignments } from '../components/ActionAssignments'
 import { AiSuggestionsPanel } from '../components/AiSuggestionsPanel'
+import { ClientConversation } from '../components/ClientConversation'
 import { ClientAnswers } from '../components/ClientAnswers'
+import { PageAi, type AiQuestion } from '../components/PageAi'
+import { ReturnCard } from '../components/ReturnCard'
+import { ReviewThread } from '../components/ReviewThread'
+import { ValidationCard } from '../components/ValidationCard'
 import { useRoadmap } from '../roadmapQueries'
 import { Results } from './ResultsPage'
-import { ActionList, ValidateBar } from './RoadmapPage'
+import { ActionList } from './RoadmapPage'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir o que mudou', question: 'Resume, em poucas frases, o que mudou nesta avaliação do cliente desde a última revisão: respostas novas, resultados e plano de ação.' },
+  { label: 'Onde olhar primeiro?', question: 'Nesta avaliação, em que respostas ou áreas devo concentrar a minha revisão antes de validar e porquê?' },
+]
 
 const header = (
   <PageHeader title="Revisão" subtitle="Veja os resultados, as respostas e o plano do cliente e valide a avaliação." />
@@ -19,7 +30,7 @@ const header = (
  */
 export function ReviewPage() {
   const list = useAssessmentList()
-  const ofFramework = list.data?.items.filter((a) => a.framework === FRAMEWORK) ?? []
+  const ofFramework = list.data?.items.filter((a) => ASSESSMENT_FRAMEWORKS.includes(a.framework)) ?? []
   const current = ofFramework.find((a) => a.status === 'evaluated') ?? ofFramework.find((a) => a.status === 'validated')
 
   if (list.isError) return <>{header}<ErrorState error={list.error} onRetry={() => void list.refetch()} /></>
@@ -39,6 +50,7 @@ export function ReviewPage() {
   return (
     <>
       {header}
+      <PageAi questions={AI_QUESTIONS} />
       <Review assessmentId={current.id} validated={current.status === 'validated'} />
     </>
   )
@@ -71,8 +83,14 @@ function Review({ assessmentId, validated }: { assessmentId: string; validated: 
         <AiSuggestionsPanel assessmentId={assessmentId} validated={validated} />
       )}
 
+      {detail.data && <ReviewThread assessmentId={assessmentId} controls={detail.data.controls} />}
+
       {validated && <Card><p className="text-sm font-semibold">Avaliação validada. O cliente já vê os resultados e o plano.</p></Card>}
-      {!validated && plan && <ValidateBar roadmap={plan} />}
+      {validated && plan && <ActionAssignments actions={plan.actions} />}
+      {!validated && <ReturnCard assessmentId={assessmentId} />}
+      {!validated && plan && <ValidationCard roadmap={plan} />}
+
+      <ClientConversation validated={validated} />
     </div>
   )
 }

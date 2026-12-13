@@ -34,7 +34,7 @@ class AiSuggestionController(
      */
     @RequiresPermission("assessment", "review")
     @PostMapping("/assessments/{assessmentId}/ai-suggestions")
-    fun request(@PathVariable assessmentId: UUID): AiSuggestionsView = suggestions.request(assessmentId)
+    fun request(@PathVariable("assessmentId") assessmentId: UUID): AiSuggestionsView = suggestions.request(assessmentId)
 
     /**
      * The consultant sees every item; the client's people nothing before the roadmap is validated and only accepted

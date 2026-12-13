@@ -90,6 +90,27 @@ class EvaluationResultsTest {
         }
     }
 
+    private fun of(id: String, of: UUID = tenant, framework: String = "nis2-qnrcs"): Evaluation? {
+        val request = RequestContextHolder.getRequestAttributes()
+        RequestContextHolder.resetRequestAttributes()
+        try {
+            return tenants.runAs(TenantId(of)) { evaluations.of(framework, UUID.fromString(id)) }
+        } finally {
+            RequestContextHolder.setRequestAttributes(request)
+        }
+    }
+
+    @Test
+    fun `the evaluation of exactly one assessment comes back, and nothing of another organization, framework or id`() {
+        val id = submitted()
+
+        assertThat(of(id)).isNotNull
+        assertThat(of(id)!!.coverage).isEqualTo(latest()!!.coverage)
+        assertThat(of(UUID.randomUUID().toString())).isNull()
+        assertThat(of(id, of = UUID.randomUUID())).isNull()
+        assertThat(of(id, framework = "soc-cmm")).isNull()
+    }
+
     @Test
     fun `the latest evaluation comes back whole, with domain levels, gaps and reasons`() {
         submitted()

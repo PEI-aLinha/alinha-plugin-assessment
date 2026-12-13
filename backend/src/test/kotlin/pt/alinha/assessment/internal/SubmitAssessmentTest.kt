@@ -318,6 +318,14 @@ class SubmitAssessmentTest {
         )
         assertThat(evaluated.coverage).isEqualTo((stored["coverage"] as Number).toDouble())
         assertThat(evaluated.engineVersion).isEqualTo(stored["engine_version"])
+        // The denominator of the coverage: every control the engine evaluated.
+        assertThat(evaluated.evaluatedControls).isEqualTo(
+            jdbc.queryForObject(
+                "select count(*) from assessment.result r, jsonb_array_elements(r.controls::jsonb) c " +
+                    "where r.assessment_id = ?::uuid",
+                Int::class.java, id,
+            ),
+        )
         // One gap per control that is not compliant in the stored results.
         assertThat(evaluated.openGaps).isEqualTo(
             jdbc.queryForObject(

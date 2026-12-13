@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { vi } from 'vitest'
 import { PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
-import { ToastProvider } from '@alinha/ui'
+import { PaneModeContext, ToastProvider } from '@alinha/ui'
 import { AssessmentPage } from '../pages/AssessmentPage'
 import { QuestionPage } from '../pages/QuestionPage'
 import { SectionPage } from '../pages/SectionPage'
@@ -24,7 +24,7 @@ export const sectionUrl = (assessmentId: string, sectionId: string) => `${BASE}/
  * Renders the plugin's client routes at `url`, mounted like the shell does (`/org/:org/<path>`), with a fake host.
  * `api` throws unless the test gives one. Both pages are mounted, so tests can follow links between them.
  */
-export function renderAt(url: string, { host = {} }: { host?: Partial<PluginHost> } = {}) {
+export function renderAt(url: string, { host = {}, pane = false }: { host?: Partial<PluginHost>; pane?: boolean } = {}) {
   const fullHost: PluginHost = {
     tenantId: 'a1b2c3d4-0000-4000-8000-000000000001',
     organization: { id: 'a1b2c3d4-0000-4000-8000-000000000001', slug: 'comp-agueda', name: 'Componentes Águeda, Lda.' },
@@ -52,7 +52,7 @@ export function renderAt(url: string, { host = {} }: { host?: Partial<PluginHost
   const view = render(
     <QueryClientProvider client={queryClient}>
       <PluginHostContext.Provider value={fullHost}>
-        <RouterProvider router={router} />
+        <PaneModeContext.Provider value={pane}><RouterProvider router={router} /></PaneModeContext.Provider>
       </PluginHostContext.Provider>
     </QueryClientProvider>,
   )

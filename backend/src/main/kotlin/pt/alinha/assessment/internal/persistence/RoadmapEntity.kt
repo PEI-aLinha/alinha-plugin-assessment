@@ -10,6 +10,7 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import pt.alinha.assessment.internal.domain.ActionOwner
 import pt.alinha.assessment.internal.domain.ActionPriority
+import pt.alinha.assessment.internal.domain.ActionStatus
 import pt.alinha.core.tenant.TenantOwnedEntity
 import java.time.Instant
 import java.time.LocalDate
@@ -23,7 +24,11 @@ class RoadmapEntity(
     @Column(name = "assessment_id", updatable = false) val assessmentId: UUID,
     @Column(name = "rules_version", updatable = false) val rulesVersion: String,
     @Column(name = "generated_at", updatable = false) val generatedAt: Instant,
-) : TenantOwnedEntity()
+) : TenantOwnedEntity() {
+    /** The consultant's plain-text message to the client, set once when the plan is validated; untrusted text. */
+    @Column(name = "validation_note")
+    var validationNote: String? = null
+}
 
 /** One action of a [RoadmapEntity]. */
 @Entity
@@ -44,4 +49,13 @@ class RoadmapActionEntity(
     @JdbcTypeCode(SqlTypes.JSON) @Column(updatable = false) val evidence: String,
     /** Proposed by a consultant (for example from the risk register), not planned from the catalogue. */
     @Column(updatable = false) val proposed: Boolean = false,
-) : TenantOwnedEntity()
+) : TenantOwnedEntity() {
+    // The client's follow-up of the validated plan; the planned fields above never change.
+    @Enumerated(EnumType.STRING) var status: ActionStatus = ActionStatus.TODO
+
+    /** The assignee's token `sub`. */
+    @Column(name = "assignee_id") var assigneeId: String? = null
+
+    /** The date the organization chose instead of [dueOn]. */
+    @Column(name = "client_due_on") var clientDueOn: LocalDate? = null
+}

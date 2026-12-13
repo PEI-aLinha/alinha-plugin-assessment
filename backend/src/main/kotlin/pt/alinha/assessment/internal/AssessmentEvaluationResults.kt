@@ -33,6 +33,14 @@ class AssessmentEvaluationResults(
         return result.evaluation?.let { read(it, result.assessmentId) }
     }
 
+    @Transactional(readOnly = true)
+    override fun of(framework: String, assessmentId: UUID): Evaluation? {
+        // Through the tenant-filtered query, so another organization's assessment id is simply not found.
+        if (assessments.findAllByFrameworkAndStatusIn(framework, EVALUATED).none { it.id == assessmentId }) return null
+        val result = results.findFirstByAssessmentIdInOrderByEvaluatedAtDescIdDesc(listOf(assessmentId)) ?: return null
+        return result.evaluation?.let { read(it, assessmentId) }
+    }
+
     /** Null when the stored JSON no longer matches [Evaluation], so a consumer never fails on an old row. */
     private fun read(stored: String, assessmentId: UUID): Evaluation? = try {
         json.readValue(stored, Evaluation::class.java)

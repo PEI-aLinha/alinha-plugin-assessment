@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost, type Problem } from '@alinha/plugin-sdk'
@@ -79,7 +79,6 @@ const assistantAnswer = (): AssistantAnswer => ({
   notAnswered: false,
   aiGenerated: true,
   generatedAt: '2026-12-02T10:00:00Z',
-  consultantEmail: 'consultor@exemplo.pt',
 })
 
 const putCalls = (fn: ReturnType<typeof vi.fn>) =>
@@ -87,27 +86,6 @@ const putCalls = (fn: ReturnType<typeof vi.fn>) =>
     .map(([path, init]) => [path, JSON.parse((init as RequestInit).body as string).answer])
 
 describe('QuestionPage', () => {
-  it('the assistant is opened with the current control and its catalogue version', async () => {
-    const fn = api()
-    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Perguntar ao assistente' }))
-    fireEvent.change(screen.getByLabelText('A sua pergunta'), { target: { value: 'O que é a autenticação multifator?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-
-    await waitFor(() => expect(fn.mock.calls.map(([path]) => path)).toContain(ASSISTANT_PATH))
-    const [, init] = fn.mock.calls.find(([path]) => path === ASSISTANT_PATH)!
-    expect((init as RequestInit).method).toBe('POST')
-    expect(JSON.parse((init as RequestInit).body as string)).toEqual({
-      // The typed words first, then the question on screen, which the assistant would not otherwise get.
-      question: expect.stringMatching(/^O que é a autenticação multifator\?\n\nPergunta do questionário em que estou: «.+»$/),
-      framework: 'nis2-qnrcs',
-      controlId: 'PR.GA-3-B',
-      catalogueVersion: 1,
-    })
-    expect(await screen.findByText(/segundo fator \[Decreto-Lei n.º 125\/2025/)).toBeInTheDocument()
-  })
-
   it('«Explicar com IA» sends the question on screen and shows the labelled answer beside it, with no choice made', async () => {
     const fn = api()
     renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
@@ -120,12 +98,44 @@ describe('QuestionPage', () => {
     expect(sent).toMatch(/^Explica em linguagem simples/)
     // The question on screen goes once: the typed path's addition is not appended to the explanation.
     expect(sent.match(/«/g)).toHaveLength(1)
-    expect(screen.getByRole('link', { name: 'Falar com a equipa de consultoria' }))
-      .toHaveAttribute('href', expect.stringContaining('mailto:consultor@exemplo.pt'))
+    expect(screen.queryByRole('link', { name: /mailto|e-mail/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/Gerado por IA . apenas informativo/)).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Fontes da resposta' })).toBeInTheDocument()
+    expect(putCalls(fn)).toEqual([])
+    // The dark card keeps only the meaning and the example, no AI.
+    expect(screen.getByRole('radio', { name: /^Em parte/ })).not.toBeChecked()
+  })
+
+  it('«Que provas devo ter?» asks about the evidence, and a follow-up asks again grounded on the same control', async () => {
+    const fn = api()
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Que provas devo ter?' }))
+    const input = await screen.findByRole('textbox', { name: 'A sua pergunta' })
+    fireEvent.change(input, { target: { value: 'E um exemplo?' } })
+    fireEvent.submit(input.closest('form')!)
+
+    await waitFor(() => expect(fn.mock.calls.filter(([path]) => path === ASSISTANT_PATH)).toHaveLength(2))
+    const bodies = fn.mock.calls.filter(([path]) => path === ASSISTANT_PATH).map(([, init]) => JSON.parse((init as RequestInit).body as string))
+    expect(bodies[0].question).toMatch(/^Que provas/)
+    expect(bodies[1]).toMatchObject({ question: 'E um exemplo?', controlId: expect.any(String) })
     expect(putCalls(fn)).toEqual([])
   })
 
-  it('cuts a long question, not the words around it, to fit the assistant limit', async () => {
+  it('does not take 1-4 or Enter as answers while typing in the AI follow-up', async () => {
+    const fn = api()
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Explicar com IA' }))
+    const input = await screen.findByRole('textbox', { name: 'A sua pergunta' })
+
+    fireEvent.keyDown(input, { key: '1' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(putCalls(fn)).toEqual([])
+    expect(screen.getByRole('radio', { name: /^Em parte/ })).not.toBeChecked()
+  })
+
+  it('cuts a long question to fit the assistant limit', async () => {
     const detail = assessmentDetail()
     const long = { ...detail, controls: detail.controls.map((c) => ({ ...c, questions: c.questions.map((q) => ({ ...q, text: 'a'.repeat(1200) })) })) }
     const fn = api(long)
@@ -135,16 +145,11 @@ describe('QuestionPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Explicar com IA' }))
     await waitFor(() => expect(sent()).toHaveLength(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Perguntar ao assistente' }))
-    fireEvent.change(screen.getByLabelText('A sua pergunta'), { target: { value: 'O que é isto?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-    await waitFor(() => expect(sent()).toHaveLength(2))
 
     for (const question of sent()) {
       expect(question).toHaveLength(1000)
       expect(question).toMatch(/«a+…»$/)
     }
-    expect(sent()[1]).toMatch(/^O que é isto\?\n\nPergunta do questionário em que estou: «/)
   })
 
   it('says why an explanation failed and lets the person try again', async () => {
@@ -158,8 +163,15 @@ describe('QuestionPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Explicar com IA' }))
 
-    expect(await screen.findByText(unavailable)).toHaveAttribute('role', 'alert')
-    expect(screen.getByRole('button', { name: 'Explicar com IA' })).toBeEnabled()
+    expect((await screen.findByText(unavailable)).closest('[role="alert"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeEnabled()
+  })
+
+  it('no longer offers the «Perguntar ao assistente» button: the chat widget replaces it', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: api() } })
+
+    await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 1' })
+    expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
   })
 
   it('does not offer the assistant to someone without assistant:ask', async () => {
@@ -170,23 +182,18 @@ describe('QuestionPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Pergunta 1 de 1' })
     expect(screen.queryByRole('button', { name: 'Perguntar ao assistente' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Explicar com IA' })).not.toBeInTheDocument()
+    // The team's explanation stays in the help block.
+    const help = screen.getByRole('region', { name: 'Ajuda com esta pergunta' })
+    expect(within(help).getByText('Explicação de PR.GA-3-B-Q1.')).toBeInTheDocument()
   })
 
-  it('shows the message the backend sent when the assistant fails', async () => {
-    const unavailable = 'O assistente não está disponível de momento. Tente mais tarde ou pergunte ao seu consultor.'
-    const fn = vi.fn(async (path: string, init?: RequestInit) => {
-      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return assessmentDetail()
-      if (path === ASSISTANT_PATH) throw new ApiError(503, path, undefined, { code: 'ASSISTANT_UNAVAILABLE', detail: unavailable })
-      throw new Error(`unexpected API call: ${path}`)
-    }) as unknown as PluginHost['api']
-    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
+  it('puts the explanation, example and the AI in one help block', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: api() } })
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Perguntar ao assistente' }))
-    fireEvent.change(screen.getByLabelText('A sua pergunta'), { target: { value: 'O que é a autenticação multifator?' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
-
-    expect(await screen.findByText(unavailable)).toBeInTheDocument()
-    expect(screen.getByLabelText('A sua pergunta')).toBeEnabled()
+    const help = await screen.findByRole('region', { name: 'Ajuda com esta pergunta' })
+    expect(within(help).getByRole('heading', { name: 'O que significa esta pergunta?' })).toBeInTheDocument()
+    expect(within(help).getByText('Exemplo de PR.GA-3-B-Q1.')).toBeInTheDocument()
+    expect(within(help).getByRole('button', { name: 'Explicar com IA' })).toBeInTheDocument()
   })
 
   it('shows the question, its position, the explanation and the example', async () => {
@@ -218,6 +225,54 @@ describe('QuestionPage', () => {
     expect(putCalls(fn)).toEqual([[answerPath(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), 'partial']])
     // The progress bar follows the saved answer without reloading the assessment.
     expect(screen.getByRole('progressbar', { name: 'Progresso da avaliação' })).toHaveAttribute('aria-valuenow', '2')
+  })
+
+  describe('a suggested answer from a provider (item 18)', () => {
+    const withSuggestion = () => {
+      const detail = assessmentDetail()
+      return {
+        ...detail,
+        controls: detail.controls.map((c) => ({
+          ...c,
+          questions: c.questions.map((q) => (q.id === 'GR.CO-3-B-Q2'
+            ? { ...q, suggestion: { answer: 'partial' as const, provider: 'external-surface', basis: 'passed' as const, basedOn: '2026-12-11T10:00:00Z' } }
+            : q)),
+        })),
+      }
+    }
+
+    it('shows where it comes from and saves nothing until the person confirms', async () => {
+      const fn = api(withSuggestion())
+      renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: fn } })
+
+      const note = await screen.findByRole('note')
+      expect(note).toHaveTextContent('Sugerido pela verificação do site em')
+      expect(note).toHaveTextContent('Em parte')
+      expect(putCalls(fn)).toEqual([])
+
+      fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }))
+
+      await waitFor(() => expect(putCalls(fn)).toEqual([[answerPath(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), 'partial']]))
+      expect(screen.queryByRole('note')).not.toBeInTheDocument()
+    })
+
+    it('goes away when ignored, and the question stays unanswered', async () => {
+      const fn = api(withSuggestion())
+      renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: fn } })
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Ignorar' }))
+
+      expect(screen.queryByRole('note')).not.toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: /^Em parte/ })).not.toBeChecked()
+      expect(putCalls(fn)).toEqual([])
+    })
+
+    it('is not shown on a question without one', async () => {
+      renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q2'), { host: { api: api() } })
+
+      await screen.findByRole('radio', { name: /^Sim/ })
+      expect(screen.queryByRole('note')).not.toBeInTheDocument()
+    })
   })
 
   it('sends quick changes one at a time and keeps the last one', async () => {

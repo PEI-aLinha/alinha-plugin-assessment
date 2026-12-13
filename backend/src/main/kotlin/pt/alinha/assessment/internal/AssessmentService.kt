@@ -20,7 +20,8 @@ import pt.alinha.assessment.internal.persistence.AnswerEntity
 import pt.alinha.assessment.internal.persistence.AnswerRepository
 import pt.alinha.assessment.internal.persistence.AssessmentEntity
 import pt.alinha.assessment.internal.persistence.AssessmentRepository
-import pt.alinha.assessment.internal.persistence.ProviderEvidenceRepository
+import pt.alinha.assessment.internal.persistence.ControlStateRepository
+import pt.alinha.assessment.internal.persistence.StoredEvidence
 import pt.alinha.assessment.internal.persistence.ResultEntity
 import pt.alinha.assessment.internal.persistence.ResultRepository
 import pt.alinha.assessment.internal.persistence.StoredControl
@@ -30,6 +31,8 @@ import pt.alinha.core.compliance.ApplicabilityQuery
 import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.compliance.ComplianceEngine
 import pt.alinha.core.compliance.ControlStatus
+import pt.alinha.core.compliance.Evaluation
+import pt.alinha.core.compliance.GapReason
 import pt.alinha.core.compliance.IncompleteAnswersException
 import pt.alinha.core.tenant.CorrelationContext
 import pt.alinha.core.tenant.TenantContext
@@ -68,7 +71,9 @@ class AssessmentService(
     private val correlation: CorrelationContext,
     private val events: ApplicationEventPublisher,
     private val roadmaps: RoadmapService,
-    private val evidence: ProviderEvidenceRepository,
+    private val currentEvidence: CurrentEvidence,
+    private val controlStates: ControlStateRepository,
+    private val renewals: RenewalTasks,
     transactionManager: PlatformTransactionManager,
 ) {
     private val log = LoggerFactory.getLogger(AssessmentService::class.java)
@@ -139,6 +144,13 @@ class AssessmentService(
     fun detail(id: UUID): AssessmentDetail =
         toDetail(assessments.findOneById(id) ?: throw AssessmentNotFoundException())
 
+    /** The assessment as the list shows it. */
+    @Transactional(readOnly = true)
+    fun summary(id: UUID): AssessmentSummary {
+        val assessment = assessments.findOneById(id) ?: throw AssessmentNotFoundException()
+        return toSummary(assessment, progress(answers.findAllByAssessmentId(id).map { it.questionId }, questionnaire(assessment)))
+    }
+
     /** The questions of [assessment], rebuilt from its pinned catalogue version (never copied to the database). */
     internal fun questionnaire(assessment: AssessmentEntity): Questionnaire {
         val catalogue = catalogues.get(assessment.framework, assessment.catalogueVersion)
@@ -181,8 +193,10 @@ class AssessmentService(
         val questionnaire = questionnaire(assessment)
         val saved = answers.findAllByAssessmentId(id).associate { it.questionId to it.value }
         val targetLevel = assessment.maxLevel ?: questionnaire.maxScaleLevel.id
+        // assessment#70: the providers' latest results count too, and are kept with the result they produced.
+        val used = currentEvidence.of(questionnaire.controls.map { it.id })
         val evaluation = try {
-            engine.evaluate(questionnaire.catalogue, targetLevel, saved)
+            engine.evaluate(questionnaire.catalogue, targetLevel, saved, used.map { it.forEngine() })
         } catch (e: IncompleteAnswersException) {
             throw AssessmentIncompleteException(e.unanswered)
         }
@@ -210,6 +224,7 @@ class AssessmentService(
                 ),
                 evaluatedAt = now,
                 evaluation = json.writeValueAsString(evaluation),
+                evidence = json.writeValueAsString(used),
             ),
         )
         assessment.moveTo(AssessmentStatus.EVALUATED, now)
@@ -226,6 +241,7 @@ class AssessmentService(
                 coverage = evaluation.coverage,
                 openGaps = evaluation.gaps.size,
                 engineVersion = evaluation.engineVersion,
+                evaluatedControls = evaluation.controls.size,
             ),
         )
         return toSummary(assessment, progress)
@@ -235,19 +251,29 @@ class AssessmentService(
      * The consultant validates the results and the roadmap (assessment#8, FR11/FR14): evaluated -> validated, once.
      * Audited with the consultant as actor and the roadmap id only (RNF04), and published as [RoadmapValidated] so the
      * client is told. [validatedBy] is the token's subject, the same id the audit trail records. The row lock makes a
-     * second, concurrent validation wait and then fail on the status.
+     * second, concurrent validation wait and then fail on the status. The optional [note] to the client is trimmed
+     * (blank = none) and stored with the roadmap; audit and event say only whether there is one.
      */
     @Transactional
-    fun validate(id: UUID, validatedBy: String): AssessmentSummary {
+    fun validate(id: UUID, validatedBy: String, note: String? = null): AssessmentSummary {
+        val text = note?.trim()?.ifEmpty { null }
+        if (text != null && text.length > VALIDATION_NOTE_MAX) throw InvalidValidationNoteException()
         val assessment = assessments.findForUpdateById(id) ?: throw AssessmentNotFoundException()
         if (assessment.status != AssessmentStatus.EVALUATED) throw AssessmentNotValidatableException(assessment.status)
         val roadmap = roadmaps.plannedFor(id) ?: throw RoadmapNotPlannedException()
 
         val now = now()
         assessment.moveTo(AssessmentStatus.VALIDATED, now)
-        audit.record("assessment.validate", ENTITY_TYPE, id.toString(), mapOf("roadmapId" to roadmap.id.toString()))
-        events.publishEvent(RoadmapValidated(tenants.current(), correlation.current(), id, roadmap.id, validatedBy, now))
+        roadmap.validationNote = text
+        audit.record(
+            "assessment.validate", ENTITY_TYPE, id.toString(),
+            mapOf("roadmapId" to roadmap.id.toString(), "hasNote" to (text != null)),
+        )
+        events.publishEvent(
+            RoadmapValidated(tenants.current(), correlation.current(), id, roadmap.id, validatedBy, now, hasNote = text != null),
+        )
         val questionnaire = questionnaire(assessment)
+        renewals.schedule(assessment.framework, questionnaire.catalogue.title, now)
         return toSummary(assessment, progress(answers.findAllByAssessmentId(id).map { it.questionId }, questionnaire))
     }
 
@@ -263,13 +289,21 @@ class AssessmentService(
         val assessment = assessments.findOneById(id) ?: throw AssessmentNotFoundException()
         val result = results.findOneByAssessmentId(id) ?: throw ResultsNotAvailableException()
         if (!reviewer && assessment.status != AssessmentStatus.VALIDATED) throw ResultsUnderReviewException()
-        val titles = questionnaire(assessment).controls.associate { it.id to it.title }
+        val questionnaire = questionnaire(assessment)
+        val titles = questionnaire.controls.associate { it.id to it.title }
+        // Results stored before the whole evaluation or the evidence were kept have no reasons and no providers.
+        val reasons = result.evaluation?.let { json.readValue(it, Evaluation::class.java) }
+            ?.controls?.associate { it.controlId to it.reason }.orEmpty()
+        val used = result.evidence?.let { json.readValue(it, Array<StoredEvidence>::class.java).toList() }.orEmpty()
         val controls = json.readValue(result.controls, Array<StoredControl>::class.java).map {
+            val reason = reasons[it.controlId]
             ControlResult(
                 controlId = it.controlId,
                 title = titles[it.controlId] ?: it.controlId,
                 level = it.level,
                 status = ControlStatus.valueOf(it.status),
+                reason = reason?.wire(),
+                evidenceProviders = if (reason == GapReason.EVIDENCE_FAILED) used.failingProviders(it.controlId) else emptyList(),
             )
         }
         return AssessmentResults(
@@ -280,7 +314,28 @@ class AssessmentService(
             targetLevel = result.targetLevel,
             coverage = result.coverage,
             controls = controls,
+            liveState = liveState(id, questionnaire, controls),
         )
+    }
+
+    /** The controls whose state today differs from the stored result, in catalogue order. */
+    private fun liveState(id: UUID, questionnaire: Questionnaire, stored: List<ControlResult>): LiveStateView {
+        val states = controlStates.findAllByAssessmentId(id).associateBy { it.controlId }
+        val results = stored.associateBy { it.controlId }
+        val differing = questionnaire.controls.mapNotNull { control ->
+            val state = states[control.id] ?: return@mapNotNull null
+            val result = results[control.id] ?: return@mapNotNull null
+            if (state.status == result.status && state.reason?.wire() == result.reason) return@mapNotNull null
+            LiveControlState(
+                controlId = control.id,
+                title = control.title,
+                status = state.status,
+                reason = state.reason?.wire(),
+                evidenceProviders = json.readValue(state.providers, Array<String>::class.java).toList(),
+                changedAt = state.changedAt,
+            )
+        }
+        return LiveStateView(differing)
     }
 
     private fun toSummary(assessment: AssessmentEntity, progress: ProgressView) = AssessmentSummary(
@@ -354,7 +409,7 @@ class AssessmentService(
         val questionnaire = questionnaire(assessment)
         val saved = answers.findAllByAssessmentId(assessment.id).associateBy { it.questionId }
         // Only this questionnaire's controls: evidence for a control of another catalogue version is not shown (as#10).
-        val evidenceByControl = evidence.findAllByControlIdIn(questionnaire.controls.map { it.id }).groupBy { it.controlId }
+        val evidenceByControl = currentEvidence.rows(questionnaire.controls.map { it.id }).groupBy { it.controlId }
         val controls = questionnaire.controls.map { control ->
             ControlView(
                 id = control.id,
@@ -365,7 +420,7 @@ class AssessmentService(
                 ),
                 technical = control.technical,
                 questions = control.questions.map { question ->
-                    question.toView(saved[question.id], evidenceByControl[control.id])
+                    question.toView(saved[question.id], evidenceByControl[control.id], suggest = assessment.status.acceptsAnswers)
                 },
             )
         }

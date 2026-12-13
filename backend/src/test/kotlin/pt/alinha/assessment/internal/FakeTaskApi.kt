@@ -2,6 +2,7 @@ package pt.alinha.assessment.internal
 
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.organization.api.TaskApi
+import pt.alinha.organization.api.TaskReminder
 import pt.alinha.organization.api.TaskAssignment
 import pt.alinha.organization.api.TaskStatus
 import pt.alinha.organization.api.TaskView
@@ -59,6 +60,17 @@ class FakeTaskApi(private val tenants: TenantContext) : TaskApi {
         tasks.computeIfPresent(Triple(tenants.current(), type, reference)) { _, task ->
             task.copy(status = TaskStatus.DONE, completedAt = Instant.now())
         }
+    }
+
+    /** Reminders asked for, as (type, reference). */
+    val reminders = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+
+    override fun remind(type: String, reference: String): TaskReminder {
+        val task = tasks[Triple(tenants.current(), type, reference)]
+        if (task == null || task.status == TaskStatus.DONE) return TaskReminder.NO_OPEN_TASK
+        if (reminders.contains(type to reference)) return TaskReminder.TOO_SOON
+        reminders += type to reference
+        return TaskReminder.SENT
     }
 
     override fun tasks(type: String): List<TaskView> =

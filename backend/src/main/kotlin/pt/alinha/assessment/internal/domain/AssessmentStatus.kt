@@ -16,6 +16,13 @@ enum class AssessmentStatus {
     /** True only for the next state in the lifecycle. */
     fun canMoveTo(target: AssessmentStatus): Boolean = target.ordinal == ordinal + 1
 
+    /**
+     * The consultant can give an assessment back to the client only while reviewing it: evaluated, not yet validated.
+     * It then goes back to [DRAFT]: the one move that is not "the next state" (RoadmapValidated keeps its meaning).
+     */
+    val canBeReturned: Boolean
+        get() = this == EVALUATED
+
     /** Only a draft takes new or changed answers. */
     val acceptsAnswers: Boolean
         get() = this == DRAFT
