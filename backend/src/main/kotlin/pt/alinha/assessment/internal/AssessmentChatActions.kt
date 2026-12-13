@@ -21,6 +21,7 @@ import pt.alinha.core.aigateway.AssistantRequestSpec
  * [ListAssignableAnalystsTool] return, so the model never decides which record. `version` is never sent: the save then
  * is not checked against changes made elsewhere, which is right for a person confirming a card.
  *
+ * Roadmap follow-up (assign, state, reminder) is the person's own confirmed card, as is the questionnaire.
  * Deliberately not here: validating or returning results or the roadmap, and submitting (that one is in
  * [AssessmentAssistantActions]), which stay the consultant's and the Designated Officer's own step (RNF12).
  */
@@ -28,6 +29,7 @@ import pt.alinha.core.aigateway.AssistantRequestSpec
 class AssessmentChatActions : AssistantActionProvider {
     override fun actions(): List<AssistantActionSpec> = listOf(
         saveAnswer(), saveAssignedAnswer(), delegateQuestion(), undelegateQuestion(), createRoadmapAction(),
+        assignRoadmapAction(), updateRoadmapProgress(), remindRoadmapAction(),
     )
 
     private fun saveAnswer() = AssistantActionSpec(
@@ -111,6 +113,65 @@ class AssessmentChatActions : AssistantActionProvider {
         summary = "Acrescentar ao roteiro a ação «{title}».",
     )
 
+    private fun roadmapActionId() = AssistantParamSpec(
+        name = "actionId", type = AssistantParamType.STRING, required = true, entity = ROADMAP_ACTION_ENTITY, label = "Ação",
+        description = "The roadmap action, as list_roadmap_actions names it.",
+    )
+
+    private fun assignRoadmapAction() = AssistantActionSpec(
+        id = ASSIGN_ROADMAP_ACTION,
+        kind = AssistantActionKind.WRITE,
+        label = "Atribuir uma ação do roteiro",
+        description = "Gives an action of the validated roadmap to a person of the client, who is notified, or changes " +
+            "who has it. Take actionId from list_roadmap_actions and assigneeId from list_roadmap_assignees.",
+        permission = permission(AssessmentPlugin.ROADMAP_ASSIGN),
+        request = AssistantRequestSpec("PUT", "/assessment/roadmap/actions/{actionId}/assignment"),
+        params = listOf(
+            roadmapActionId(),
+            AssistantParamSpec(
+                name = "assigneeId", type = AssistantParamType.STRING, required = true, entity = ANALYST_ENTITY,
+                label = "Pessoa", description = "The person, as list_roadmap_assignees names them.",
+            ),
+            AssistantParamSpec(
+                name = "dueDate", type = AssistantParamType.STRING, maxLength = DATE_LENGTH, label = "Prazo",
+                description = "Optional due date as yyyy-MM-dd; the date already chosen when absent.",
+            ),
+        ),
+        summary = "Atribuir a ação «{actionId}» a «{assigneeId}». A pessoa é avisada.",
+    )
+
+    private fun updateRoadmapProgress() = AssistantActionSpec(
+        id = UPDATE_ROADMAP_PROGRESS,
+        kind = AssistantActionKind.WRITE,
+        label = "Atualizar o estado de uma ação do roteiro",
+        description = "Sets where an action of the validated roadmap is: to do, in progress or done. Who has it and the " +
+            "date stay. Take actionId from list_roadmap_actions. Propose it only when the person says it.",
+        permission = permission(AssessmentPlugin.ROADMAP_PROGRESS),
+        request = AssistantRequestSpec("PUT", "/assessment/roadmap/actions/{actionId}/status"),
+        params = listOf(
+            roadmapActionId(),
+            AssistantParamSpec(
+                name = "status", type = AssistantParamType.ENUM, required = true, label = "Estado",
+                description = "The new state of the action.",
+                values = listOf("todo", "in-progress", "done"),
+                valueLabels = mapOf("todo" to "Por fazer", "in-progress" to "Em curso", "done" to "Concluída"),
+            ),
+        ),
+        summary = "Alterar o estado da ação «{actionId}». O novo estado está indicado abaixo.",
+    )
+
+    private fun remindRoadmapAction() = AssistantActionSpec(
+        id = REMIND_ROADMAP_ACTION,
+        kind = AssistantActionKind.WRITE,
+        label = "Lembrar uma ação do roteiro",
+        description = "Reminds the person who has an action of the validated roadmap, at most once a day. Take actionId " +
+            "from list_roadmap_actions, only for an action that has someone.",
+        permission = permission(AssessmentPlugin.ROADMAP_ASSIGN),
+        request = AssistantRequestSpec("POST", "/assessment/roadmap/actions/{actionId}/remind"),
+        params = listOf(roadmapActionId()),
+        summary = "Lembrar a pessoa que tem a ação «{actionId}».",
+    )
+
     private fun assessmentId() = AssistantParamSpec(
         name = "assessmentId", type = AssistantParamType.STRING, required = true, maxLength = UUID_LENGTH,
         label = "Avaliação (identificador)", description = "Id of the assessment, copied exactly from the tool facts.",
@@ -139,6 +200,9 @@ class AssessmentChatActions : AssistantActionProvider {
         const val DELEGATE_QUESTION = "delegate-question"
         const val UNDELEGATE_QUESTION = "undelegate-question"
         const val CREATE_ROADMAP_ACTION = "create-roadmap-action"
+        const val ASSIGN_ROADMAP_ACTION = "assign-roadmap-action"
+        const val UPDATE_ROADMAP_PROGRESS = "update-roadmap-progress"
+        const val REMIND_ROADMAP_ACTION = "remind-roadmap-action"
         private const val UUID_LENGTH = 36
         private const val DATE_LENGTH = 10
         private const val TITLE_LENGTH = 200

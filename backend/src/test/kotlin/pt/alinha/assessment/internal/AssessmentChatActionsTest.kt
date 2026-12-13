@@ -156,8 +156,10 @@ class AssessmentChatActionsTest {
     }
 
     @Test
-    fun `the chat actions are these five writes, and the core accepts all of them next to the catalogue and the other providers`() {
-        val ids = listOf("save-answer", "save-assigned-answer", "delegate-question", "undelegate-question", "create-roadmap-action")
+    fun `the chat actions are these eight writes, and the core accepts all of them next to the catalogue and the other providers`() {
+        val ids = listOf("save-answer", "save-assigned-answer", "delegate-question", "undelegate-question", "create-roadmap-action",
+            "assign-roadmap-action", "update-roadmap-progress", "remind-roadmap-action",
+        )
         assertThat(chat.map { it.id }).containsExactlyElementsOf(ids)
         assertThat(chat.map { it.kind }).containsOnly(AssistantActionKind.WRITE)
         assertThat(chat.map { it.id }).doesNotHaveDuplicates()
@@ -206,7 +208,7 @@ class AssessmentChatActionsTest {
         chat.forEach { spec ->
             assertThat(spec.label).matches("[A-ZÁÉÍÓÚÂÊÔÃÕÇ].*")
             assertThat(spec.summary).isNotBlank
-            assertThat(spec.description).containsPattern("[Tt]ake|Adds|Saves|Gives")
+            assertThat(spec.description).containsPattern("[Tt]ake|Adds|Saves|Gives|Sets|Reminds")
         }
     }
 

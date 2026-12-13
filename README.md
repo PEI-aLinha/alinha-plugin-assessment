@@ -189,8 +189,11 @@ confirms a card and the shell calls the endpoint with their own session (permiss
 | `delegate-question` | `PUT /assessment/assessments/{assessmentId}/delegations/{questionId}` | `assessment:delegate` | `assessmentId`, `questionId`, `assigneeId` (entity `analyst`), `dueDate?` |
 | `undelegate-question` | `DELETE /assessment/assessments/{assessmentId}/delegations/{questionId}` | `assessment:delegate` | `assessmentId`, `questionId` |
 | `create-roadmap-action` | `POST /assessment/roadmap/actions` | `roadmap:edit` | `title`, `framework?` |
+| `assign-roadmap-action` | `PUT /assessment/roadmap/actions/{actionId}/assignment` | `roadmap:assign` | `actionId` (entity `roadmap_action`), `assigneeId` (entity `analyst`), `dueDate?` |
+| `update-roadmap-progress` | `PUT /assessment/roadmap/actions/{actionId}/status` | `roadmap:progress` | `actionId`, `status` (`todo`/`in-progress`/`done`) |
+| `remind-roadmap-action` | `POST /assessment/roadmap/actions/{actionId}/remind` | `roadmap:assign` | `actionId` |
 
-The five last ones are in `AssessmentChatActions`. The question and analyst records come from the tools
+The eight last ones are in `AssessmentChatActions`. `update-roadmap-progress` uses `.../status`, not `.../progress`: the latter replaces state, assignee and date together, so a state-only card would clear the assignee. The roadmap action records come from `list_roadmap_actions` (validated plan only for the client; assignee by first name) and the people from `list_roadmap_assignees` (`roadmap:assign`). The question and analyst records come from the tools
 `list_questionnaire` (25 per call, `section`/`status`/`offset` filters), `list_assigned_questions` /
 `explain_assigned_question` and `list_assignable_analysts` (first name and role only, never the e-mail).
 

@@ -74,7 +74,7 @@ import tools.jackson.databind.json.JsonMapper
     AiSuggestionService::class, AiSuggestionController::class,
     ProviderEvidenceListener::class, ProviderEvidenceRecorder::class, AsyncListenersConfig::class,
     LiveStateService::class, LiveStateScheduler::class, RoadmapProgressService::class, RenewalTasks::class, AiTenantContext::class, CurrentEvidence::class,
-    RoadmapDeadlinesService::class,
+    RoadmapDeadlinesService::class, ListRoadmapActionsTool::class, ListRoadmapAssigneesTool::class,
 )
 class AssessmentTestApplication {
     @Bean
