@@ -21,12 +21,15 @@ interface AssessmentApi {
     fun roadmapDeadlines(): RoadmapDeadlines
 
     /**
-     * The actions of the organization's current roadmap of [framework] ([pt.alinha.assessment.internal.CurrentRoadmaps]),
+     * The actions of the organization's current roadmap of [framework] (the newest roadmap of that framework's assessments),
      * validated or still in draft: the caller is the consultant's traceability view and must require its own
      * permission. In roadmap order. Proposed actions, which belong to no control, are left out. Empty when the
      * framework has no roadmap.
+     *
+     * The default body (empty) exists only for compatibility with implementations and test fakes written before this
+     * method; this plugin's implementation overrides it.
      */
-    fun roadmapActions(framework: String): List<RoadmapActionSummary>
+    fun roadmapActions(framework: String): List<RoadmapActionSummary> = emptyList()
 }
 
 /**

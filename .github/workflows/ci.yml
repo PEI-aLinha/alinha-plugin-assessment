@@ -14,10 +14,10 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/close-the-loop
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
     with:
       plugin-path: plugins/feature/assessment
-      main-ref: feat/close-the-loop
+      main-ref: main
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
     secrets:
