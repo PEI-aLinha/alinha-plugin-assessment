@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { MessageSquare } from 'lucide-react'
 import { errorMessage, formatDate, useUserNames } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, ErrorState, Field, Select, SkeletonRows, TextArea, useToast } from '@alinha/ui'
+import { Badge, Button, Card, ErrorState, Field, Select, SkeletonRows, TextArea, useToast, usePaneMode } from '@alinha/ui'
 import { MAX_COMMENT, SIDE_LABEL, type ReviewComment } from '../review'
 import { useAddComment, useReviewThread } from '../reviewQueries'
 
@@ -22,27 +22,44 @@ export function ReviewThread({ assessmentId, controls }: { assessmentId: string;
   const thread = useReviewThread(assessmentId)
   const titles = new Map(controls.map((c) => [c.id, c.title]))
   const { nameOf } = useUserNames((thread.data ?? []).map((c) => c.authorId))
+  const inPane = usePaneMode()
 
   return (
-    <section aria-labelledby="thread-title" className="flex flex-col gap-3">
-      <h2 id="thread-title" className="text-lg font-bold">Conversa com a equipa de consultoria</h2>
+    <section aria-labelledby="thread-title" className={inPane ? 'flex flex-col gap-2' : 'flex flex-col gap-3'}>
+      <h2 id="thread-title" className={inPane ? 'text-sm font-bold' : 'text-lg font-bold'}>Conversa com a equipa de consultoria</h2>
       {thread.isError && <ErrorState error={thread.error} onRetry={() => void thread.refetch()} />}
       {thread.isPending && <SkeletonRows rows={2} label="A carregar os comentários…" />}
       {thread.data && thread.data.length === 0 && <p className="text-sm text-ink-soft">Ainda não há comentários.</p>}
       {thread.data && thread.data.length > 0 && (
-        <ol className="flex flex-col gap-2" aria-label="Comentários">
+        <ol className={inPane ? 'flex flex-col gap-1.5' : 'flex flex-col gap-2'} aria-label="Comentários">
           {thread.data.map((comment) => (
             <CommentItem key={comment.id} comment={comment} author={nameOf(comment.authorId)}
               about={comment.controlId ? (titles.get(comment.controlId) ?? comment.controlId) : undefined} />
           ))}
         </ol>
       )}
-      <CommentForm assessmentId={assessmentId} controls={controls} />
+      {inPane ? (
+        <details className="rounded-[10px] border border-line-soft bg-paper px-3 py-2">
+          <summary className="cursor-pointer text-sm font-semibold text-brand">Escrever à equipa</summary>
+          <div className="mt-2"><CommentForm assessmentId={assessmentId} controls={controls} /></div>
+        </details>
+      ) : <CommentForm assessmentId={assessmentId} controls={controls} />}
     </section>
   )
 }
 
 function CommentItem({ comment, author, about }: { comment: ReviewComment; author: string; about?: string }) {
+  if (usePaneMode()) {
+    return (
+      <li className="rounded-[10px] border border-line-soft bg-paper px-3 py-2 text-sm">
+        <p className="text-xs text-ink-soft">
+          <strong className="text-ink">{author}</strong> · {SIDE_LABEL[comment.side]}{comment.kind === 'returned' && ' · Avaliação devolvida'} · {formatDate(comment.createdAt)}
+        </p>
+        {about && <p className="text-xs text-muted">Sobre: {about}</p>}
+        <p className="mt-0.5 whitespace-pre-line">{comment.body}</p>
+      </li>
+    )
+  }
   return (
     <li>
       <Card className="flex flex-col gap-1.5">

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowRight, CheckCircle2, ChevronDown, Clock } from 'lucide-react'
 import { errorMessage, useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows, useToast } from '@alinha/ui'
+import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows, useToast, usePaneMode } from '@alinha/ui'
 import { ESSENTIAL_FRAMEWORK, FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
 import { useAssessmentDetail, useAssessmentList, useDelegations, useSubmitAssessment } from '../assessmentQueries'
 import { ReviewThread } from '../components/ReviewThread'
@@ -48,6 +48,7 @@ export function AssessmentPage() {
 
 function Overview({ assessment }: { assessment: AssessmentDetail }) {
   const { can } = useHost()
+  const inPane = usePaneMode()
   // While they load (or if they fail) the overview counts as if nothing were delegated: a count, not a decision.
   const delegations = useDelegations(assessment.id, can('assessment', 'delegate'))
   const questionnaire = buildQuestionnaire(assessment, openDelegations(delegations.data))
@@ -66,18 +67,18 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
   const returned = draft ? latestReturn(thread.data ?? []) : undefined
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="flex min-w-0 flex-col gap-4">
+    <div className={cn('grid', inPane ? 'gap-3' : 'gap-6 lg:grid-cols-[minmax(0,1fr)_320px]')}>
+      <div className={cn('flex min-w-0 flex-col', inPane ? 'gap-2.5' : 'gap-4')}>
         <ProgressCard to={resume && questionLink(resume.question.id)} label={cta}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Eyebrow>{assessment.catalogueTitle}</Eyebrow>
             <Badge tone={draft ? 'signal' : 'neutral'}>{STATUS_LABEL[assessment.status]}</Badge>
           </div>
-          <p className="text-3xl font-extrabold">
+          <p className={cn('font-extrabold', inPane ? 'text-xl' : 'text-3xl')}>
             {answered} <span className="text-base font-semibold text-ink-soft">de {total} perguntas respondidas</span>
           </p>
           <ProgressBar value={answered} max={total} label="Progresso da avaliação" />
-          {assessment.framework === ESSENTIAL_FRAMEWORK ? (
+          {inPane ? null : assessment.framework === ESSENTIAL_FRAMEWORK ? (
             <p className="text-sm text-ink-soft">
               A organização não está obrigada ao regime NIS2. Estas boas práticas não são uma obrigação, mas protegem
               qualquer empresa. Têm um nível base e um nível recomendado, e dão-lhe um plano de ação como o de qualquer avaliação.
@@ -129,7 +130,7 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
           startOpen={delegating}
         />
       </div>
-      <aside className="flex flex-col gap-4">
+      {!inPane && <aside className="flex flex-col gap-4">
         {/* The progress card already counts the answers: this list holds what happens after them (as#36). */}
         <NextSteps title="Depois das suas respostas" steps={[
           {
@@ -158,7 +159,7 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
             ) : undefined,
           },
         ]} />
-      </aside>
+      </aside>}
     </div>
   )
 }

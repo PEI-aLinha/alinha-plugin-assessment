@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, CheckCircle2, Grid3x3, Map as MapIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { ApiError, formatDate, useHost, useUserNames } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, cn } from '@alinha/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, cn, usePaneMode } from '@alinha/ui'
+import { PaneActionRow } from '../components/PaneActionRow'
 import { PageAi, type AiQuestion } from '../components/PageAi'
 import { ProgressModal } from '../components/ProgressModal'
 import { RoadmapMap } from '../components/RoadmapMap'
@@ -50,9 +51,15 @@ function RoadmapView({ roadmap, canValidate }: { roadmap: Roadmap; canValidate: 
   const { can } = useHost()
   // Only the organization follows up its plan, and only once it is validated.
   const canFollowUp = roadmap.validated === true && can('roadmap', 'progress')
+  const inPane = usePaneMode()
   const done = roadmap.actions.filter((a) => a.status === 'done').length
+  const today = new Date().toLocaleDateString('sv-SE')
+  const late = roadmap.actions.filter((a) => a.status !== 'done' && a.dueOn && a.dueOn.slice(0, 10) < today).length
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn('flex flex-col', inPane ? 'gap-2.5' : 'gap-4')}>
+      {inPane && roadmap.validated && (
+        <p className="text-sm font-semibold">{done} de {roadmap.actions.length} ações feitas{late > 0 && ` · ${late} em atraso`}</p>
+      )}
       {roadmap.validated ? (
         <Note><span>Roadmap validado pela equipa de consultoria.</span> <span>{done} de {roadmap.actions.length} ações feitas.</span></Note>
       ) : (
@@ -65,8 +72,8 @@ function RoadmapView({ roadmap, canValidate }: { roadmap: Roadmap; canValidate: 
         </div>
       )}
       {roadmap.validated && <TeamMessage note={roadmap.note} />}
-      <h2 className="text-lg font-extrabold">{roadmap.validated ? 'Roadmap validado' : 'Roadmap sugerido'}</h2>
-      {roadmap.actions.length > 0 && <RoadmapMap actions={inOrder(roadmap.actions)} />}
+      {!inPane && <h2 className="text-lg font-extrabold">{roadmap.validated ? 'Roadmap validado' : 'Roadmap sugerido'}</h2>}
+      {!inPane && roadmap.actions.length > 0 && <RoadmapMap actions={inOrder(roadmap.actions)} />}
       <ActionList actions={roadmap.actions} editable={canFollowUp} showMovement={canValidate} />
     </div>
   )
@@ -75,15 +82,17 @@ function RoadmapView({ roadmap, canValidate }: { roadmap: Roadmap; canValidate: 
 export function ActionList({ actions, editable = false, showMovement = false }: { actions: readonly RoadmapAction[]; editable?: boolean; showMovement?: boolean }) {
   const { nameOf } = useUserNames(actions.map((a) => a.assigneeId))
   const [editing, setEditing] = useState<string | undefined>()
+  const inPane = usePaneMode()
+  const Row = inPane ? PaneActionRow : ActionItem
   if (actions.length === 0) {
     return <Card><p className="text-sm">Não há ações: todas as medidas avaliadas estão cumpridas.</p></Card>
   }
   const edited = actions.find((a) => a.id === editing)
   return (
     <>
-      <ol className="flex flex-col gap-2.5" aria-label="Ações do roadmap">
+      <ol className={cn('flex flex-col', inPane ? 'gap-1.5' : 'gap-2.5')} aria-label="Ações do roadmap">
         {inOrder(actions).map((action, index) => (
-          <ActionItem key={action.id} action={action} position={index + 1}
+          <Row key={action.id} action={action} position={index + 1}
             assignee={action.assigneeId ? nameOf(action.assigneeId) : undefined} showMovement={showMovement}
             onEdit={editable ? () => setEditing(action.id) : undefined} />
         ))}

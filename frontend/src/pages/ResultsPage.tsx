@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { ClipboardCheck, Hourglass } from 'lucide-react'
 import { formatPercent } from '@alinha/plugin-sdk'
-import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, SkeletonRows, StatCard } from '@alinha/ui'
+import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, SkeletonRows, StatCard, usePaneMode } from '@alinha/ui'
 import { ASSESSMENT_FRAMEWORKS, type AssessmentDetail } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
 import { PageAi, type AiQuestion } from '../components/PageAi'
@@ -9,6 +9,7 @@ import { TalkToTeam } from '../components/TalkToTeam'
 import { TeamMessage } from '../components/TeamMessage'
 import { useRoadmap } from '../roadmapQueries'
 import { ApprovedAiPriorities } from '../components/ApprovedAiPriorities'
+import { PaneResults } from '../components/PaneResults'
 import { CurrentState } from '../components/CurrentState'
 import { reasonText } from '../reasons'
 import { buildResults, levelLabel, STATUS_LABEL, type AssessmentResults } from '../results'
@@ -87,7 +88,16 @@ export function Results({ assessment, results }: { assessment: AssessmentDetail 
   const label = (level: string) => levelLabel(level, assessment)
   const reached = view.currentLevel ? label(view.currentLevel) : 'Nenhum nível atingido'
   const percent = Math.round(view.coverage * 100)
+  const inPane = usePaneMode()
 
+  if (inPane) {
+    return (
+      <div className="flex flex-col gap-3">
+        <PaneResults view={view} reached={reached} target={label(view.targetLevel)} label={label} />
+        <CurrentState changes={results.liveState?.controls ?? []} />
+      </div>
+    )
+  }
   return (
     <div className="flex max-w-[960px] flex-col gap-6">
       <div className="flex flex-wrap gap-3">
