@@ -16,7 +16,7 @@ export function PaneActionRow({ action, position, assignee, showMovement, onEdit
 }) {
   const status = STATUS_OPTIONS.find((o) => o.value === (action.status ?? 'todo'))
   const moved = showMovement ? action.baseRank - action.rank : 0
-  const hasDetails = action.legalReferences.length > 0 || action.evidence.length > 0 || action.linkedRisks.length > 0 || moved !== 0 || action.proposed
+  const hasDetails = !!onEdit || action.legalReferences.length > 0 || action.evidence.length > 0 || action.linkedRisks.length > 0 || moved !== 0 || action.proposed
   return (
     <li id={`acao-${action.id}`} tabIndex={-1} className="scroll-mt-14 border-b border-line-soft py-2.5 last:border-b-0">
       <div className="flex items-start gap-2.5">
@@ -30,14 +30,9 @@ export function PaneActionRow({ action, position, assignee, showMovement, onEdit
           </Badge>
         )}
       </div>
-      <div className="mt-1.5 flex items-center justify-between gap-2 pl-[38px]">
-        <p className="min-w-0 text-xs text-muted">
-          Prazo {action.dueOn ? formatDate(action.dueOn) : 'sem prazo'} · Atribuída a {assignee ?? 'ninguém'}
-        </p>
-        {onEdit && (
-          <Button variant="secondary" size="sm" className="shrink-0 !px-2.5 !py-1 !text-xs" aria-label={`Atualizar: ${action.title}`} onClick={onEdit}>Atualizar</Button>
-        )}
-      </div>
+      <p className="mt-1 pl-[38px] text-xs text-muted">
+        Prazo {action.dueOn ? formatDate(action.dueOn) : 'sem prazo'} · Atribuída a {assignee ?? 'ninguém'}
+      </p>
       {hasDetails && (
         <details className="mt-1.5 pl-[38px] text-xs text-ink-soft">
           <summary className="cursor-pointer font-semibold text-brand">Detalhes</summary>
@@ -54,6 +49,9 @@ export function PaneActionRow({ action, position, assignee, showMovement, onEdit
             )}
             {action.proposed && <div><Badge tone="outline">Proposta pela consultora</Badge></div>}
           </dl>
+          {onEdit && (
+            <Button variant="secondary" size="sm" className="mt-2 !px-2.5 !py-1 !text-xs" aria-label={`Atualizar: ${action.title}`} onClick={onEdit}>Atualizar</Button>
+          )}
           {action.linkedRisks.length > 0 && (
             <ul className="mt-1.5 flex flex-col gap-1" aria-label="Riscos que ajuda a reduzir">
               {action.linkedRisks.map((risk) => (
