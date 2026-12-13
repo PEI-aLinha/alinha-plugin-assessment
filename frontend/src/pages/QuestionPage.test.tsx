@@ -73,7 +73,40 @@ describe('QuestionPage', () => {
     // The question on screen goes once: the typed path's addition is not appended to the explanation.
     expect(sent.match(/«/g)).toHaveLength(1)
     expect(screen.queryByRole('link', { name: /mailto|e-mail/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/Gerado por IA/)).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Fontes da resposta' })).toBeInTheDocument()
     expect(putCalls(fn)).toEqual([])
+    // The dark card keeps only the meaning and the example, no AI.
+    expect(screen.getByRole('radio', { name: /^Em parte/ })).not.toBeChecked()
+  })
+
+  it('«Que provas devo ter?» asks about the evidence, and a follow-up asks again grounded on the same control', async () => {
+    const fn = api()
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Que provas devo ter?' }))
+    const input = await screen.findByRole('textbox', { name: 'A sua pergunta' })
+    fireEvent.change(input, { target: { value: 'E um exemplo?' } })
+    fireEvent.submit(input.closest('form')!)
+
+    await waitFor(() => expect(fn.mock.calls.filter(([path]) => path === ASSISTANT_PATH)).toHaveLength(2))
+    const bodies = fn.mock.calls.filter(([path]) => path === ASSISTANT_PATH).map(([, init]) => JSON.parse((init as RequestInit).body as string))
+    expect(bodies[0].question).toMatch(/^Que provas/)
+    expect(bodies[1]).toMatchObject({ question: 'E um exemplo?', controlId: expect.any(String) })
+    expect(putCalls(fn)).toEqual([])
+  })
+
+  it('does not take 1-4 or Enter as answers while typing in the AI follow-up', async () => {
+    const fn = api()
+    renderAt(questionUrl(ASSESSMENT_ID, 'PR.GA-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Explicar com IA' }))
+    const input = await screen.findByRole('textbox', { name: 'A sua pergunta' })
+
+    fireEvent.keyDown(input, { key: '1' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(putCalls(fn)).toEqual([])
+    expect(screen.getByRole('radio', { name: /^Em parte/ })).not.toBeChecked()
   })
 
   it('cuts a long question to fit the assistant limit', async () => {
@@ -104,8 +137,8 @@ describe('QuestionPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Explicar com IA' }))
 
-    expect(await screen.findByText(unavailable)).toHaveAttribute('role', 'alert')
-    expect(screen.getByRole('button', { name: 'Explicar com IA' })).toBeEnabled()
+    expect((await screen.findByText(unavailable)).closest('[role="alert"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeEnabled()
   })
 
   it('no longer offers the «Perguntar ao assistente» button: the chat widget replaces it', async () => {
