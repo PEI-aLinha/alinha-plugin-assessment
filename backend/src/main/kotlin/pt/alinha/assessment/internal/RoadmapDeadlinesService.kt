@@ -5,6 +5,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import pt.alinha.assessment.api.AssessmentApi
+import pt.alinha.assessment.api.RoadmapActionSummary
 import pt.alinha.assessment.api.RoadmapDeadlines
 import pt.alinha.assessment.internal.domain.ActionStatus
 import pt.alinha.assessment.internal.domain.AssessmentStatus
@@ -16,9 +17,10 @@ import java.time.ZoneId
 private val LISBON_ZONE: ZoneId = ZoneId.of("Europe/Lisbon")
 
 /**
- * [AssessmentApi] over the current roadmaps ([CurrentRoadmaps]) and their actions, JPA only. Runs in its own read-only
- * transaction, so a caller that is already in one (the portfolio reads each client in a read-only transaction) is not
- * marked rollback-only if this fails: it can carry on without the figures.
+ * [AssessmentApi] over the current roadmaps ([CurrentRoadmaps]) and their actions, JPA only: the deadlines of the
+ * validated ones and the actions per control. Each read runs in its own read-only transaction, so a caller that is
+ * already in one (the portfolio reads each client in a read-only transaction) is not marked rollback-only if this
+ * fails: it can carry on without the figures.
  */
 @Service
 class RoadmapDeadlinesService(
@@ -44,6 +46,20 @@ class RoadmapDeadlinesService(
         )
         return deadlinesOf(open, today)
     }
+
+    override fun roadmapActions(framework: String): List<RoadmapActionSummary> =
+        checkNotNull(
+            reading.execute {
+                current.of(framework)
+                    ?.let { actions.findAllByRoadmapIdOrderByPosition(it.roadmap.id) }
+                    .orEmpty()
+                    .mapNotNull { action ->
+                        action.controlId?.let {
+                            RoadmapActionSummary(action.id, it, action.title, action.status.wire, action.dueDate())
+                        }
+                    }
+            },
+        )
 }
 
 /** The date that holds: the organization's choice over the planned one. */
