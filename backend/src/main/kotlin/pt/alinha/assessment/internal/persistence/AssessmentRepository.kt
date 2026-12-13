@@ -29,5 +29,7 @@ interface AssessmentRepository : Repository<AssessmentEntity, UUID> {
 
     fun findAllBy(pageable: Pageable): Page<AssessmentEntity>
 
+    fun findAllByStatusIn(statuses: Collection<AssessmentStatus>): List<AssessmentEntity>
+
     fun findAllByFrameworkAndStatusIn(framework: String, statuses: Collection<AssessmentStatus>): List<AssessmentEntity>
 }

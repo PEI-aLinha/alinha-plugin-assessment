@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { inOrder, type RoadmapAction } from './roadmap'
 
 const action = (id: string, rank: number): RoadmapAction =>
-  ({ id, controlId: id, title: id, priority: 'low', owner: 'responsible', dueOn: null, baseRank: rank, rank, proposed: false })
+  ({ id, controlId: id, title: id, priority: 'low', owner: 'responsible', dueOn: null, baseRank: rank, rank, proposed: false, legalReferences: [], evidence: [], linkedRisks: [] })
 
 describe('inOrder', () => {
   it('sorts by rank without changing the list it is given', () => {

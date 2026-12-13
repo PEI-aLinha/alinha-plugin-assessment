@@ -5,6 +5,7 @@ import { useHost, useUserNames } from '@alinha/plugin-sdk'
 import { EmptyState, ErrorState, Note, PageHeader, ProgressBar, SkeletonRows } from '@alinha/ui'
 import { useAssessmentDetail, useDelegations } from '../assessmentQueries'
 import { buildQuestionnaire, openDelegations } from '../questionnaire'
+import { PageAi } from '../components/PageAi'
 import { BulkDelegation } from './BulkDelegation'
 import { QuestionList } from './QuestionList'
 
@@ -56,6 +57,10 @@ export function SectionPage() {
     <>
       {back}
       <PageHeader title={section.name} subtitle={detail.data.catalogueTitle} />
+      <PageAi questions={[
+        { label: 'Explicar esta secção', question: `Explica-me, em linguagem simples, o que pergunta a secção «${section.name}» da avaliação e porque é importante para a minha organização.` },
+        { label: 'Como responder?', question: `Que dicas me dás para responder com confiança às perguntas da secção «${section.name}»?` },
+      ]} />
       <div className="flex max-w-[860px] flex-col gap-4">
         <div className="flex flex-col gap-2">
           <p className="text-[0.9375rem] font-semibold text-ink-soft">{section.answered} de {section.total} perguntas respondidas</p>

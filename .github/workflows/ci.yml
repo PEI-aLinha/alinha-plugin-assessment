@@ -14,10 +14,11 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/assistant-chat-improvements
+    # Coordinated change with root branch feat/chat-does-everything: back to @main, in uses: and main-ref, once the root is merged.
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/chat-does-everything
     with:
       plugin-path: plugins/feature/assessment
-      main-ref: feat/assistant-chat-improvements   # TEMPORARY: coordinated change, back to main after PEI-aLinha/alinha#417
+      main-ref: feat/chat-does-everything
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
     secrets:

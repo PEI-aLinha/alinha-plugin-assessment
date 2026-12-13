@@ -15,6 +15,7 @@ import pt.alinha.assessment.internal.persistence.AssessmentRepository
 import pt.alinha.assessment.internal.persistence.ResultRepository
 import pt.alinha.assessment.internal.persistence.RoadmapActionEntity
 import pt.alinha.assessment.internal.persistence.RoadmapActionRepository
+import pt.alinha.assessment.internal.persistence.StoredEvidence
 import pt.alinha.assessment.internal.persistence.SuggestionDecision
 import pt.alinha.core.aigateway.AiDraft
 import pt.alinha.core.aigateway.AiDraftRejectedException
@@ -27,6 +28,7 @@ import pt.alinha.core.compliance.Catalogue
 import pt.alinha.core.compliance.CatalogueRegistry
 import pt.alinha.core.compliance.ControlStatus
 import pt.alinha.core.compliance.Evaluation
+import pt.alinha.core.compliance.Nis2Classification
 import tools.jackson.core.JacksonException
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.json.JsonMapper
@@ -36,10 +38,13 @@ import java.util.UUID
 private const val MAX_RATIONALE = 4000
 
 /**
- * The AI ranks only the first actions of the rules' order; the rest keep it (alinha#322). The whole call is one request
- * with a 120 s limit (about 28 actions took 50-100 s), and the gateway refuses more than 100.
+ * The AI ranks the first 200 actions of the rules' order (the core's `MAX_DRAFT_ACTIONS`); the rest keep it. The core
+ * sends them to the AI Service in parallel requests of at most 25 actions each (alinha#322 capped this at 25 when it
+ * was a single request), so the whole draft fits one read timeout.
+ * Within a group the order is the AI's; across groups it is the catalogue's level order, and a rationale's "first"
+ * means first in its group.
  */
-private const val AI_RANKED_ACTIONS = 25
+private const val AI_RANKED_ACTIONS = 200
 
 /**
  * The AI's suggested order of a roadmap (FR21, FR22). The Compliance Engine's order stays the source of truth (RNF05):
@@ -56,6 +61,8 @@ class AiSuggestionService(
     private val roadmaps: RoadmapService,
     private val catalogues: CatalogueRegistry,
     private val gateway: AiGateway,
+    private val tenantContext: AiTenantContext,
+    private val currentEvidence: CurrentEvidence,
     private val audit: AuditTrail,
     private val entities: EntityManager,
     private val json: JsonMapper,
@@ -73,6 +80,8 @@ class AiSuggestionService(
             val actions: List<RoadmapActionEntity>,
             val catalogue: Catalogue,
             val evaluation: Evaluation,
+            val classification: Nis2Classification,
+            val evidence: List<StoredEvidence>,
         ) : Prepared
     }
 
@@ -87,9 +96,10 @@ class AiSuggestionService(
             is Prepared.Done -> return prepared.view
             is Prepared.Ask -> prepared
         }
-        // Only the catalogue and the stored evaluation leave: no client data, no personal data (RNF13).
+        // Codes, ids and levels about the organization only: no free text and no personal data (RNF13).
+        val clientData = tenantContext.build(ask.classification, rankedControls(ask.actions), ask.evidence)
         val draft = try {
-            gateway.draft(AiRequest(AiTask.ROADMAP, ask.catalogue, ask.evaluation))
+            gateway.draft(AiRequest(AiTask.ROADMAP, ask.catalogue, ask.evaluation, clientData))
         } catch (e: AiServiceUnavailableException) {
             log.warn("AI suggestions unavailable (code={})", e.code)
             return unavailable(ask.actions)
@@ -97,7 +107,7 @@ class AiSuggestionService(
             log.warn("AI suggestions rejected (reason={})", e.reason)
             return unavailable(ask.actions)
         } catch (e: IllegalArgumentException) {
-            // shortcut: the gateway refuses to send a request it cannot (no gaps, over the AI Service's size limit) with
+            // shortcut: the gateway refuses to send a request it cannot (no gaps, over the gateway's limit of 200 actions per draft) with
             // an IllegalArgumentException: the same outcome for the consultant as an AI that did not answer, and its
             // limits stay the core's. Any other IllegalArgumentException from the gateway also ends here, so the stack
             // trace is logged to keep a real bug visible.
@@ -192,7 +202,10 @@ class AiSuggestionService(
         val evaluation = storedEvaluation(assessmentId) ?: return Prepared.Done(unavailable(stored))
         val catalogue = catalogues.get(assessment.framework, assessment.catalogueVersion)
             ?: error("Catalogue ${assessment.framework} v${assessment.catalogueVersion} is missing")
-        return Prepared.Ask(roadmap.id, stored, catalogue, limitedToRanked(evaluation, stored))
+        return Prepared.Ask(
+            roadmap.id, stored, catalogue, limitedToRanked(evaluation, stored),
+            assessment.nis2Classification, currentEvidence.of(rankedControls(stored)),
+        )
     }
 
     /** The controls of the actions the AI ranks: the first [AI_RANKED_ACTIONS] that have a control. */

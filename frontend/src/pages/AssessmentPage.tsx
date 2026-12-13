@@ -2,13 +2,22 @@ import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ArrowRight, CheckCircle2, ChevronDown, Clock } from 'lucide-react'
 import { errorMessage, useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows, useToast } from '@alinha/ui'
-import { FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
+import { Badge, Button, Card, cn, ErrorState, Eyebrow, Modal, NextSteps, Note, PageHeader, ProgressBar, SkeletonRows, useToast, usePaneMode } from '@alinha/ui'
+import { ESSENTIAL_FRAMEWORK, FRAMEWORK, type AssessmentDetail, type AssessmentStatus } from '../api'
 import { useAssessmentDetail, useAssessmentList, useDelegations, useSubmitAssessment } from '../assessmentQueries'
+import { PageAi, type AiQuestion } from '../components/PageAi'
+import { ReviewThread } from '../components/ReviewThread'
+import { useReviewThread } from '../reviewQueries'
+import { latestReturn } from '../review'
 import { buildQuestionnaire, CLASSIFICATION_LABEL, openDelegations, resumeStep, type Questionnaire } from '../questionnaire'
 import { StartAssessment } from './StartAssessment'
 
 const TITLE = 'Avaliação'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Como funciona a avaliação?', question: 'Explica-me, em poucas frases e em linguagem simples, como funciona a avaliação de cibersegurança e como devo responder às perguntas.' },
+  { label: 'Por onde começar?', question: 'Com base no andamento da minha avaliação, por que parte devo continuar e porquê?' },
+]
 
 // `submitted` and `evaluated` share this label on purpose: `evaluated` only means the Compliance Engine has run,
 // which is internal. For the client both are the same thing, the consulting team still reviewing it (as#36).
@@ -25,10 +34,14 @@ export const STATUS_LABEL: Record<AssessmentStatus, string> = {
 export function AssessmentPage() {
   const list = useAssessmentList()
   // Newest first (the API sorts by updatedAt): the one the user worked on last.
+  // NIS2 first; an organization outside it works on the essential practices instead (item 19).
   const current = list.data?.items.find((a) => a.framework === FRAMEWORK)
+    ?? list.data?.items.find((a) => a.framework === ESSENTIAL_FRAMEWORK)
   const detail = useAssessmentDetail(current?.id)
 
-  const header = <PageHeader title={TITLE} subtitle="Questionário sobre as práticas de cibersegurança da organização, alinhado com o regime NIS2." />
+  const header = <PageHeader title={TITLE} subtitle={current?.framework === ESSENTIAL_FRAMEWORK
+    ? 'Questionário com as boas práticas essenciais de cibersegurança para a sua organização.'
+    : 'Questionário sobre as práticas de cibersegurança da organização, alinhado com o regime NIS2.'} />
   if (list.isError) return <>{header}<ErrorState error={list.error} onRetry={() => void list.refetch()} /></>
   if (list.isPending) return <>{header}<SkeletonRows rows={6} label="A carregar a avaliação…" /></>
 
@@ -36,11 +49,12 @@ export function AssessmentPage() {
 
   if (detail.isError) return <>{header}<ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></>
   if (detail.isPending) return <>{header}<SkeletonRows rows={6} label="A carregar a avaliação…" /></>
-  return <>{header}<Overview assessment={detail.data} /></>
+  return <>{header}<PageAi questions={AI_QUESTIONS} /><Overview assessment={detail.data} /></>
 }
 
 function Overview({ assessment }: { assessment: AssessmentDetail }) {
   const { can } = useHost()
+  const inPane = usePaneMode()
   // While they load (or if they fail) the overview counts as if nothing were delegated: a count, not a decision.
   const delegations = useDelegations(assessment.id, can('assessment', 'delegate'))
   const questionnaire = buildQuestionnaire(assessment, openDelegations(delegations.data))
@@ -54,27 +68,43 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
   const delegating = params.has('delegate') && draft && can('assessment', 'delegate')
   const cta = !draft ? 'ver respostas' : answered < total ? 'responder à próxima pergunta' : 'rever respostas'
   const questionLink = (questionId: string) => `${assessment.id}/questions/${encodeURIComponent(questionId)}`
+  const thread = useReviewThread(assessment.id)
+  // Only while the answers are open again: after the next submission the reason is history, read in the thread.
+  const returned = draft ? latestReturn(thread.data ?? []) : undefined
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="flex min-w-0 flex-col gap-4">
+    <div className={cn('grid', inPane ? 'gap-3' : 'gap-6 lg:grid-cols-[minmax(0,1fr)_320px]')}>
+      <div className={cn('flex min-w-0 flex-col', inPane ? 'gap-2.5' : 'gap-4')}>
         <ProgressCard to={resume && questionLink(resume.question.id)} label={cta}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Eyebrow>{assessment.catalogueTitle}</Eyebrow>
             <Badge tone={draft ? 'signal' : 'neutral'}>{STATUS_LABEL[assessment.status]}</Badge>
           </div>
-          <p className="text-3xl font-extrabold">
+          <p className={cn('font-extrabold', inPane ? 'text-xl' : 'text-3xl')}>
             {answered} <span className="text-base font-semibold text-ink-soft">de {total} perguntas respondidas</span>
           </p>
           <ProgressBar value={answered} max={total} label="Progresso da avaliação" />
-          <p className="text-sm text-ink-soft">
-            {assessment.nis2ClassificationOfficial ? 'Classificação NIS2 oficial (CNCS)' : 'Classificação NIS2 indicativa'}:{' '}
-            <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por isso, as perguntas vão até ao
-            nível {assessment.maxScaleLevel.label.toLocaleLowerCase('pt-PT')}.
-            {!assessment.nis2ClassificationOfficial && ' A classificação oficial é feita pelo CNCS.'}
-          </p>
+          {inPane ? null : assessment.framework === ESSENTIAL_FRAMEWORK ? (
+            <p className="text-sm text-ink-soft">
+              A organização não está obrigada ao regime NIS2. Estas boas práticas não são uma obrigação, mas protegem
+              qualquer empresa. Têm um nível base e um nível recomendado, e dão-lhe um plano de ação como o de qualquer avaliação.
+            </p>
+          ) : (
+            <p className="text-sm text-ink-soft">
+              {assessment.nis2ClassificationOfficial ? 'Classificação NIS2 oficial (CNCS)' : 'Classificação NIS2 indicativa'}:{' '}
+              <strong>{CLASSIFICATION_LABEL[assessment.nis2Classification]}</strong>. Por isso, as perguntas vão até ao
+              nível {assessment.maxScaleLevel.label.toLocaleLowerCase('pt-PT')}.
+              {!assessment.nis2ClassificationOfficial && ' A classificação oficial é feita pelo CNCS.'}
+            </p>
+          )}
         </ProgressCard>
 
+        {returned && (
+          <Note>
+            <strong>A equipa de consultoria devolveu a avaliação.</strong> {returned.body}{' '}
+            Ajuste as respostas e volte a submeter.
+          </Note>
+        )}
         {delegating && (
           <Note>
             {answered < total
@@ -96,6 +126,8 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
         )}
         {draft && total > 0 && answered === total && <SubmitCard assessmentId={assessment.id} />}
 
+        <ReviewThread assessmentId={assessment.id} controls={assessment.controls} />
+
         <SectionsTable
           questionnaire={questionnaire}
           questionLink={questionLink}
@@ -104,7 +136,7 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
           startOpen={delegating}
         />
       </div>
-      <aside className="flex flex-col gap-4">
+      {!inPane && <aside className="flex flex-col gap-4">
         {/* The progress card already counts the answers: this list holds what happens after them (as#36). */}
         <NextSteps title="Depois das suas respostas" steps={[
           {
@@ -127,14 +159,13 @@ function Overview({ assessment }: { assessment: AssessmentDetail }) {
             label: 'Pôr em prática o plano de ação',
             done: false,
             hint: validated ? undefined : 'Fica disponível quando a equipa de consultoria aprovar o plano de ação.',
-            // The approval notice says "Já pode ver os riscos" and links to the register (risk-assets). The plan
-            // itself needs roadmap:read, which `responsible` does not hold yet (follow-up: assessment#67).
-            action: (
-              <Link to="../risks" relative="path" className="text-sm font-bold text-brand hover:underline">Ver riscos</Link>
-            ),
+            // The client reads the plan only once validated (assessment#67): the backend answers 409 before.
+            action: validated ? (
+              <Link to="roadmap" relative="path" className="text-sm font-bold text-brand hover:underline">Ver plano de ação</Link>
+            ) : undefined,
           },
         ]} />
-      </aside>
+      </aside>}
     </div>
   )
 }

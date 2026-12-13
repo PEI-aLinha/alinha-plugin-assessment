@@ -3,10 +3,11 @@ import { TalkToTeam } from '../components/TalkToTeam'
 import { Link, useBlocker, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, useUserNames, type PluginHost } from '@alinha/plugin-sdk'
-import { AIBadge, AnswerSources, Badge, Button, Card, EmptyState, ErrorState, Eyebrow, Markdown, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
+import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, InlineAi, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
 import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
+import { AnswerSuggestionChip } from '../components/AnswerSuggestionChip'
 import { DelegationPanel } from './DelegationPanel'
 import type { SectionReturn } from './QuestionList'
 import { VerificationNote } from './Verification'
@@ -79,12 +80,10 @@ function AssessmentQuestion() {
         subtitle={`${step.section.name} · ${detail.data.catalogueTitle}`}
       />
       <ProgressBar value={questionnaire.answered} max={questionnaire.total} label="Progresso da avaliação" />
-      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-4">
-          <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
-          {can('assessment', 'delegate') && <DelegationPanel assessment={detail.data} questionId={step.question.id} />}
-        </div>
-        <Explanation key={`explain-${step.question.id}`} question={step.question} ask={can('assistant', 'ask') ? ask : undefined} />
+      <div className="mt-4 flex min-w-0 flex-col gap-4">
+        <QuestionCard key={step.question.id} assessment={detail.data} step={step} prev={prev} next={next} />
+        <QuestionHelp key={`help-${step.question.id}`} question={step.question} ask={can('assistant', 'ask') ? ask : undefined} />
+        {can('assessment', 'delegate') && <DelegationPanel assessment={detail.data} questionId={step.question.id} />}
       </div>
     </>
   )
@@ -138,14 +137,12 @@ function AssignedQuestionPage() {
     <>
       {back}
       <PageHeader title="Pergunta atribuída" subtitle={`${assigned.data.control.title} · ${assigned.data.catalogueTitle}`} />
-      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="mt-4 flex min-w-0 flex-col gap-4">
         <AssignedQuestionCard key={assigned.data.question.id} assigned={assigned.data} />
-        <Explanation key={`explain-${assigned.data.question.id}`} question={assigned.data.question}
-          ask={can('assistant', 'ask')
-            // shortcut: no catalogueVersion (AssignedQuestion does not carry it), so the newest catalogue grounds the
-            // explanation. Right while each framework has only v1; add the field to the contract before any v2 (RNF18).
-            ? (text) => askAssistant(api, text, { framework: assigned.data.framework, controlId: assigned.data.control.id })
-            : undefined} />
+        <QuestionHelp key={`help-${assigned.data.question.id}`} question={assigned.data.question}
+          // shortcut: no catalogueVersion (AssignedQuestion does not carry it), so the newest catalogue grounds the
+          // explanation. Right while each framework has only v1; add the field to the contract before any v2 (RNF18).
+          ask={can('assistant', 'ask') ? (text) => askAssistant(api, text, { framework: assigned.data.framework, controlId: assigned.data.control.id }) : undefined} />
       </div>
     </>
   )
@@ -315,8 +312,14 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
     },
   })
 
+  // Ignored for this page only: the next visit offers it again while the results still say so.
+  const [ignored, setIgnored] = useState(false)
+  const suggestion = question.suggestion
+  const offered = suggestion && !ignored && choice !== suggestion.answer ? suggestion : undefined
+
   return (
     <div className="flex flex-col gap-2">
+      {offered && <AnswerSuggestionChip suggestion={offered} onConfirm={() => choose(offered.answer)} onIgnore={() => setIgnored(true)} />}
       <RadioGroup name="resposta" legend="A sua resposta" value={choice} onChange={choose} columns={2}
         options={question.options.map((o) => ({ value: o, label: ANSWER_LABEL[o], hint: ANSWER_HINT[o] }))} />
       {question.options.length > 1 && (
@@ -408,57 +411,42 @@ function ReadOnlyAnswer({ answer, answeredAt }: { answer: AnswerValue | null; an
   )
 }
 
+const STATELESS_CONVERSATION = 'question-page'
+const EXPLAIN_BEFORE = 'Explica em linguagem simples o que quer saber esta pergunta do questionário e o que devo confirmar para responder: '
+const EVIDENCE_BEFORE = 'Que provas ou documentos devo ter à mão para responder com segurança a esta pergunta do questionário: '
+
 /**
- * US33: what the question means, with an example, written by the team in the catalogue. Below it, on request, the AI's
- * explanation, labelled. It only explains: the answer is the person's (AI drafts, humans decide).
+ * One help block under the answer (US33, FR21): what the question means with an example, written by the team in the
+ * catalogue (always shown), then the AI's explanation inside the same block (InlineAi, with its AI badge) when the
+ * person may ask, and «Falar com a equipa» as the secondary way out. The AI only explains: the answer is the
+ * person's (AI drafts, humans decide). Follow-ups ask again, grounded on the same control. The AI answer scrolls inside
+ * its own box, so a long one never pushes the answer options out of view. The team is reached in the chat, never by
+ * e-mail (ADR 0025).
  */
-function Explanation({ question, ask }: { question: QuestionnaireQuestion; ask?: (text: string) => Promise<AssistantAnswer> }) {
+function QuestionHelp({ question, ask }: { question: QuestionnaireQuestion; ask?: (text: string) => Promise<AssistantAnswer> }) {
   return (
-    <section aria-labelledby="explicacao" className="flex flex-col gap-3.5 self-start rounded-[18px] bg-brand-deep p-[26px] max-md:p-5">
-      <h2 id="explicacao" className="text-[1.1875rem] font-extrabold leading-snug text-white">O que significa esta pergunta?</h2>
-      <p className="text-[0.9375rem] leading-relaxed text-brand-soft">{question.explanation}</p>
-      <div className="rounded-[12px] bg-brand px-4 py-3.5">
-        <h3 className="text-[0.8125rem] font-bold text-white">Exemplo</h3>
-        <p className="text-[0.8125rem] leading-relaxed text-brand-soft">{question.example}</p>
+    <Card role="region" aria-labelledby="ajuda-pergunta" className="flex flex-col gap-4 px-7 py-6 max-md:px-5">
+      <h2 id="ajuda-pergunta" className="text-[1.0625rem] font-extrabold leading-snug">Ajuda com esta pergunta</h2>
+      <div className="flex flex-col gap-2.5">
+        <h3 className="text-[0.9375rem] font-bold">O que significa esta pergunta?</h3>
+        <p className="text-[0.9375rem] leading-relaxed text-ink-soft">{question.explanation}</p>
+        <div className="rounded-[12px] bg-paper-soft px-4 py-3">
+          <h4 className="text-[0.8125rem] font-bold">Exemplo</h4>
+          <p className="text-[0.8125rem] leading-relaxed text-ink-soft">{question.example}</p>
+        </div>
       </div>
-      {ask && <AiExplanation question={question.text} ask={ask} />}
-    </section>
-  )
-}
-
-function AiExplanation({ question, ask }: { question: string; ask: (text: string) => Promise<AssistantAnswer> }) {
-  const [answer, setAnswer] = useState<AssistantAnswer | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [asking, setAsking] = useState(false)
-  const explain = async () => {
-    setAsking(true)
-    setError(null)
-    try {
-      setAnswer(await ask(quoting('Explica em linguagem simples o que quer saber esta pergunta do questionário e o que devo confirmar para responder: ', question)))
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Não foi possível obter uma explicação agora.')
-    } finally {
-      setAsking(false)
-    }
-  }
-
-  return (
-    <>
-      {!answer && <Button variant="secondary" loading={asking} onClick={() => void explain()}>Explicar com IA</Button>}
-      {error && <p role="alert" className="text-[0.8125rem] font-semibold text-white">{error}</p>}
-      {/* Mounted empty from the start: a live region that appears with its content is often not announced. */}
-      <div aria-live="polite" className={answer ? 'flex flex-col gap-3 rounded-[12px] bg-paper p-4 text-[0.875rem] leading-relaxed text-ink' : undefined}>
-        {answer && (
-          <>
-            <AIBadge kind="info" />
-            <Markdown text={answer.text} />
-            <AnswerSources sources={answer.sources} />
-            {/* FR21: the team is reached in the chat, never by e-mail (ADR 0025). */}
-            <TalkToTeam />
-          </>
-        )}
-      </div>
-    </>
+      {ask && (
+        <div className="[&_.inline-ai-body]:max-h-[22rem] [&_.inline-ai-body]:overflow-y-auto">
+          <InlineAi
+            label="Explicar com IA"
+            question={quoting(EXPLAIN_BEFORE, question.text)}
+            more={[{ label: 'Que provas devo ter?', question: quoting(EVIDENCE_BEFORE, question.text) }]}
+            // The ask is stateless (ADR 0011): a local id only turns on the follow-up field, which asks again, grounded the same way.
+            onAsk={async (text) => ({ ...(await ask(text)), conversationId: STATELESS_CONVERSATION })} />
+        </div>
+      )}
+      <div className="flex"><TalkToTeam /></div>
+    </Card>
   )
 }
 
