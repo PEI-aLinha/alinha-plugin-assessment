@@ -84,7 +84,7 @@ class AssessmentChatActions : AssistantActionProvider {
         id = UNDELEGATE_QUESTION,
         kind = AssistantActionKind.WRITE,
         label = "Retirar a delegação de uma pergunta",
-        description = "Takes a delegated question back from the analyst: its task is removed and the analyst can no " +
+        description = "Destructive: takes a delegated question back from the analyst: its task is removed and the analyst can no " +
             "longer see or answer it. Take questionId from list_questionnaire. Propose it only when the person asks.",
         permission = permission(AssessmentPlugin.DELEGATE),
         request = AssistantRequestSpec("DELETE", "/assessment/assessments/{assessmentId}/delegations/{questionId}"),

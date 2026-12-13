@@ -290,7 +290,9 @@ class AssessmentChatActionsTest {
         assertThat(result.entities.map { it.type }).containsOnly("analyst")
         assertThat(result.entities.map { it.id }).containsExactly("sub-ana", "sub-rui")
         assertThat(result.entities.map { it.label }).containsExactly("Analista", "Analista 2")
-        assertThat(result.facts.joinToString { "${it.label}${it.value}" }).doesNotContain("@", "sub-")
+        assertThat(result.facts.joinToString { "${it.label}${it.value}" }).doesNotContain("@")
+        // The model sees only the facts, so the account id a propose_* param needs is in the fact text.
+        result.entities.zip(result.facts.drop(1)).forEach { (entity, fact) -> assertThat(fact.value).contains("id=${entity.id}") }
         assertThat(run("list_assignable_analysts", "analyst")).isNull()
         assertThat(run("list_assignable_analysts", "consultant")).isNull()
         assertThat(run("list_assignable_analysts", "responsible", tenant = other, requestTenant = tenant)).isNull()

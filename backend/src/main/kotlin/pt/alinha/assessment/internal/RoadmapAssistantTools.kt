@@ -86,7 +86,7 @@ internal class ListRoadmapActionsTool(
             AssistantFact(
                 entity.label,
                 "estado: ${STATUS_LABELS[action.status] ?: action.status}; a cargo de: $owner; " +
-                    "prazo: ${action.dueOn ?: "sem prazo"}; atribuída a: $assignee",
+                    "prazo: ${action.dueOn ?: "sem prazo"}; atribuída a: $assignee; id=${action.id}",
             )
         }
         return AssistantToolResult(listOf(summary) + facts, entities)
@@ -131,7 +131,7 @@ internal class ListRoadmapAssigneesTool(
         val seen = HashMap<String, Int>()
         val entities = people.map { AssistantEntity(ANALYST_ENTITY, it.subject, unique(seen, labelOf(it))) }
         val facts = listOf(AssistantFact("Pessoas", entities.size.toString())) +
-            entities.zip(people).map { (entity, member) -> AssistantFact(entity.label, roleLabel(member.role)) }
+            entities.zip(people).map { (entity, member) -> AssistantFact(entity.label, "${roleLabel(member.role)}; id=${member.subject}") }
         return AssistantToolResult(facts, entities)
     }
 

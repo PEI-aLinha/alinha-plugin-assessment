@@ -121,6 +121,7 @@ class RoadmapChatActionsTest {
         assertThat(result.entities.map { it.id }).contains(action(org.consultant, "id"))
         val fact = result.facts[1].value
         assertThat(fact).contains("estado: por fazer", "prazo: ", "atribuída a: ninguém")
+        result.entities.zip(result.facts.drop(1)).forEach { (entity, f) -> assertThat(f.value).endsWith("id=${entity.id}") }
         assertThat(result.facts.joinToString { it.value }).doesNotContain("@", analyst)
         assertThat(result.facts.size).isLessThanOrEqualTo(30)
     }

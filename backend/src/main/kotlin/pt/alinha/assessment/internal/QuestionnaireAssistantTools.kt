@@ -149,7 +149,7 @@ internal class ListAssignableAnalystsTool(
             AssistantEntity(ANALYST_ENTITY, member.subject, if (count == 1) base else "$base $count")
         }
         val facts = listOf(AssistantFact("Analistas", entities.size.toString())) +
-            entities.map { AssistantFact(it.label, "analista") }
+            entities.map { AssistantFact(it.label, "analista; id=${it.id}") }
         return AssistantToolResult(facts, entities)
     }
 
