@@ -140,14 +140,23 @@ confirms a card and the shell calls the endpoint with their own session (permiss
 |-----------|----------|------------|--------|
 | `submit-assessment` | `POST /assessment/assessments/{assessmentId}/submit` | `assessment:submit` | `assessmentId` |
 | `request-ai-roadmap` | `POST /assessment/assessments/{assessmentId}/ai-suggestions` | `assessment:review` | `assessmentId` |
+| `save-answer` | `PUT /assessment/assessments/{assessmentId}/answers/{questionId}` | `assessment:answer` | `assessmentId`, `questionId` (entity `question`), `answer` |
+| `save-assigned-answer` | `PUT /assessment/assessments/{assessmentId}/assigned-questions/{questionId}/answer` | `assessment:answer-assigned` | `assessmentId`, `questionId` (entity `assigned-question`), `answer` |
+| `delegate-question` | `PUT /assessment/assessments/{assessmentId}/delegations/{questionId}` | `assessment:delegate` | `assessmentId`, `questionId`, `assigneeId` (entity `analyst`), `dueDate?` |
+| `undelegate-question` | `DELETE /assessment/assessments/{assessmentId}/delegations/{questionId}` | `assessment:delegate` | `assessmentId`, `questionId` |
+| `create-roadmap-action` | `POST /assessment/roadmap/actions` | `roadmap:edit` | `title`, `framework?` |
+
+The five last ones are in `AssessmentChatActions`. The question and analyst records come from the tools
+`list_questionnaire` (25 per call, `section`/`status`/`offset` filters), `list_assigned_questions` /
+`explain_assigned_question` and `list_assignable_analysts` (first name and role only, never the e-mail).
 
 - The id comes from `AssessmentAssistantContext`: for a caller with `assessment:submit`, the open (DRAFT) assessment's id
   and progress. For `request-ai-roadmap`, a caller with `assessment:review` gets the id of the assessment waiting for review.
 - `request-ai-roadmap` is the same call as «Pedir sugestões à IA» on «Revisão»: it only stores a draft the consultant
   accepts or rejects item by item. It needs `contracts/assistant/actions.v2.yaml` of the main repo to be loaded by the core.
 - A wrong or invented id only gets a `404` (`ASSESSMENT_NOT_FOUND`), a malformed one a `400`.
-- Never proposed: answering a question (the answers are the Compliance Engine's input, RNF05), and validating results or
-  the roadmap (RNF12). No navigation to one assessment: the core's `navigate` takes a closed list of pages (the shared
+- Answers are proposed by the AI and saved only when the person confirms the card (no `version` is sent); the control
+  status still comes only from the Compliance Engine (RNF05). Never proposed: validating results or the roadmap (RNF12). No navigation to one assessment: the core's `navigate` takes a closed list of pages (the shared
   `open-page` already opens `assessment` and `assessment/results`).
 - `AssessmentAssistantActionsTest` checks the spec against the controller's `@RequiresPermission` and mappings by reflection.
 

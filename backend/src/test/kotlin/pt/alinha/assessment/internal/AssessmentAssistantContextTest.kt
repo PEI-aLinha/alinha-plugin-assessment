@@ -184,15 +184,16 @@ class AssessmentAssistantContextTest {
     }
 
     @Test
-    fun `who may submit gets the open assessment's id and progress, and no question to answer`() {
+    fun `who may submit gets the open assessment's id and progress, and where to find the questions`() {
         val id = started("CTRL-A-Q1" to "no")
 
         val facts = facts(RESPONSIBLE)!!
 
         assertThat(facts.valueOf("Avaliação em curso (id)")).isEqualTo("id=$id; NIS2 test catalogue v2")
         assertThat(facts.valueOf("Progresso da avaliação em curso")).endsWith(" perguntas respondidas").startsWith("1 de ")
-        // RNF05: the model gets no question ids, so it cannot propose an answer.
+        // Question ids come from list_questionnaire, never from the facts; answers are saved only once the person confirms.
         assertThat(facts.map { it.value }).noneMatch { it.contains("-Q1") }
+        assertThat(facts.valueOf("Respostas")).contains("list_questionnaire").contains("depois de a pessoa confirmar")
         assertThat(facts.size).isLessThanOrEqualTo(AssistantContextSection.MAX_FACTS)
         // Ids only: the UUID of the assessment, nothing about people.
         assertThat(facts.valueOf("Avaliação em curso (id)")).doesNotContain("@")

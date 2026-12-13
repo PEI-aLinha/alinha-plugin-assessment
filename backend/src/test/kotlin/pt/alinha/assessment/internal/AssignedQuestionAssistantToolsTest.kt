@@ -150,8 +150,8 @@ class AssignedQuestionAssistantToolsTest {
 
         assertThat(facts.first()).isEqualTo(AssistantFact("Perguntas atribuídas", "2"))
         assertThat(facts.drop(1).map { it.label }).containsExactly("CTRL-A-Q1", "CTRL-B-Q1")
-        assertThat(facts[1].value).isEqualTo("controlo CTRL-A: Basic control; domínio: CTRL; por responder")
-        assertThat(facts[2].value).endsWith("já respondida")
+        assertThat(facts[1].value).isEqualTo("avaliação (assessmentId): $id; controlo CTRL-A: Basic control; domínio: CTRL; por responder")
+        assertThat(facts[2].value).contains("assessmentId): $id").endsWith("já respondida; resposta atual: Sim")
         assertThat(facts.text()).doesNotContain("CTRL-D", bruno, ana)
     }
 
