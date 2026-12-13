@@ -5,10 +5,11 @@ kind: feature
 version: 0.1.0
 # Where this repo lives as a submodule inside the main repo (PEI-aLinha/alinha)
 path: plugins/feature/assessment
-publishes: [AssessmentSubmitted, AssessmentEvaluated, RoadmapValidated]     # events it publishes
-consumes: [EvidenceCollected]      # events it consumes (as#10: providers' evidence beside the answers)
-# uses (synchronous, api package only): risk-assets, whose RiskAssetsApi ranks the roadmap, and organization, whose
-# TaskApi says which questions an analyst may answer. Not a modelled key yet
+publishes: [AssessmentSubmitted, AssessmentEvaluated, RoadmapValidated, ComplianceStateChanged, AssessmentReturned]     # events it publishes
+consumes: [EvidenceCollected, EvidenceWithdrawn, RoadmapValidated, TaskCompleted, TaskCancelled]   # events it consumes
+# uses (synchronous, api package only): risk-assets, whose RiskAssetsApi ranks the roadmap and gives the AI context risk
+# levels, and organization, whose TaskApi holds delegated questions, fix tasks and action tasks, and whose
+# OrganizationApi gives the AI context the sector and size. Not a modelled key yet
 # (alinha docs/adr/0012-plugin-to-plugin-api-dependencies.md); build.gradle.kts holds both dependencies.
 permissions:      # RBAC resources; role mapping lives in AssessmentPlugin.kt
   - assessment:read     # responsible, consultant
@@ -20,4 +21,8 @@ permissions:      # RBAC resources; role mapping lives in AssessmentPlugin.kt
   - assessment:review   # consultant
   - roadmap:read        # consultant; responsible, validated roadmaps only (assessment#8, RF22)
   - roadmap:edit        # consultant
+  - roadmap:progress    # responsible: state, assignee and date of each action of a validated plan
   
+  - assessment:return   # consultant: gives an evaluated assessment back to the client, with a reason
+  - assessment:comment  # consultant, responsible: comments on a control in the review thread
+  - roadmap:assign      # consultant: gives a validated plan's action to a person of the client and reminds them

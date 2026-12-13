@@ -1,18 +1,27 @@
 import { Link } from 'react-router'
 import { ClipboardCheck, Hourglass } from 'lucide-react'
 import { formatPercent } from '@alinha/plugin-sdk'
-import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, SkeletonRows, StatCard } from '@alinha/ui'
-import { FRAMEWORK, type AssessmentDetail } from '../api'
+import { Badge, Card, EmptyState, ErrorState, Eyebrow, PageHeader, ProgressBar, SkeletonRows, StatCard, usePaneMode } from '@alinha/ui'
+import { ASSESSMENT_FRAMEWORKS, type AssessmentDetail } from '../api'
 import { useAssessmentDetail, useAssessmentList, useAssessmentResults } from '../assessmentQueries'
+import { PageAi, type AiQuestion } from '../components/PageAi'
 import { TalkToTeam } from '../components/TalkToTeam'
 import { TeamMessage } from '../components/TeamMessage'
 import { useRoadmap } from '../roadmapQueries'
 import { ApprovedAiPriorities } from '../components/ApprovedAiPriorities'
+import { PaneResults } from '../components/PaneResults'
+import { CurrentState } from '../components/CurrentState'
+import { reasonText } from '../reasons'
 import { buildResults, levelLabel, STATUS_LABEL, type AssessmentResults } from '../results'
 
 const header = (
   <PageHeader title="Resultados" subtitle="O nível de cibersegurança da organização e o que falta para chegar ao nível pedido." />
 )
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Explicar os resultados com IA', question: 'Explica-me, em poucas frases e em linguagem simples, o nível de cibersegurança que a minha organização atingiu e o que falta para chegar ao nível pedido.' },
+  { label: 'O que falta mais?', question: 'Em que áreas da avaliação a minha organização tem mais medidas por cumprir e o que isso significa na prática?' },
+]
 
 /**
  * The client's results (assessment#9, US15): current against target level, the controls met per area, and the list of
@@ -22,7 +31,7 @@ const header = (
  */
 export function ResultsPage() {
   const list = useAssessmentList()
-  const ofFramework = list.data?.items.filter((a) => a.framework === FRAMEWORK) ?? []
+  const ofFramework = list.data?.items.filter((a) => ASSESSMENT_FRAMEWORKS.includes(a.framework)) ?? []
   // The latest validated one: a newer draft (a reassessment) never hides results the client already has. Without
   // one, the latest submitted one, so a newer draft never hides one under review either. The list is newest first.
   const current = ofFramework.find((a) => a.status === 'validated')
@@ -66,6 +75,7 @@ export function ResultsPage() {
   return (
     <>
       {header}
+      <PageAi questions={AI_QUESTIONS} />
       <ValidatedNote assessmentId={current.id} />
       <Results assessment={detail.data} results={results.data} />
       <div className="mt-6 max-w-[960px]"><ApprovedAiPriorities assessmentId={current.id} /></div>
@@ -78,7 +88,16 @@ export function Results({ assessment, results }: { assessment: AssessmentDetail 
   const label = (level: string) => levelLabel(level, assessment)
   const reached = view.currentLevel ? label(view.currentLevel) : 'Nenhum nível atingido'
   const percent = Math.round(view.coverage * 100)
+  const inPane = usePaneMode()
 
+  if (inPane) {
+    return (
+      <div className="flex flex-col gap-3">
+        <PaneResults view={view} reached={reached} target={label(view.targetLevel)} label={label} />
+        <CurrentState changes={results.liveState?.controls ?? []} />
+      </div>
+    )
+  }
   return (
     <div className="flex max-w-[960px] flex-col gap-6">
       <div className="flex flex-wrap gap-3">
@@ -133,6 +152,7 @@ export function Results({ assessment, results }: { assessment: AssessmentDetail 
                   <div className="min-w-0 flex-1">
                     <Eyebrow>{gap.domain} · nível {label(gap.level).toLocaleLowerCase('pt-PT')}</Eyebrow>
                     <p className="mt-1 text-sm font-bold">{gap.title}</p>
+                    {gap.reason && <p className="mt-1 text-sm text-ink-soft">{reasonText(gap.reason, gap.evidenceProviders)}</p>}
                   </div>
                   <Badge tone={gap.status === 'gap' ? 'dark' : 'signal'}>{STATUS_LABEL[gap.status]}</Badge>
                 </Card>
@@ -141,6 +161,8 @@ export function Results({ assessment, results }: { assessment: AssessmentDetail 
           </ul>
         )}
       </section>
+
+      <CurrentState changes={results.liveState?.controls ?? []} />
     </div>
   )
 }

@@ -112,7 +112,7 @@ describe('AssessmentPage with an assessment', () => {
     expect(steps[0]).toHaveTextContent('Fica disponível quando todas as perguntas tiverem resposta.')
     // Nothing is in review yet: the review step does not tell the person to wait for it.
     expect(steps[1]).not.toHaveTextContent('Não precisa de fazer nada')
-    expect(screen.queryByRole('link', { name: 'Ver riscos' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Ver plano de ação' })).not.toBeInTheDocument()
   })
 
   it('once submitted, says the review needs nothing from the person and that they will be told', async () => {
@@ -126,7 +126,7 @@ describe('AssessmentPage with an assessment', () => {
     const review = steps.find((s) => s.getAttribute('aria-current') === 'step')
     expect(review).toHaveTextContent('A equipa de consultoria revê as respostas e aprova o plano de ação')
     expect(review).toHaveTextContent('Não precisa de fazer nada. Recebe um aviso quando o plano de ação estiver aprovado.')
-    expect(screen.queryByRole('link', { name: 'Ver riscos' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Ver plano de ação' })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -155,8 +155,7 @@ describe('AssessmentPage with an assessment', () => {
     expect(screen.queryByText('Fica disponível quando todas as perguntas tiverem resposta.')).not.toBeInTheDocument()
     expect(screen.queryByText(/Não precisa de fazer nada/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Fica disponível quando a equipa de consultoria/)).not.toBeInTheDocument()
-    // The approved plan shows with the risks, a sibling of the assessment in the client area.
-    expect(screen.getByRole('link', { name: 'Ver riscos' })).toHaveAttribute('href', '/org/comp-agueda/risks')
+    expect(screen.getByRole('link', { name: 'Ver plano de ação' })).toHaveAttribute('href', '/org/comp-agueda/assessment/roadmap')
   })
 
   it('lists all the questions of a section on their own page (as#34)', async () => {
@@ -262,6 +261,44 @@ describe('AssessmentPage with no assessment yet', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Começar a avaliação' }))
 
     expect(await screen.findByText(/não está abrangida pelo regime de cibersegurança/)).toBeInTheDocument()
+    expect(screen.getByText(/Não é obrigada a cumpri-lo, mas recomendamos/)).toBeInTheDocument()
+  })
+
+  it('offers the essential practices outside NIS2, and starts them with that framework', async () => {
+    let started = false
+    const essential = assessmentDetail({ framework: 'essential-practices', catalogueTitle: 'Boas práticas essenciais de cibersegurança' })
+    const api = fakeApi({
+      [`GET ${ASSESSMENTS_PATH}`]: () => (started ? assessmentPage([essential]) : empty),
+      [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => essential,
+      [`POST ${ASSESSMENTS_PATH}`]: (init) => {
+        const { framework } = JSON.parse(init?.body as string) as { framework: string }
+        if (framework === 'nis2-qnrcs') throw new ApiError(422, ASSESSMENTS_PATH, undefined, { code: 'FRAMEWORK_NOT_IN_SCOPE' })
+        started = true
+        return essential
+      },
+    })
+    renderAt(BASE, { host: { api } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Começar a avaliação' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Começar as boas práticas essenciais' }))
+
+    // The page then works on the essential practices: its own copy, and no NIS2 classification.
+    expect(await screen.findByText(/A organização não está obrigada ao regime NIS2/)).toBeInTheDocument()
+    expect(screen.queryByText(/Classificação NIS2/)).not.toBeInTheDocument()
+    const posts = api.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST')
+      .map(([, init]) => JSON.parse((init as RequestInit).body as string))
+    expect(posts).toEqual([{ framework: 'nis2-qnrcs' }, { framework: 'essential-practices' }])
+  })
+
+  it('prefers the NIS2 assessment when the organization has both', async () => {
+    const essential = assessmentDetail({ framework: 'essential-practices', id: '9e9e9e9e-0000-4000-8000-000000000001' })
+    const api = fakeApi({
+      [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage([essential, assessmentDetail()]),
+      [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail(),
+    })
+    renderAt(BASE, { host: { api } })
+
+    expect(await screen.findByText(/Classificação NIS2 indicativa/)).toBeInTheDocument()
   })
 
   it('opens the assessment someone else already started', async () => {
@@ -424,5 +461,38 @@ describe('AssessmentPage reached from the team page to delegate', () => {
     await screen.findByText('de 5 perguntas respondidas')
     expect(screen.queryByText(HINT)).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Secções da avaliação' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AssessmentPage AI questions', () => {
+  const reply = { id: 'c1', messages: [{ role: 'assistant', text: 'Resposta da IA.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+  const withAssistant = () => {
+    const base = fakeApi({
+      [`GET ${ASSESSMENTS_PATH}`]: () => assessmentPage(),
+      [`GET ${assessmentPath(ASSESSMENT_ID)}`]: () => assessmentDetail(),
+    })
+    return vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/assistant/conversations' && init?.method === 'POST') return { id: 'c1', messages: [] }
+      if (path === '/assistant/conversations/c1/messages') return reply
+      return base(path, init)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+  }
+
+  it('sends the question clicked to the assistant', async () => {
+    const api = withAssistant()
+    renderAt(BASE, { host: { api } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Por onde começar?' }))
+
+    expect(await screen.findByText('Resposta da IA.')).toBeInTheDocument()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/por que parte devo continuar/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderAt(BASE, { host: { api: withAssistant(), can: (resource) => resource !== 'conversation' } })
+
+    await screen.findByText('de 5 perguntas respondidas')
+    expect(screen.queryByRole('button', { name: 'Por onde começar?' })).toBeNull()
   })
 })

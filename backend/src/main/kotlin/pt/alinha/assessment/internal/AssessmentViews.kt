@@ -1,6 +1,7 @@
 package pt.alinha.assessment.internal
 
 import pt.alinha.assessment.internal.domain.AssessmentStatus
+import pt.alinha.assessment.internal.domain.SuggestedAnswers
 import pt.alinha.assessment.internal.persistence.AnswerEntity
 import pt.alinha.assessment.internal.persistence.ProviderEvidenceEntity
 import pt.alinha.core.compliance.Answer
@@ -34,7 +35,12 @@ data class QuestionView(
     val version: Int,
     /** What the providers say about this question's control (as#10); null without evidence. */
     val verification: VerificationView? = null,
+    /** A suggested answer from a provider's results (item 18); the person confirms or ignores it. Null when none. */
+    val suggestion: AnswerSuggestionView? = null,
 )
+
+/** `answer` is the suggested one, `provider` where it comes from, `basis` is `passed` or `failed`. */
+data class AnswerSuggestionView(val answer: Answer, val provider: String, val basis: String, val basedOn: Instant)
 
 /** The control a delegated question belongs to: what the analyst needs to place the question, nothing else. */
 data class AssignedControl(val id: String, val title: String, val technical: Boolean)
@@ -92,7 +98,29 @@ data class AssessmentSummary(
 
 data class AssessmentPage(val items: List<AssessmentSummary>, val page: Int, val pageSize: Int, val total: Long)
 
-data class ControlResult(val controlId: String, val title: String, val level: String, val status: ControlStatus)
+data class ControlResult(
+    val controlId: String,
+    val title: String,
+    val level: String,
+    val status: ControlStatus,
+    /** Why it is not compliant (`answered-no`, `evidence-failed`, ...); null when compliant or not kept. */
+    val reason: String?,
+    /** The providers whose failed checks made it a gap; empty for any other reason. */
+    val evidenceProviders: List<String>,
+)
+
+/** A control that today differs from the stored result, because of the providers' evidence. */
+data class LiveControlState(
+    val controlId: String,
+    val title: String,
+    val status: ControlStatus,
+    val reason: String?,
+    val evidenceProviders: List<String>,
+    val changedAt: Instant,
+)
+
+/** The current state: only what differs from the stored result; empty when nothing does. */
+data class LiveStateView(val controls: List<LiveControlState>)
 
 data class AssessmentResults(
     val assessmentId: UUID,
@@ -102,6 +130,7 @@ data class AssessmentResults(
     val targetLevel: String,
     val coverage: Double,
     val controls: List<ControlResult>,
+    val liveState: LiveStateView,
 )
 
 data class SavedAnswer(
@@ -113,7 +142,12 @@ data class SavedAnswer(
 )
 
 /** A catalogue question with the answer saved for it, if any. */
-internal fun Question.toView(saved: AnswerEntity?, evidence: List<ProviderEvidenceEntity>? = null) = QuestionView(
+internal fun Question.toView(
+    saved: AnswerEntity?,
+    evidence: List<ProviderEvidenceEntity>? = null,
+    /** Only while answers can change: a submitted assessment has nothing left to pre-fill. */
+    suggest: Boolean = false,
+) = QuestionView(
     id = id,
     text = text,
     explanation = explanation,
@@ -124,6 +158,9 @@ internal fun Question.toView(saved: AnswerEntity?, evidence: List<ProviderEviden
     answeredBy = saved?.answeredBy,
     version = saved?.version ?: 0,
     verification = verificationOf(evidence, saved?.value),
+    suggestion = if (suggest) SuggestedAnswers.suggest(id, evidence, saved?.value)?.let {
+        AnswerSuggestionView(it.answer, it.provider, if (it.passed) "passed" else "failed", it.basedOn)
+    } else null,
 )
 
 /** `draft`, `submitted`, ... as in the contract's AssessmentStatus. */
