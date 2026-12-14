@@ -5,9 +5,10 @@ import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { ApiError, errorMessage, formatDateTime, LOCALE, TIME_ZONE, useHost, useUserNames, type PluginHost } from '@alinha/plugin-sdk'
 import { Badge, Button, Card, EmptyState, ErrorState, Eyebrow, InlineAi, PageHeader, ProgressBar, RadioGroup, SkeletonRows, useToast, type AssistantAnswer } from '@alinha/ui'
 import { type AnswerValue, type AssessmentDetail, type AssignedQuestion, type QuestionnaireQuestion, type SavedAnswer } from '../api'
-import { useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
+import { answerChangedProblem, isAnswerChanged, useAssessmentDetail, useAssignedQuestion, useSaveAnswer, useSaveAssignedAnswer } from '../assessmentQueries'
 import { ANSWER_HINT, ANSWER_LABEL, buildQuestionnaire, type Step } from '../questionnaire'
 import { AnswerSuggestionChip } from '../components/AnswerSuggestionChip'
+import { useRefetchOnWindowFocus } from '../refetchOnWindowFocus'
 import { DelegationPanel } from './DelegationPanel'
 import type { SectionReturn } from './QuestionList'
 import { VerificationNote } from './Verification'
@@ -43,6 +44,8 @@ function AssessmentQuestion() {
   const { assessmentId = '', questionId = '' } = useParams()
   const { api, can } = useHost()
   const detail = useAssessmentDetail(assessmentId)
+  // Back to this window: show what other tabs or people answered meanwhile (a stale page would keep its own answer).
+  useRefetchOnWindowFocus(detail.refetch)
   const back = <BackLink to={OVERVIEW} prefix="Voltar à" label="Avaliação" />
 
   if (detail.isError) return <>{back}<ErrorState error={detail.error} onRetry={() => void detail.refetch()} /></>
@@ -117,6 +120,7 @@ function quoting(before: string, question: string) {
 function AssignedQuestionPage() {
   const { assessmentId = '', questionId = '' } = useParams()
   const assigned = useAssignedQuestion(assessmentId, questionId)
+  useRefetchOnWindowFocus(assigned.refetch)
   const { api, can } = useHost()
   const back = (
     <Link to={TASKS} relative="path" className="-mb-4 inline-flex items-center gap-1.5 text-[0.9375rem] font-bold text-brand hover:underline">
@@ -247,6 +251,8 @@ type SaveState = 'idle' | 'saving' | 'failed'
  * answer the server has. The page keeps the save state so it can hold navigation until the last choice is saved.
  * Each save sends the version of the answer it replaces; when the assessment is reloaded (the tab gets focus again,
  * or a save was refused because the answer changed elsewhere) the options follow the answer the server has (as#38).
+ * Every pick is sent, also the one already shown, so a stale tab finds out (409) instead of keeping its own answer.
+ * Such a 409 is not a toast: a notice under the options says which answer is saved and who changed it.
  */
 function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState }: {
   question: QuestionnaireQuestion
@@ -261,6 +267,8 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
   const inFlight = useRef(false)
   const serverAnswer = useRef<AnswerValue | null>(question.answer)
   const serverVersion = useRef(question.version)
+  // The version a save refused with 409 had sent: the notice waits for a reload newer than it (it brings the author).
+  const [conflict, setConflict] = useState<{ sentVersion: number } | null>(null)
 
   // A reloaded assessment with a newer answer: show it. While a save of this page is on its way it waits, and the
   // check runs again when the save ends (`saving`). Versions only grow, so an older one is a cache still catching up.
@@ -276,7 +284,8 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
     inFlight.current = true
     setSaveState('saving')
     let failed = false
-    save(answer, serverVersion.current)
+    const sentVersion = serverVersion.current
+    save(answer, sentVersion)
       .then((saved) => {
         serverAnswer.current = saved.answer
         // Stored. Without its new version the query reloads (assessmentQueries.ts) and the effect above takes it.
@@ -285,7 +294,17 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
       })
       .catch((error: unknown) => {
         failed = true
-        toast.show(errorMessage(error), 'error')
+        if (isAnswerChanged(error)) {
+          // The body has the saved answer: show it now, without waiting for the reload.
+          const current = answerChangedProblem(error)
+          if (current) {
+            serverAnswer.current = current.answer
+            serverVersion.current = current.version
+          }
+          setConflict({ sentVersion })
+        } else {
+          toast.show(errorMessage(error), 'error')
+        }
         wanted.current = serverAnswer.current
         setChoice(serverAnswer.current)
       })
@@ -297,9 +316,10 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
   }
 
   const choose = (answer: AnswerValue) => {
+    setConflict(null)
     setChoice(answer)
     wanted.current = answer
-    if (!inFlight.current && answer !== serverAnswer.current) send(answer)
+    if (!inFlight.current) send(answer)
   }
   // The digit keys pick the options in the order they are shown, as many as there are (at most 4 today).
   useAnswerKeys({
@@ -320,7 +340,7 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
   return (
     <div className="flex flex-col gap-2">
       {offered && <AnswerSuggestionChip suggestion={offered} onConfirm={() => choose(offered.answer)} onIgnore={() => setIgnored(true)} />}
-      <RadioGroup name="resposta" legend="A sua resposta" value={choice} onChange={choose} columns={2}
+      <RadioGroup name="resposta" legend="A sua resposta" value={choice} onChange={choose} onReselect={choose} columns={2}
         options={question.options.map((o) => ({ value: o, label: ANSWER_LABEL[o], hint: ANSWER_HINT[o] }))} />
       {question.options.length > 1 && (
         <p className="text-[0.75rem] text-muted max-md:hidden">Pelo teclado: 1 a {question.options.length} escolhem a resposta, Enter passa à seguinte.</p>
@@ -329,6 +349,9 @@ function AnswerOptions({ question, save, saving, onSaveStateChange: setSaveState
       <p role="status" className="flex min-h-5 items-center gap-1.5 text-[0.8125rem] font-semibold text-ink-soft">
         {saving ? 'A guardar…' : savedAt && <><Check className="size-4 text-signal" aria-hidden />Resposta guardada às {timeOf(savedAt)}</>}
       </p>
+      {conflict && question.answer !== null && question.version > conflict.sentVersion && (
+        <AnswerChangedNotice question={question} answer={question.answer} />
+      )}
     </div>
   )
 }
@@ -399,6 +422,22 @@ function AnsweredBy({ subject }: { subject: string | null | undefined }) {
   const { nameOf } = useUserNames([subject])
   if (!subject || subject === user?.id) return null
   return <p className="-mt-2 text-[0.8125rem] font-semibold text-ink-soft">Resposta dada por {nameOf(subject)}.</p>
+}
+
+/**
+ * After a save refused because the answer changed elsewhere (409, as#38): which answer is saved and who changed it,
+ * the person themselves in another tab, someone else, or nobody known (answers saved before as#4 have no author).
+ */
+function AnswerChangedNotice({ question, answer }: { question: QuestionnaireQuestion; answer: AnswerValue }) {
+  const { user } = useHost()
+  const { nameOf } = useUserNames([question.answeredBy])
+  const saved = `A resposta guardada é «${ANSWER_LABEL[answer]}».`
+  const by = question.answeredBy
+  const at = question.answeredAt ? timeOf(question.answeredAt) : null
+  const text = !by || !at ? `Esta resposta foi alterada entretanto. ${saved}`
+    : by === user?.id ? `Mudou esta resposta noutro separador às ${at}. ${saved}`
+      : `${nameOf(by)} alterou esta resposta às ${at}. ${saved}`
+  return <p role="alert" className="rounded-[10px] bg-paper-soft px-3 py-2 text-[0.8125rem] font-semibold text-ink">{text}</p>
 }
 
 function ReadOnlyAnswer({ answer, answeredAt }: { answer: AnswerValue | null; answeredAt: string | null }) {

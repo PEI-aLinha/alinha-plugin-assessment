@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
 import { assignedAnswerPath, assignedQuestionPath, type AnswerValue, type AssignedQuestion, type SavedAnswer } from '../api'
@@ -105,16 +105,33 @@ describe('QuestionPage for an analyst (a delegated question)', () => {
     expect(JSON.parse((init as RequestInit).body as string)).toMatchObject({ framework: 'nis2-qnrcs', controlId: 'PR.GA-3-B' })
   })
 
-  it('shows the newer answer when the one on screen changed elsewhere', async () => {
+  it('shows the newer answer when the one on screen changed elsewhere, and who changed it', async () => {
     let current = assigned()
     const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/users/names') return { names: { u2: { name: 'Ana Costa', kind: 'person' } } }
       if (!init?.method) return current
-      current = assigned({ question: { ...assigned().question, answer: 'yes', answeredAt: '2026-11-22T15:00:00Z', version: 2 } })
+      current = assigned({ question: { ...assigned().question, answer: 'yes', answeredAt: '2026-11-22T15:00:00Z', version: 2, answeredBy: 'u2' } })
       throw new ApiError(409, path, undefined, { code: 'ANSWER_CHANGED', detail: 'A resposta foi alterada.' })
     }) as unknown as PluginHost['api']
     renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), analyst(fn))
 
     fireEvent.click(await screen.findByRole('radio', { name: /^Não$|^Não / }))
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked())
+    expect(await screen.findByText(/^Ana Costa alterou esta resposta às \d{2}:\d{2}\. A resposta guardada é «Sim»\.$/)).toBeInTheDocument()
+  })
+
+  it('shows an answer changed elsewhere when the window gets focus back', async () => {
+    let current = assigned()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assignedQuestionPath(ASSESSMENT_ID, QUESTION_ID) && !init?.method) return current
+      throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
+    }) as unknown as PluginHost['api']
+    renderAt(questionUrl(ASSESSMENT_ID, QUESTION_ID), analyst(fn))
+    expect(await screen.findByRole('radio', { name: /^Sim/ })).not.toBeChecked()
+
+    current = assigned({ question: { ...assigned().question, answer: 'yes', answeredAt: '2026-11-22T15:00:00Z', version: 1 } })
+    act(() => { window.dispatchEvent(new Event('focus')) })
 
     await waitFor(() => expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked())
   })

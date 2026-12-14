@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { focusManager } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, type PluginHost } from '@alinha/plugin-sdk'
+import { ApiError, type PluginHost, type Problem } from '@alinha/plugin-sdk'
 import type { AssistantAnswer } from '@alinha/ui'
 import { answerPath, assessmentPath, type AnswerValue, type SavedAnswer } from '../api'
 import { ASSESSMENT_ID, assessmentDetail, withoutVersion } from '../test/fixtures'
@@ -24,16 +24,42 @@ function api(detail = assessmentDetail(), onSave?: (questionId: string, answer: 
   }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
 }
 
-/** The detail with one question's answer replaced, as another tab or person left it. */
-const changedElsewhere = (questionId: string, answer: AnswerValue) => {
+/** The detail with one question's answer replaced, as another tab or person ([answeredBy], when given) left it. */
+const changedElsewhere = (questionId: string, answer: AnswerValue, answeredBy?: string | null) => {
   const detail = assessmentDetail()
+  const by = answeredBy === undefined ? {} : { answeredBy, answeredAt: '2026-11-22T15:44:00Z' }
   return {
     ...detail,
     controls: detail.controls.map((c) => ({
       ...c,
-      questions: c.questions.map((q) => (q.id === questionId ? { ...q, answer, version: q.version + 1 } : q)),
+      questions: c.questions.map((q) => (q.id === questionId ? { ...q, answer, version: q.version + 1, ...by } : q)),
     })),
   }
+}
+
+/**
+ * A server where [answeredBy] already saved "Em parte" on GR.CO-3-B-Q1 (version 2): the first save is refused with
+ * 409 and the saved answer in the body, later ones are stored. Names resolve `u2` to Ana Costa unless [namesDown].
+ */
+function changedByApi(answeredBy: string | null, { namesDown = false } = {}) {
+  let detail = assessmentDetail()
+  let refused = false
+  return vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/users/names') {
+      if (namesDown) throw new ApiError(503, path, undefined, { code: 'IDENTITY_UNAVAILABLE' })
+      return { names: { u2: { name: 'Ana Costa', kind: 'person' } } }
+    }
+    if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+    if (init?.method === 'PUT') {
+      const { answer } = JSON.parse(init.body as string) as { answer: AnswerValue }
+      if (refused) return { ...saved('GR.CO-3-B-Q1', answer), version: 3 }
+      refused = true
+      detail = changedElsewhere('GR.CO-3-B-Q1', 'partial', answeredBy)
+      const problem = { code: 'ANSWER_CHANGED', detail: 'Alterada.', answer: 'partial', answeredAt: '2026-11-22T15:44:00Z', version: 2 }
+      throw new ApiError(409, path, undefined, problem as Problem)
+    }
+    throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
+  }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
 }
 
 const putBodies = (fn: ReturnType<typeof vi.fn>) =>
@@ -475,6 +501,57 @@ describe('QuestionPage', () => {
     await waitFor(() => expect(putBodies(fn)).toEqual([{ answer: 'partial', version: 1 }, { answer: 'no', version: 2 }]))
   })
 
+  it('two tabs: picking the answer this tab still shows gets 409 and shows the answer the server has', async () => {
+    let detail = assessmentDetail()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+      detail = changedElsewhere('GR.CO-3-B-Q1', 'partial')
+      throw new ApiError(409, path, undefined, { code: 'ANSWER_CHANGED', detail: 'Alterada.' })
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+
+    // This tab shows "Sim" (version 1); another tab already saved "Em parte".
+    fireEvent.click(await screen.findByRole('radio', { name: /^Sim/ }))
+
+    await waitFor(() => expect(putBodies(fn)).toEqual([{ answer: 'yes', version: 1 }]))
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked())
+  })
+
+  it('picking the answer already shown, when nothing changed, saves it and keeps it', async () => {
+    const fn = api(assessmentDetail(), async (id, a) => ({ ...saved(id, a), version: 1 }))
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Sim/ }))
+
+    await screen.findByText(/Resposta guardada/)
+    expect(putBodies(fn)).toEqual([{ answer: 'yes', version: 1 }])
+    expect(screen.getByRole('radio', { name: /^Sim/ })).toBeChecked()
+  })
+
+  it('the digit key of the answer already shown saves it too', async () => {
+    const fn = api(assessmentDetail(), async (id, a) => ({ ...saved(id, a), version: 1 }))
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    expect(await screen.findByRole('radio', { name: /^Sim/ })).toBeChecked()
+
+    fireEvent.keyDown(document.body, { key: '1' })
+
+    await waitFor(() => expect(putBodies(fn)).toEqual([{ answer: 'yes', version: 1 }]))
+  })
+
+  it('picking the answer shown again while its save is on its way sends nothing more', async () => {
+    let release = () => {}
+    const fn = api(assessmentDetail(), (id, a) => new Promise((resolve) => { release = () => resolve(saved(id, a)) }))
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+    await waitFor(() => expect(putBodies(fn)).toHaveLength(1))
+
+    fireEvent.click(screen.getByRole('radio', { name: /^Não(?! sei)/ }))
+    await act(async () => { release() })
+
+    await screen.findByText(/Resposta guardada/)
+    expect(putBodies(fn)).toEqual([{ answer: 'no', version: 1 }])
+  })
+
   it('on a save refused because the answer changed elsewhere, says so and shows the answer the server has (as#38)', async () => {
     let detail = assessmentDetail()
     const fn = vi.fn(async (path: string, init?: RequestInit) => {
@@ -486,8 +563,48 @@ describe('QuestionPage', () => {
 
     fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
 
-    expect(await screen.findByText('Esta resposta foi alterada entretanto.')).toBeInTheDocument()
+    // This 409 has no saved answer in its body: the notice waits for the reload, which has no author.
+    expect(await screen.findByText('Esta resposta foi alterada entretanto. A resposta guardada é «Em parte».')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked())
+  })
+
+  it('on 409, says who changed the answer and which answer is saved', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: changedByApi('u2') } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+
+    expect(await screen.findByText(/^Ana Costa alterou esta resposta às \d{2}:\d{2}\. A resposta guardada é «Em parte»\.$/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /^Em parte/ })).toBeChecked()
+  })
+
+  it('on 409 caused by another tab of the same person, says so', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: changedByApi('u1') } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+
+    expect(await screen.findByText(/^Mudou esta resposta noutro separador às \d{2}:\d{2}\. A resposta guardada é «Em parte»\.$/)).toBeInTheDocument()
+  })
+
+  it('on 409, still says the answer changed when names cannot be loaded, never with the account id', async () => {
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: changedByApi('u2', { namesDown: true }) } })
+
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+
+    expect(await screen.findByText(/^Utilizador alterou esta resposta às \d{2}:\d{2}\. A resposta guardada é «Em parte»\.$/)).toBeInTheDocument()
+    expect(screen.queryByText(/u2/)).not.toBeInTheDocument()
+  })
+
+  it('after the notice, picking an answer again sends the new version and clears the notice', async () => {
+    const fn = changedByApi('u2')
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    fireEvent.click(await screen.findByRole('radio', { name: /^Não(?! sei)/ }))
+    await screen.findByText(/alterou esta resposta/)
+
+    fireEvent.click(screen.getByRole('radio', { name: /^Não(?! sei)/ }))
+
+    await waitFor(() => expect(putBodies(fn)).toEqual([{ answer: 'no', version: 1 }, { answer: 'no', version: 2 }]))
+    await waitFor(() => expect(screen.queryByText(/alterou esta resposta/)).not.toBeInTheDocument())
+    expect(screen.getByRole('radio', { name: /^Não(?! sei)/ })).toBeChecked()
   })
 
   it('catches up with an answer reloaded while its own save was still on its way', async () => {
@@ -546,6 +663,49 @@ describe('QuestionPage', () => {
     detail = changedElsewhere('GR.CO-3-B-Q1', 'no')
     act(() => { focusManager.setFocused(false); focusManager.setFocused(true) })
 
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Não(?! sei)/ })).toBeChecked())
+    act(() => { focusManager.setFocused(undefined) })
+  })
+
+  it('shows an answer changed elsewhere when the window gets focus back (windows side by side)', async () => {
+    let detail = assessmentDetail()
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) return detail
+      throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    expect(await screen.findByRole('radio', { name: /^Sim/ })).toBeChecked()
+
+    // Both windows stay visible: only the window's focus event says the person is back.
+    detail = changedElsewhere('GR.CO-3-B-Q1', 'no')
+    act(() => { window.dispatchEvent(new Event('focus')) })
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^Não(?! sei)/ })).toBeChecked())
+  })
+
+  it('reads the assessment once when the tab becomes visible and the window gets focus together', async () => {
+    let pending = false
+    let release = () => {}
+    const fn = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === assessmentPath(ASSESSMENT_ID) && !init?.method) {
+        if (!pending) return assessmentDetail()
+        return new Promise((resolve) => { release = () => resolve(changedElsewhere('GR.CO-3-B-Q1', 'no')) })
+      }
+      throw new Error(`unexpected API call: ${init?.method ?? 'GET'} ${path}`)
+    }) as unknown as PluginHost['api'] & ReturnType<typeof vi.fn>
+    renderAt(questionUrl(ASSESSMENT_ID, 'GR.CO-3-B-Q1'), { host: { api: fn } })
+    expect(await screen.findByRole('radio', { name: /^Sim/ })).toBeChecked()
+    const before = detailGets(fn)
+
+    // Switching tabs: visibilitychange first (TanStack's own read starts), then the window's focus, which must join it.
+    pending = true
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true) })
+    await waitFor(() => expect(detailGets(fn)).toBe(before + 1))
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
+    expect(detailGets(fn)).toBe(before + 1)
+
+    await act(async () => { release() })
     await waitFor(() => expect(screen.getByRole('radio', { name: /^Não(?! sei)/ })).toBeChecked())
     act(() => { focusManager.setFocused(undefined) })
   })
