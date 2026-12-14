@@ -40,6 +40,23 @@ export function useAssessmentDetail(id: string | undefined) {
 /** The answer changed since the version the page sent (as#38). */
 export const ANSWER_CHANGED = 'ANSWER_CHANGED'
 
+const ANSWER_VALUES: readonly string[] = ['yes', 'partial', 'no', 'unknown'] satisfies AnswerValue[]
+
+/** A save refused with 409 `ANSWER_CHANGED`, whatever its body says (see [answerChangedProblem] for the body). */
+export const isAnswerChanged = (error: unknown) => error instanceof ApiError && error.problem?.code === ANSWER_CHANGED
+
+/**
+ * The answer the server has, from the body of a 409 `ANSWER_CHANGED` (`AnswerChangedProblem` in the contract).
+ * Null for any other error, and for a 409 whose body lacks these fields: then only a reload says what is saved.
+ */
+export function answerChangedProblem(error: unknown): { answer: AnswerValue; answeredAt: string; version: number } | null {
+  if (!isAnswerChanged(error)) return null
+  const { answer, answeredAt, version } = (error as ApiError).problem as Record<string, unknown>
+  if (typeof answer !== 'string' || !ANSWER_VALUES.includes(answer)) return null
+  if (typeof answeredAt !== 'string' || typeof version !== 'number') return null
+  return { answer: answer as AnswerValue, answeredAt, version }
+}
+
 /**
  * The engine's results of one assessment. Only asked for once the consultant validated it: before that the client
  * is shown "em revisão" and no numbers (assessment#8, #9).
@@ -79,7 +96,7 @@ export function useSaveAnswer(assessmentId: string) {
       else queryClient.setQueryData<AssessmentDetail>(detailKey(assessmentId), (old) => old && applySavedAnswer(old, { ...saved, version }))
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
+      if (isAnswerChanged(error)) {
         void queryClient.invalidateQueries({ queryKey: KEYS.detail(assessmentId) })
       }
     },
@@ -111,7 +128,7 @@ export function useSaveAssignedAnswer(assessmentId: string, questionId: string) 
         old && { ...old, question: { ...old.question, answer: saved.answer, answeredAt: saved.answeredAt, version } })
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.problem?.code === ANSWER_CHANGED) {
+      if (isAnswerChanged(error)) {
         void queryClient.invalidateQueries({ queryKey: KEYS.assigned(assessmentId, questionId) })
       }
     },

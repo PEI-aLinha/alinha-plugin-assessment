@@ -69,6 +69,15 @@ class RoadmapProgressService(
         return reader.current(framework).actions.first { it.id == actionId }
     }
 
+    /**
+     * Only the state changes (`roadmap:progress`): who has the action and the date chosen stay as they are, which
+     * [update] would clear. What the chat's `update-roadmap-progress` card sends.
+     */
+    fun setStatus(actionId: UUID, status: String?): RoadmapActionView {
+        val action = find(actionId) ?: throw RoadmapActionNotFoundException()
+        return update(actionId, ActionProgressRequest(status, action.assigneeId, action.clientDueOn))
+    }
+
     /** The people of the organization an action can be given to, for the consultant's choice. Names come from `/api/users/names`. */
     fun assignees(): List<AssigneeView> =
         members.members().filter { it.role in ASSIGNABLE_ROLES }.map { AssigneeView(it.subject, it.role) }

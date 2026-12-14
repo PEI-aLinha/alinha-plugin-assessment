@@ -39,7 +39,7 @@ class AssessmentAssistantActionsTest {
     } }
 
     @Test
-    fun `the actions are submit-assessment and request-ai-roadmap, writes, never an answer (RNF05)`() {
+    fun `this provider has submit-assessment and request-ai-roadmap, writes, and answers are AssessmentChatActions'`() {
         assertThat(specs.map { it.id }).containsExactly("submit-assessment", "request-ai-roadmap")
         assertThat(specs.map { it.kind }).containsOnly(AssistantActionKind.WRITE)
     }

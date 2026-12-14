@@ -17,7 +17,6 @@ jobs:
     uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
     with:
       plugin-path: plugins/feature/assessment
-      main-ref: main
       gradle-project: assessment
       npm-package: "@alinha/plugin-assessment"
     secrets:

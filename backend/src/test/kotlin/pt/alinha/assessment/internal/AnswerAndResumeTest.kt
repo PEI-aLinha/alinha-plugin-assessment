@@ -177,6 +177,22 @@ class AnswerAndResumeTest {
     }
 
     @Test
+    fun `a stale tab that saves the answer it still shows is refused when another tab changed it`() {
+        val id = started()
+        answer(id, "CTRL-A-Q1", "no", version = 0).andExpect { status { isOk() } }      // both tabs: "no", version 1
+        answer(id, "CTRL-A-Q1", "partial", version = 1).andExpect { status { isOk() } } // tab B: "partial", version 2
+
+        // Tab A still shows "no" and picks it again.
+        answer(id, "CTRL-A-Q1", "no", version = 1).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("ANSWER_CHANGED") }
+            jsonPath("$.answer") { value("partial") }
+            jsonPath("$.version") { value(2) }
+        }
+        open(id).andExpect { jsonPath("$.controls[0].questions[0].answer") { value("partial") } }
+    }
+
+    @Test
     fun `a stale save of the answer the server already has is not a conflict`() {
         val id = started()
         answer(id, "CTRL-A-Q1", "yes", version = 0).andExpect { status { isOk() } }

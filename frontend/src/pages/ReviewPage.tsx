@@ -9,6 +9,7 @@ import { ClientAnswers } from '../components/ClientAnswers'
 import { PageAi, type AiQuestion } from '../components/PageAi'
 import { ReturnCard } from '../components/ReturnCard'
 import { ReviewThread } from '../components/ReviewThread'
+import { TriageCard } from '../components/TriageCard'
 import { ValidationCard } from '../components/ValidationCard'
 import { useRoadmap } from '../roadmapQueries'
 import { Results } from './ResultsPage'
@@ -65,6 +66,7 @@ function Review({ assessmentId, validated }: { assessmentId: string; validated: 
 
   return (
     <div className="flex max-w-[960px] flex-col gap-8">
+      {!validated && <TriageCard assessmentId={assessmentId} framework={plan?.framework} />}
       {results.isError && <ErrorState error={results.error} onRetry={() => void results.refetch()} />}
       {results.isPending && <SkeletonRows rows={6} label="A carregar os resultados…" />}
       {results.data && <Results assessment={detail.data} results={results.data} />}
