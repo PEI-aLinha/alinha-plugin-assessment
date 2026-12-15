@@ -1,6 +1,7 @@
 package pt.alinha.assessment.api
 
 import java.time.LocalDate
+import java.util.UUID
 
 /**
  * This plugin's «api» contract: the ONLY synchronous way for other plugins
@@ -18,7 +19,30 @@ interface AssessmentApi {
      * validated the roadmap reaches the caller, as for the client (RNF12, RF22).
      */
     fun roadmapDeadlines(): RoadmapDeadlines
+
+    /**
+     * The actions of the organization's current roadmap of [framework] (the newest roadmap of that framework's assessments),
+     * validated or still in draft: the caller is the consultant's traceability view and must require its own
+     * permission. In roadmap order. Proposed actions, which belong to no control, are left out. Empty when the
+     * framework has no roadmap.
+     *
+     * The default body (empty) exists only for compatibility with implementations and test fakes written before this
+     * method; this plugin's implementation overrides it.
+     */
+    fun roadmapActions(framework: String): List<RoadmapActionSummary> = emptyList()
 }
+
+/**
+ * One roadmap action of a control. [status] is the contract's wire value (`todo`, `in-progress`, `done`); [dueDate] is
+ * the date the organization chose, else the planned one.
+ */
+data class RoadmapActionSummary(
+    val id: UUID,
+    val controlId: String,
+    val title: String,
+    val status: String,
+    val dueDate: LocalDate?,
+)
 
 /**
  * [overdueActions]: actions not done whose date (the one the organization chose, else the planned one) is before today
